@@ -8,6 +8,20 @@ GL="$REPO/game-life"
 mkdir -p "$GL/数据/笔记/随记" "$GL/数据/笔记/附件"
 cp "$REPO/anki-sync/mac/icon.png" "$GL/数据/笔记/附件/图.png"
 printf '# 图片测试\n\n![[图.png]]\n' > "$GL/数据/笔记/随记/图片测试.md"
+# 一篇有公式的随记：两块 $$、一个行内 $、写价钱的 $5 和 $6（不是公式），最后一行"快捷键测试："给 ⌘B 这些键用
+cat > "$GL/数据/笔记/随记/公式.md" <<'MD'
+回答每个token概率，用旧模型的旧回答。
+
+$$ \underbrace{\mathbb{E}_{o\sim\pi_\theta}\left[\hat{A}\right]}_{\text{新模型写新回答}} = \underbrace{\mathbb{E}_{o\sim\pi_{\theta_B}}\left[\frac{\pi_\theta(o)}{\pi_{\theta_B}(o)}\,\hat{A}\right]}_{\text{旧模型的旧回答}} $$
+
+行内公式 $r_t = \frac{\pi_\theta}{\pi_{\theta_B}}$ 放在中间，价钱 $5 和 $6 不是公式。
+
+$$
+r_t = \frac{\pi_\theta}{\pi_{\theta_B}}
+$$
+
+快捷键测试：
+MD
 xattr -cr "$GL/GameLife.app"
 open "$GL/GameLife.app"
 sleep 25
