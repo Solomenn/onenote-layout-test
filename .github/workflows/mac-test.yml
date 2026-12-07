@@ -28,6 +28,8 @@ jobs:
         run: bash ci-mac/sync_e2e.sh "$RUNNER_TEMP/out"
       - name: 装 Game Life 自带的 Python（python-mac，这个仓库里没放，现装）
         if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: cd game-life && bash mac/build_python.sh
       - name: Game Life：主页、右键图片复制原图
         if: always()

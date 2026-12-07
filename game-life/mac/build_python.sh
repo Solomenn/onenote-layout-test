@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 
-URL=$(curl -fsSL https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest | /usr/bin/python3 -c '
+# 有 GITHUB_TOKEN（GitHub Actions 里由 workflow 传进来）→ 带着它问 GitHub：不带的话，共用的测试机常被限速（403）
+URL=$(curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest | /usr/bin/python3 -c '
 import json, re, sys
 assets = json.load(sys.stdin)["assets"]
 names = [a["browser_download_url"] for a in assets
