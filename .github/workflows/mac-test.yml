@@ -1,0 +1,50 @@
+name: mac-test
+# 在 GitHub 的 Mac 测试机上把 Anki 同步（规则测试、自动同步、Anki 同步.app）、Game Life（主页、右键复制原图）、
+#   编辑器构建、OneNote 布局插件（新功能逐项）都实际跑一遍；截图、日志、结果放进 Artifacts
+# 什么时候跑：推到 main，或手动点 Run workflow；不提交任何东西回仓库
+# 这个仓库（onenote-layout-test）是公开的：只放代码和测试，用 GitHub 免费的 Mac 测试机；笔记、设置不在这里
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: 这台 Mac 是什么
+        run: |
+          sw_vers; uname -m; /usr/bin/python3 --version; mkdir -p "$RUNNER_TEMP/out"
+      - name: Anki 同步：规则测试（Mac 自带 Python）
+        working-directory: anki-sync
+        run: /usr/bin/python3 tests/test_sync.py
+      - name: Anki 同步：预览、真同步、launchd 自动同步、Anki 同步.app（假 Anki）
+        if: always()
+        run: bash ci-mac/sync_e2e.sh "$RUNNER_TEMP/out"
+      - name: 装 Game Life 自带的 Python（python-mac，这个仓库里没放，现装）
+        if: always()
+        run: cd game-life && bash mac/build_python.sh
+      - name: Game Life：主页、右键图片复制原图
+        if: always()
+        run: bash ci-mac/gl_test.sh "$RUNNER_TEMP/out"
+      - name: 编辑器：npm install && npm run build，和仓库里的 editor.js 比
+        if: always()
+        working-directory: game-life/editor-src
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          git diff --stat -- ../web/lib/editor.js
+      - name: OneNote 布局插件：新功能逐项实测
+        if: always()
+        run: bash ci-mac/obsidian_plugin.sh "$RUNNER_TEMP/out"
+      - name: 上传截图和日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-test-${{ matrix.os }}
+          path: ${{ runner.temp }}/out

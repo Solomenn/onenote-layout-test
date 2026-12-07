@@ -1,0 +1,15 @@
+{
+  "__modules": {
+    "figures": false
+  },
+  "__typefaces": {
+    "serifFace": "__custom__",
+    "sansFace": "__custom__",
+    "companions": [
+      {
+        "script": "zh",
+        "serif": "__custom__"
+      }
+    ]
+  }
+}

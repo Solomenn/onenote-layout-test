@@ -1,0 +1,20 @@
+{
+  "name": "game-life-editor",
+  "private": true,
+  "description": "Game Life 的笔记编辑器（CodeMirror 6 + ixora 实时预览 + KaTeX 公式）：npm install && npm run build → 生成 ../web/lib/editor.js，并把 KaTeX 的样式和字体拷到 ../web/lib/katex/",
+  "scripts": {
+    "build": "esbuild editor.js --bundle --minify --format=iife --outfile=../web/lib/editor.js && rm -rf ../web/lib/katex && mkdir -p ../web/lib/katex && cp node_modules/katex/dist/katex.min.css ../web/lib/katex/ && cp -R node_modules/katex/dist/fonts ../web/lib/katex/fonts"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "@retronav/ixora": "^0.3.3",
+    "esbuild": "^0.28.2",
+    "katex": "^0.16.22"
+  }
+}

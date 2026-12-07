@@ -1,0 +1,2487 @@
+/*
+ * 所有尺寸写成 calc(n * var(--onl-u))：n 是你 OneNote 截图上量出来的屏幕像素数，
+ * main.js 让 --onl-u 等于 1 个屏幕像素，所以显示出来和 OneNote 一样大。
+ */
+.onl-nav, .onl-pages, .onl-tabs, .onl-date, .onl-page .inline-title {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+}
+
+/* ---------- 左栏：笔记本和分区（左栏宽 177，白色选中框从左边贴到 171） ---------- */
+.workspace-leaf-content[data-type="onenote-nav"] .view-content.onl-nav {
+  background: #efe8e8;
+  padding: 0 calc(5 * var(--onl-u, 1px)) calc(10 * var(--onl-u, 1px)) 0;
+  color: #424242;
+}
+.onl-nav-head {
+  display: flex;
+  align-items: center;
+  height: calc(34 * var(--onl-u, 1px));
+  padding-left: calc(18 * var(--onl-u, 1px));
+}
+.onl-nav-title { flex: 1; font-size: calc(18 * var(--onl-u, 1px)); color: #242424; }
+/* Mac 上窗口没有系统标题栏时，窗口左上角是红黄绿三个按钮（离窗口左边 12 到 68 像素）
+   窗口最上面那一行（topBar）收起来了吗？
+     收起来了（body 上有 onl-bar-hover 或 onl-bar-never）→ 左栏顶上这一行顶到窗口最上面，正好在三个按钮那里：
+       这一行的文字要从离窗口左边 80 像素以后开始
+       左边有功能区那一列（body 上有 show-ribbon）→ 功能区占了 var(--ribbon-width)（默认 44 像素），这一行再往右缩进 80 − 44 = 36 像素
+       左边没有功能区那一列 → 这一行往右缩进 80 像素
+     没收起来（topBar 是 always）→ 三个按钮在最上面那一行里，左栏顶上这一行在它下面，照常缩进 18
+   全屏（body 上有 is-fullscreen）、或者不是 Mac → 三个按钮不在这里，照常缩进 18
+   例：Mac、topBar 是 hover、功能区开着 → 左栏顶上这一行缩进 36，"Game Life" 从离窗口左边 80 像素处开始 */
+body.mod-macos.is-hidden-frameless:is(.onl-bar-hover, .onl-bar-never):not(.is-fullscreen, .is-popout-window) .mod-left-split .onl-nav-head { padding-left: 80px; }
+body.mod-macos.is-hidden-frameless.show-ribbon:is(.onl-bar-hover, .onl-bar-never):not(.is-fullscreen, .is-popout-window) .mod-left-split .onl-nav-head { padding-left: calc(80px - var(--ribbon-width, 44px)); }
+.onl-icon-btn {
+  display: flex;
+  padding: calc(3 * var(--onl-u, 1px));
+  border-radius: calc(4 * var(--onl-u, 1px));
+  cursor: pointer;
+  color: #242424;
+}
+.onl-icon-btn:hover { background: rgba(0, 0, 0, 0.06); }
+.onl-icon-btn svg { width: calc(17 * var(--onl-u, 1px)); height: calc(17 * var(--onl-u, 1px)); stroke-width: 1.75; }
+
+.onl-nb, .onl-sec {
+  display: flex;
+  align-items: center;
+  border-radius: calc(6 * var(--onl-u, 1px));
+  cursor: pointer;
+  font-size: calc(14.5 * var(--onl-u, 1px));
+}
+/* 笔记本一行高 48：箭头在 4、图标在 24、名字在 57 */
+.onl-nb { height: calc(48 * var(--onl-u, 1px)); padding-left: calc(4 * var(--onl-u, 1px)); margin-bottom: calc(4 * var(--onl-u, 1px)); color: #242424; }
+.onl-chev { display: flex; width: calc(12 * var(--onl-u, 1px)); height: calc(12 * var(--onl-u, 1px)); margin-right: calc(8 * var(--onl-u, 1px)); color: #242424; }
+.onl-chev svg { width: calc(13 * var(--onl-u, 1px)); height: calc(13 * var(--onl-u, 1px)); stroke-width: 3; }
+.onl-nb-icon { display: flex; margin-right: calc(11 * var(--onl-u, 1px)); }
+.onl-nb-svg { width: calc(22 * var(--onl-u, 1px)); height: calc(24 * var(--onl-u, 1px)); }
+/* 分区一行高 38、行距 42：竖条在 30、名字在 55 */
+.onl-sec { height: calc(38 * var(--onl-u, 1px)); padding-left: calc(30 * var(--onl-u, 1px)); margin-bottom: calc(4 * var(--onl-u, 1px)); gap: calc(18.5 * var(--onl-u, 1px)); }
+.onl-nb:hover, .onl-sec:hover { background: rgba(255, 255, 255, 0.55); }
+.onl-nb.is-active, .onl-sec.is-active { background: #fff; }
+.onl-sec.is-active { font-weight: 700; color: #242424; }
+/* 竖条 6.5×21：左边圆、右边平 */
+.onl-pill { width: calc(6.5 * var(--onl-u, 1px)); height: calc(21 * var(--onl-u, 1px)); border-radius: calc(4 * var(--onl-u, 1px)) calc(1 * var(--onl-u, 1px)) calc(1 * var(--onl-u, 1px)) calc(4 * var(--onl-u, 1px)) / calc(6 * var(--onl-u, 1px)) calc(1 * var(--onl-u, 1px)) calc(1 * var(--onl-u, 1px)) calc(4 * var(--onl-u, 1px)); flex: none; }
+.onl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onl-sep { border-top: 1px solid #d1d1d1; margin: 0 0 calc(4 * var(--onl-u, 1px)) 0; }
+
+/* ---------- 正文上方：小节标签（没选中的高 29、选中的高 35、宽 95 到 200 随名字长短，标签下色条 4.5）；分区里没有小节时不画 ---------- */
+.onl-page { --background-primary: #fff; position: relative; }
+.onl-page > .view-header { display: none; }
+.onl-page > .view-content { background: #fff; }
+.onl-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(3 * var(--onl-u, 1px));
+  height: calc(35 * var(--onl-u, 1px));
+  padding-left: calc(10 * var(--onl-u, 1px));
+  border-bottom: calc(4.5 * var(--onl-u, 1px)) solid var(--onl-active);
+  background: #efe8ea;
+  flex: none;
+  box-sizing: content-box;
+  /* 标签太多、一排放不下时左右滚动（滚轮就能滚，见 main.js），不显示滚动条 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.onl-tabs::-webkit-scrollbar { display: none; }
+.onl-tab {
+  background: var(--onl-tab);
+  color: rgba(0, 0, 0, 0.62);
+  font-size: calc(14.5 * var(--onl-u, 1px));
+  height: calc(29 * var(--onl-u, 1px));
+  line-height: calc(29 * var(--onl-u, 1px));
+  /* 宽度：按名字长短，最窄 95、最宽 200；名字超过 200 宽的部分显示成"…"
+     标签不往窄里压：一排放不下时，标签栏左右滚动（见上面 .onl-tabs） */
+  flex: none;
+  min-width: calc(95 * var(--onl-u, 1px));
+  max-width: calc(200 * var(--onl-u, 1px));
+  padding: 0 calc(18 * var(--onl-u, 1px));
+  box-sizing: border-box;
+  text-align: center;
+  border-radius: calc(10 * var(--onl-u, 1px)) calc(10 * var(--onl-u, 1px)) 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.onl-tab.is-active {
+  height: calc(35 * var(--onl-u, 1px));
+  line-height: calc(33 * var(--onl-u, 1px));
+  font-weight: 700;
+  color: rgba(0, 0, 0, 0.72);
+}
+.onl-tab-add {
+  background: #fff;
+  min-width: 0;
+  width: calc(47 * var(--onl-u, 1px));
+  padding: 0;
+  border: 1px solid #d6d6d6;
+  border-bottom: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #242424;
+}
+.onl-tab-add svg { width: calc(17 * var(--onl-u, 1px)); height: calc(17 * var(--onl-u, 1px)); }
+
+/* 页右上角：放大镜（带框 32×32）、斜箭头、关闭这个窗口的 × */
+.onl-tools {
+  position: absolute;
+  top: calc(calc(39.5 * var(--onl-u, 1px)) + calc(10 * var(--onl-u, 1px)));
+  right: calc(45 * var(--onl-u, 1px));
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--onl-u, 1px));
+  z-index: 5;
+}
+.onl-tool { display: flex; align-items: center; justify-content: center; cursor: pointer; color: #242424; }
+.onl-tool svg { width: calc(18 * var(--onl-u, 1px)); height: calc(18 * var(--onl-u, 1px)); }
+.onl-tool.is-hidden { display: none; }
+.onl-tool-search { width: calc(32 * var(--onl-u, 1px)); height: calc(32 * var(--onl-u, 1px)); border: 1px solid #242424; border-radius: calc(4 * var(--onl-u, 1px)); }
+.onl-tool:hover { background: rgba(0, 0, 0, 0.05); border-radius: calc(4 * var(--onl-u, 1px)); }
+
+/* ---------- 页标题（字 32、细体、下面一条 360 宽的灰线，线比字往左多出 17）和日期 ---------- */
+.onl-page .inline-title {
+  font-size: calc(32 * var(--onl-u, 1px));
+  font-weight: 400;
+  color: #000;
+  width: fit-content;
+  min-width: calc(360 * var(--onl-u, 1px));
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-left: calc(-1 * calc(17 * var(--onl-u, 1px)));
+  padding-left: calc(17 * var(--onl-u, 1px));
+  padding-bottom: calc(8 * var(--onl-u, 1px));
+  border-bottom: 1px solid #8a8a8a;
+  margin-bottom: calc(6 * var(--onl-u, 1px));
+}
+.onl-date {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(42 * var(--onl-u, 1px));
+  color: #767676;
+  font-size: calc(14.5 * var(--onl-u, 1px));
+  margin-bottom: 1.5em;
+  user-select: none;
+}
+.onl-date span:last-child { font-size: calc(13 * var(--onl-u, 1px)); margin-top: calc(-1 * calc(2 * var(--onl-u, 1px))); }
+
+/* ---------- 右栏：页列表（添加页按钮 111×30，页一行高 34、行距 37.5） ---------- */
+.workspace-leaf-content[data-type="onenote-pages"] .view-content.onl-pages {
+  background: #fff;
+  padding: calc(13 * var(--onl-u, 1px)) calc(11 * var(--onl-u, 1px)) calc(10 * var(--onl-u, 1px)) calc(16 * var(--onl-u, 1px));
+  color: #424242;
+}
+.onl-pages-head {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--onl-u, 1px));
+  margin: 0 0 calc(10 * var(--onl-u, 1px)) calc(2 * var(--onl-u, 1px));
+}
+.onl-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(9 * var(--onl-u, 1px));
+  width: calc(111 * var(--onl-u, 1px));
+  height: calc(30 * var(--onl-u, 1px));
+  box-sizing: border-box;
+  border: 1px solid #c8c8c8;
+  border-radius: calc(4 * var(--onl-u, 1px));
+  background: #fff;
+  color: #7719aa;
+  font-size: calc(14.5 * var(--onl-u, 1px));
+  cursor: pointer;
+}
+.onl-add:hover { background: #f6f0fa; }
+.onl-add-icon { display: flex; }
+.onl-add-icon svg { width: calc(17 * var(--onl-u, 1px)); height: calc(17 * var(--onl-u, 1px)); }
+.onl-page-item {
+  height: calc(34 * var(--onl-u, 1px));
+  line-height: calc(34 * var(--onl-u, 1px));
+  margin-bottom: calc(3.5 * var(--onl-u, 1px));
+  /* 左边留 26；子页每缩进一级（--onl-lvl，由 main.js 写在每一行上）多留 18 */
+  padding: 0 calc(10 * var(--onl-u, 1px)) 0 calc((26 + 18 * var(--onl-lvl, 0)) * var(--onl-u, 1px));
+  position: relative;
+  font-size: calc(14.5 * var(--onl-u, 1px));
+  border-radius: calc(4 * var(--onl-u, 1px));
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 有子页的页：名字左边的箭头，朝下是展开着，朝右是收起了 */
+.onl-page-chev {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc((6 + 18 * var(--onl-lvl, 0)) * var(--onl-u, 1px));
+  width: calc(18 * var(--onl-u, 1px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+}
+.onl-page-chev:hover { color: var(--text-normal); }
+.onl-page-chev svg { width: calc(14 * var(--onl-u, 1px)); height: calc(14 * var(--onl-u, 1px)); transition: transform 0.15s ease; }
+.onl-page-chev.is-folded svg { transform: rotate(-90deg); }
+.onl-page-item:hover { background: #f5f5f5; }
+.onl-page-item.is-active { background: #ebebeb; font-weight: 700; color: #242424; }
+
+/* ---------- 其它 ---------- */
+.onl-menu-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+.onl-input { width: 100%; }
+/* OneNote 的图钉是实心的 */
+.onl-pin svg { fill: currentColor; }
+
+/* ---------- 窗口最上面那一行（侧栏图标、文件标签、右边图标） ---------- */
+/* 鼠标移到最上面时显示：平时只留 6 像素高的细边，鼠标碰到就整行降下来 */
+body.onl-bar-hover .workspace-tab-header-container {
+  height: 6px;
+  min-height: 6px;
+  overflow: hidden;
+  transition: height 0.15s ease;
+}
+body.onl-bar-hover .workspace-tab-header-container > * { opacity: 0; transition: opacity 0.15s ease; }
+body.onl-bar-hover:not(.is-popout-window).onl-bar-peek .workspace-tab-header-container { height: var(--header-height); }
+body.onl-bar-hover:not(.is-popout-window).onl-bar-peek .workspace-tab-header-container > * { opacity: 1; }
+/* 一直隐藏（主窗口） */
+body.onl-bar-never:not(.is-popout-window) .workspace-tab-header-container { display: none; }
+/* Obsidian 的窗口样式是"隐藏"时，最小化、最大化、关闭按钮浮在右上角：这一行收起时它们也藏起来，也点不到，免得盖住右栏 */
+body.onl-bar-hover:not(.is-popout-window, .onl-bar-peek) .titlebar-button-container { opacity: 0; pointer-events: none !important; }
+body.onl-bar-never:not(.is-popout-window) .titlebar-button-container { display: none; }
+/* Obsidian 的窗口样式是"隐藏"时，这一行能拖动窗口，而鼠标在能拖动窗口的地方时网页收不到鼠标移动：收起时的细边不能拖，鼠标碰到才知道要降下来 */
+body.onl-bar-hover:not(.is-popout-window, .onl-bar-peek) .workspace-tab-header-container { -webkit-app-region: no-drag !important; }
+/* 兜底：桌面小窗口的 body 上如果还留着从主窗口抄过来的 onl-bar-*，一律按小窗口自己的规则显示（见 main.js 里 applyTopBar 的清理） */
+body.is-popout-window.onl-bar-hover:not(.onl-pop-auto) .workspace-tab-header-container,
+body.is-popout-window.onl-bar-never:not(.onl-pop-auto) .workspace-tab-header-container {
+  height: var(--header-height);
+  min-height: var(--header-height);
+  overflow: visible;
+}
+body.is-popout-window.onl-bar-hover:not(.onl-pop-auto) .workspace-tab-header-container > *,
+body.is-popout-window.onl-bar-never:not(.onl-pop-auto) .workspace-tab-header-container > * { opacity: 1; }
+body.is-popout-window.onl-bar-hover:not(.onl-pop-auto) .titlebar-button-container,
+body.is-popout-window.onl-bar-never:not(.onl-pop-auto) .titlebar-button-container { opacity: 1; pointer-events: auto !important; display: flex; }
+
+/* ---------- 桌面小窗口最上面两行（文件标签那一行、"← → 文件夹 / 笔记名"那一行） ---------- */
+/* 两行都盖在笔记上面，不把笔记往下推：平时文件标签那一行是最上面一条 14 像素高的透明细边（窗口没有系统边框时，最上面 5 像素归系统管、网页收不到鼠标，从桌面直接移进来要靠下面这几像素），"← →"那一行藏起来；鼠标碰到细边两行一起出来 */
+body.onl-pop-auto.is-popout-window .workspace-tabs.mod-top > .workspace-tab-header-container {
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 14px;
+  min-height: 14px;
+  overflow: hidden;
+  transition: height 0.15s ease;
+}
+body.onl-pop-auto.is-popout-window:not(.onl-pop-peek) .workspace-tabs.mod-top > .workspace-tab-header-container {
+  background: transparent;
+  border-bottom: none;
+  -webkit-app-region: no-drag !important;
+}
+body.onl-pop-auto.is-popout-window .workspace-tabs.mod-top > .workspace-tab-header-container > * { opacity: 0; transition: opacity 0.15s ease; }
+body.onl-pop-auto.is-popout-window.onl-pop-peek .workspace-tabs.mod-top > .workspace-tab-header-container { height: var(--header-height); }
+body.onl-pop-auto.is-popout-window.onl-pop-peek .workspace-tabs.mod-top > .workspace-tab-header-container > * { opacity: 1; }
+body.onl-pop-auto.is-popout-window .workspace-leaf-content > .view-header {
+  position: absolute;
+  top: var(--header-height);
+  left: 0;
+  right: 0;
+  z-index: 29;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+body.onl-pop-auto.is-popout-window.onl-pop-peek .workspace-leaf-content > .view-header { opacity: 1; pointer-events: auto; }
+body.onl-pop-auto.is-popout-window .workspace-leaf-content > .view-content { height: 100%; }
+/* 小窗口右上角的最小化、最大化、关闭按钮：和两行一起出现。Obsidian 自己的设置小窗口不动 */
+body.onl-pop-auto.is-popout-window:not(.onl-pop-peek, .is-popout-modal) .titlebar-button-container { opacity: 0; pointer-events: none !important; }
+
+/* ---------- 桌面小窗口只有一篇笔记时：照 Windows 便笺 ----------
+   这一段的尺寸单位是 --onl-d：Windows 缩放 100% 时的 1 个像素（Windows 便笺的大小也是按它算的，换到 125%、175% 的屏幕上一起放大）
+   数是从你的截图上量的屏幕像素，按截图时那块屏幕的缩放换算回 100%：
+     便笺里的字、边距、上栏和三个按钮：175% 缩放下量的，÷ 1.75（上栏高 55 → 32，三个按钮各 32×32）
+     ⋯ 打开的菜单：以前 125% 缩放下量的，÷ 1.25（色块和每一项高 63 → 50.4） */
+body.onl-sticky.is-popout-window {
+  --background-primary: var(--onl-paper);
+  --background-primary-alt: var(--onl-paper);
+  --text-normal: var(--onl-ink);
+  --text-muted: var(--onl-ink);
+  --text-faint: var(--onl-ink);
+  --inline-title-color: var(--onl-ink);
+  /* 照 Windows 便笺（175% 缩放下量的屏幕像素 ÷ 1.75）：
+     字：便笺正文一个汉字高 24 → 字号 25 → 14.3；行和行之间 31 → 行高 1.25；标题和正文一样大，只是加粗，标题下面紧跟正文
+     边距：字到纸的左边、右边各 22 → 12.6；第一行字的顶到窗口顶 77 → 44（上栏 32 + 留白 9.1 + 行里字上方的空隙） */
+  --line-height-normal: 1.25;
+  --file-margins: calc(9.1 * var(--onl-d, 1px)) calc(12.6 * var(--onl-d, 1px));
+  --inline-title-line-height: 1.25;
+  --inline-title-weight: 700;
+  --inline-title-margin-bottom: 0;
+  background: var(--onl-paper);
+}
+/* 字号写在笔记窗口这一层：Obsidian 把你设置里的字号直接写在 body 上，写在 body 上的会被它盖掉 */
+body.onl-sticky.is-popout-window .workspace-leaf-content,
+body.onl-sticky.is-popout-window .workspace-leaf-content .markdown-source-view,
+body.onl-sticky.is-popout-window .workspace-leaf-content .markdown-preview-view {
+  --font-text-size: calc(14.3 * var(--onl-d, 1px));
+  --inline-title-size: calc(14.3 * var(--onl-d, 1px));
+  --checkbox-size: calc(14.3 * var(--onl-d, 1px));
+  font-size: calc(14.3 * var(--onl-d, 1px));
+}
+body.onl-sticky.is-popout-window .inline-title { margin-bottom: 0; }
+body.onl-sticky.is-popout-window .markdown-source-view.mod-cm6 .cm-content,
+body.onl-sticky.is-popout-window .markdown-preview-sizer { padding-top: 0; }
+body.onl-sticky.is-popout-window .workspace-tabs.mod-top > .workspace-tab-header-container,
+body.onl-sticky.is-popout-window .workspace-leaf-content > .view-header,
+body.onl-sticky.is-popout-window .titlebar-button-container { display: none !important; }
+body.onl-sticky.is-popout-window .workspace-leaf-content,
+body.onl-sticky.is-popout-window .workspace-tab-container,
+body.onl-sticky.is-popout-window .workspace-leaf-content > .view-content { background: var(--onl-paper) !important; }
+/* 上栏的位置一直留着：上栏隐藏时这里是一块空的纸，文字不跳动，也不会被上栏盖住 */
+body.onl-sticky.is-popout-window .workspace-leaf-content > .view-content {
+  height: 100%;
+  padding-top: calc(32 * var(--onl-d, 1px)) !important;
+}
+.onl-sticky-bar { display: none; }
+body.onl-sticky.is-popout-window .onl-sticky-bar {
+  display: flex;
+  align-items: center;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  height: calc(32 * var(--onl-d, 1px));
+  background: transparent;
+  /* 隐藏时不能拖动窗口：能拖的地方网页收不到鼠标点击，点一下才显示上栏就做不到了 */
+  -webkit-app-region: no-drag !important;
+  /* 收回：150 毫秒，先慢后快（Fluent 的加速曲线） */
+  transition: background-color 150ms cubic-bezier(.7, 0, 1, .5);
+}
+body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-bar {
+  background: var(--onl-bar);
+  -webkit-app-region: drag !important;
+  /* 出现：250 毫秒，先快后慢（Fluent 的减速曲线） */
+  transition: background-color 250ms cubic-bezier(.1, .9, .2, 1);
+}
+.onl-sticky-space { flex: 1; align-self: stretch; }
+.onl-sticky-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: calc(32 * var(--onl-d, 1px));
+  height: calc(32 * var(--onl-d, 1px));
+  color: var(--onl-icon);
+  opacity: 0;
+  pointer-events: none;
+  -webkit-app-region: no-drag !important;
+  /* 收回：按钮往上退 3.4（175% 屏幕上 6 个像素）、淡出，150 毫秒加速 */
+  transform: translateY(calc(-3.4 * var(--onl-d, 1px)));
+  transition: opacity 150ms cubic-bezier(.7, 0, 1, .5), transform 150ms cubic-bezier(.7, 0, 1, .5), background-color 0.14s ease;
+}
+/* 三个图标的大小和笔画粗细，照 Windows 便笺量出来的（175% 屏幕上的像素，括号里是 ÷ 1.75 以后）：
+   "+" 笔画两头宽 26（14.9）、"×" 宽 20（11.4）、"⋯" 三个点连起来宽 24（13.7，每个点直径 4），笔画都是 1.7 左右粗
+   图标是 24×24 的线条图（Lucide）：+ 两头在 5 到 19、× 在 6 到 18、⋯ 三个点在 5、12、19；
+   所以 + 画成 23.8（(14 + 1) ÷ 24 × 23.8 ≈ 14.9）、× 画成 21.4、⋯ 画成 19.4，笔画粗细按比例取 1 左右 */
+.onl-sticky-btn svg { color: var(--onl-icon); }
+.onl-sticky-bar .onl-sticky-btn:nth-child(1) svg { width: calc(23.8 * var(--onl-d, 1px)); height: calc(23.8 * var(--onl-d, 1px)); stroke-width: 1; }
+.onl-sticky-bar .onl-sticky-btn:nth-child(3) svg { width: calc(19.4 * var(--onl-d, 1px)); height: calc(19.4 * var(--onl-d, 1px)); stroke-width: 1; }
+.onl-sticky-bar .onl-sticky-btn:nth-child(4) svg { width: calc(21.4 * var(--onl-d, 1px)); height: calc(21.4 * var(--onl-d, 1px)); stroke-width: 1.1; }
+/* 出现：按钮从上面 3.4（175% 屏幕上 6 个像素）滑到原位、淡入，300 毫秒减速；三个按钮依次晚 30 毫秒，不是一下子全冒出来 */
+body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-btn {
+  opacity: 1; pointer-events: auto; transform: none;
+  transition: opacity 300ms cubic-bezier(.1, .9, .2, 1), transform 300ms cubic-bezier(.1, .9, .2, 1), background-color 0.14s ease;
+}
+/* 上栏里依次是：+、中间空白、⋯、×（第 1、3、4 个） */
+body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-btn:nth-child(3) { transition-delay: 30ms, 30ms, 0s; }
+body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-btn:nth-child(4) { transition-delay: 60ms, 60ms, 0s; }
+.onl-sticky-btn:hover { background: rgba(0, 0, 0, 0.08); }
+/* 菜单：盖在卡片最上面，白底；菜单下面的笔记变淡（量自便笺截图：字从 #333 变成 #7A7A7A，纸色不变） */
+.onl-sticky-mask { position: fixed; inset: 0; z-index: 50; background: var(--onl-paper); opacity: 0.35; -webkit-app-region: no-drag; }
+.onl-sticky-menu { position: fixed; top: 0; left: 0; right: 0; z-index: 51; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); -webkit-app-region: no-drag; }
+.onl-sticky-title {
+  display: block;
+  width: 100%;
+  height: calc(50.4 * var(--onl-d, 1px)) !important;
+  padding: 0 calc(14.4 * var(--onl-d, 1px)) !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: #333 !important;
+  font-size: calc(15.2 * var(--onl-d, 1px)) !important;
+}
+.onl-sticky-colors { display: flex; height: calc(50.4 * var(--onl-d, 1px)); }
+.onl-sticky-color { flex: 1; display: flex; align-items: center; justify-content: center; color: #342F16; }
+.onl-sticky-color svg { width: calc(14.4 * var(--onl-d, 1px)); height: calc(14.4 * var(--onl-d, 1px)); }
+.onl-sticky-item {
+  display: flex;
+  align-items: center;
+  height: calc(50.4 * var(--onl-d, 1px));
+  padding-left: calc(14.4 * var(--onl-d, 1px));
+  font-size: calc(15.2 * var(--onl-d, 1px));
+  color: #333;
+}
+.onl-sticky-item:hover { background: #f2f2f2; }
+.onl-sticky-item.is-danger { color: #E91F00; }
+.onl-sticky-item-icon { display: flex; width: calc(32 * var(--onl-d, 1px)); }
+.onl-sticky-item-icon svg { width: calc(17.6 * var(--onl-d, 1px)); height: calc(17.6 * var(--onl-d, 1px)); }
+
+/* ---------- 过渡动画 ---------- */
+/* 悬停、选中时底色和文字颜色慢慢变过去；按下去时微微缩一下 */
+.onl-nb, .onl-sec, .onl-page-item, .onl-add, .onl-icon-btn, .onl-tool {
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.08s ease, box-shadow 0.12s ease;
+}
+.onl-nb:active, .onl-sec:active, .onl-page-item:active, .onl-add:active, .onl-icon-btn:active { transform: scale(0.98); }
+
+/* 小节标签：悬停时长高一点；选中的从 29 长到 35；下面色条的颜色跟着过渡 */
+.onl-tabs { transition: border-bottom-color 0.2s ease; }
+.onl-tab {
+  transition: height 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), line-height 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.14s ease;
+}
+.onl-tab:not(.is-active):not(.onl-tab-add):hover {
+  height: calc(31 * var(--onl-u, 1px));
+  line-height: calc(31 * var(--onl-u, 1px));
+  filter: brightness(1.03) saturate(1.08);
+}
+.onl-tab:active { filter: brightness(0.97); }
+
+/* 笔记本展开收起：分区区域的高度在 0 和原来的高度之间过渡，箭头转 90 度 */
+.onl-secs {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease;
+}
+.onl-secs-inner { overflow: hidden; min-height: 0; }
+.onl-group.is-collapsed .onl-secs { grid-template-rows: 0fr; opacity: 0; }
+.onl-chev svg { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.onl-group.is-collapsed .onl-chev svg { transform: rotate(-90deg); }
+
+/* 换分区时右栏的页一行一行淡入 */
+@keyframes onl-fade-in {
+  from { opacity: 0; transform: translateY(calc(4 * var(--onl-u, 1px))); }
+  to { opacity: 1; transform: none; }
+}
+.onl-page-list.is-fresh .onl-page-item { animation: onl-fade-in 0.2s ease both; }
+.onl-page-list.is-fresh .onl-page-item:nth-child(2) { animation-delay: 0.02s; }
+.onl-page-list.is-fresh .onl-page-item:nth-child(3) { animation-delay: 0.04s; }
+.onl-page-list.is-fresh .onl-page-item:nth-child(4) { animation-delay: 0.06s; }
+.onl-page-list.is-fresh .onl-page-item:nth-child(n+5) { animation-delay: 0.08s; }
+
+/* ---------- 拖动 ---------- */
+.onl-nb[draggable="true"], .onl-sec[draggable="true"], .onl-page-item, .onl-tab[draggable="true"] { -webkit-user-drag: element; }
+/* 正在被拖的那一行变淡 */
+.is-dragging { opacity: 0.4; }
+/* 拖动时别的行不显示悬停效果，免得和放下位置的提示混在一起 */
+body.onl-dragging .onl-nb:hover, body.onl-dragging .onl-sec:hover, body.onl-dragging .onl-page-item:hover { background: none; }
+/* 放下位置的提示：竖着排的（左栏、右栏）上面或下面一条紫线；横着排的（小节标签）左边或右边一条紫线；放进去的整块变浅紫 */
+.onl-drop-before { box-shadow: inset 0 calc(2.5 * var(--onl-u, 1px)) 0 #7719aa; }
+.onl-drop-after { box-shadow: inset 0 calc(-2.5 * var(--onl-u, 1px)) 0 #7719aa; }
+.onl-tab.onl-drop-before { box-shadow: inset calc(3 * var(--onl-u, 1px)) 0 0 #7719aa; }
+.onl-tab.onl-drop-after { box-shadow: inset calc(-3 * var(--onl-u, 1px)) 0 0 #7719aa; }
+.onl-drop-into { background: rgba(119, 25, 170, 0.14) !important; box-shadow: inset 0 0 0 1.5px #7719aa; }
+.onl-tab.onl-drop-into { filter: none; box-shadow: inset 0 0 0 calc(2 * var(--onl-u, 1px)) #7719aa; }
+/* 右栏的页：紫线不用 box-shadow，改成一条从缩进位置开始画的线，左端对齐放下后的缩进（--onl-drop-lvl，由 main.js 写上） */
+.onl-page-item.onl-drop-before, .onl-page-item.onl-drop-after { box-shadow: none; }
+.onl-page-item.onl-drop-before::after, .onl-page-item.onl-drop-after::after {
+  content: "";
+  position: absolute;
+  left: calc((22 + 18 * var(--onl-drop-lvl, var(--onl-lvl, 0))) * var(--onl-u, 1px));
+  right: 0;
+  height: calc(2.5 * var(--onl-u, 1px));
+  border-radius: 1px;
+  background: #7719aa;
+}
+.onl-page-item.onl-drop-before::after { top: 0; }
+.onl-page-item.onl-drop-after::after { bottom: 0; }
+
+/* 系统设置里选了"减少动态效果"时，去掉所有动画 */
+@media (prefers-reduced-motion: reduce) {
+  .onl-nb, .onl-sec, .onl-page-item, .onl-tab, .onl-tabs, .onl-secs, .onl-chev svg { transition: none !important; }
+  .onl-page-list.is-fresh .onl-page-item { animation: none; }
+}
+
+/* ---------- 悬浮目录 ---------- */
+.fo-host { position: relative; }
+.fo-root {
+  position: absolute;
+  top: 56px;
+  right: 18px;
+  z-index: 6;
+  width: 280px;
+  pointer-events: none; /* 根元素本身不挡正文；横线和面板各自接鼠标 */
+}
+.onl-page .fo-root { top: calc(98 * var(--onl-u, 1px)); }
+/* 分区里没有小节、不画标签栏时：右上角按钮和悬浮目录往上挪一个标签栏的高度（35 + 色条 4.5） */
+.onl-page.onl-no-tabs .fo-root { top: calc(58.5 * var(--onl-u, 1px)); }
+.onl-page.onl-no-tabs > .onl-tools { top: calc(10 * var(--onl-u, 1px)); }
+.fo-root.is-empty { display: none; }
+
+/* 收起时：一排短横线，右边对齐；展开时淡出 */
+.fo-strip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 8px 2px 8px 14px;
+  max-height: 60vh;
+  overflow: hidden;
+  pointer-events: auto;
+  transition: opacity 0.16s ease;
+}
+.fo-bar {
+  height: 3px;
+  margin-bottom: 7px;
+  border-radius: 2px;
+  background: var(--text-faint);
+  opacity: 0.55;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease, opacity 0.2s ease, height 0.2s ease, margin 0.2s ease, width 0.2s ease;
+}
+.fo-strip:hover .fo-bar { opacity: 0.8; }
+.fo-bar.is-current { background: #7719aa; opacity: 1; }
+/* 横线对应的标题被收起时，横线高度和间距过渡到 0 */
+.fo-bar.is-hidden { height: 0; margin-bottom: 0; opacity: 0; }
+
+/* 展开时：面板从右边轻轻滑入、淡入；收起时反过来 */
+.fo-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 280px;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  font-size: 13.5px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(10px) scale(0.98);
+  transform-origin: top right;
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.2s;
+  pointer-events: none;
+}
+.fo-root.is-open .fo-panel {
+  opacity: var(--fo-opacity, 1);
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
+  pointer-events: auto;
+}
+/* 收起时横线的透明度跟设置的"目录的透明度"走（--fo-opacity，main.js 的 applySize 写上去） */
+.fo-root:not(.is-open) .fo-strip { opacity: var(--fo-opacity, 1); }
+.fo-root.is-open .fo-strip { opacity: 0; pointer-events: none; }
+
+.fo-head { display: flex; justify-content: flex-end; padding: 6px 6px 0; }
+.fo-pin {
+  display: flex;
+  padding: 3px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-faint);
+  transition: color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+.fo-pin:hover { background: var(--background-modifier-hover); }
+.fo-pin.is-on { color: #7719aa; transform: rotate(-30deg); }
+.fo-pin.is-on svg { fill: currentColor; }
+.fo-pin svg { width: 15px; height: 15px; }
+
+.fo-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 6px 8px; overscroll-behavior: contain; }
+.fo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 4px 6px 4px 2px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-muted);
+  line-height: 1.4;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.08s ease;
+}
+.fo-item:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.fo-item:active { transform: scale(0.985); }
+.fo-item.is-current { color: #7719aa; font-weight: 600; background: rgba(119, 25, 170, 0.08); }
+.fo-arrow { flex: none; width: 16px; height: 19px; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
+.fo-arrow:hover { background: var(--background-modifier-hover); }
+.fo-arrow svg { width: 13px; height: 13px; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fo-item.is-folded .fo-arrow svg { transform: rotate(-90deg); }
+.fo-text { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* 子标题：高度在 0 和原来的高度之间过渡，子标题往右缩进 14 像素 */
+.fo-kids {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease;
+}
+.fo-kids-inner { overflow: hidden; min-height: 0; padding-left: 14px; }
+.fo-kids.is-collapsed { grid-template-rows: 0fr; opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fo-bar, .fo-panel, .fo-strip, .fo-item, .fo-arrow svg, .fo-kids, .fo-pin { transition: none !important; }
+}
+
+/* ---------- 方括号里的字不再显示成链接颜色 ----------
+ * Markdown 里 [42, 32, 5] 这种写法可能是"引用式链接"，所以 Obsidian 编辑模式给方括号里的字上了链接色（紫色），两边的 [ ] 上了浅灰色
+ * 这里只改这一种（cm-hmd-barelink）：方括号和里面的字都用正文的颜色
+ * [[双链]]、[文字](网址)、脚注 [^1] 用的是别的样式，不受影响
+ */
+.markdown-source-view.mod-cm6 .cm-hmd-barelink,
+.markdown-source-view.mod-cm6 .cm-hmd-barelink.cm-formatting-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: text;
+}
+
+/* ---------- 悬浮目录：拖动 ---------- */
+.fo-item[draggable="true"] { -webkit-user-drag: element; }
+/* 刚拖过去的那个标题：底色闪一下浅紫再褪掉 */
+@keyframes fo-flash { from { background: rgba(119, 25, 170, 0.22); } to { background: transparent; } }
+.fo-item.fo-flash { animation: fo-flash 0.9s ease; }
+
+/* ---------- 全局搜索窗口 ---------- */
+.onl-search-modal { width: min(640px, 92vw); padding: 0; }
+.onl-search-modal .modal-close-button { display: none; }
+.onl-search-modal .modal-content { padding: 0; }
+.onl-search-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.onl-search-icon { display: flex; color: var(--text-faint); }
+.onl-search-icon svg { width: 18px; height: 18px; }
+.onl-search-input {
+  flex: 1;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  font-size: 16px;
+  padding: 0 !important;
+}
+.onl-search-scope { flex: none; font-size: 13px; }
+.onl-search-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--background-modifier-border); }
+.onl-chip {
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  font-size: 12.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+}
+.onl-chip:hover { border-color: #b98bd6; }
+.onl-chip:active { transform: scale(0.96); }
+.onl-chip.is-on { background: rgba(119, 25, 170, 0.1); border-color: #7719aa; color: #7719aa; }
+.onl-search-results { max-height: 60vh; overflow-y: auto; padding: 4px 8px 10px; }
+.onl-search-empty { padding: 28px 0; text-align: center; color: var(--text-faint); font-size: 13.5px; }
+.onl-search-group-title { padding: 10px 8px 4px; font-size: 12px; color: var(--text-faint); letter-spacing: 0.02em; }
+.onl-search-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.onl-search-item.is-selected { background: var(--background-modifier-hover); }
+.onl-search-nb { display: flex; padding-top: 1px; }
+.onl-search-nb .onl-nb-svg { width: 15px; height: 17px; }
+.onl-search-pill { width: 5px; height: 17px; border-radius: 3px 1px 1px 3px; flex: none; margin-top: 1px; }
+.onl-search-body { min-width: 0; flex: 1; }
+.onl-search-title { font-size: 14px; color: var(--text-normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onl-search-title mark { background: rgba(119, 25, 170, 0.16); color: inherit; border-radius: 2px; padding: 0 1px; }
+.onl-search-sub { font-size: 12px; color: var(--text-faint); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 右栏多选 ---------- */
+.onl-pages:focus { outline: none; }
+.onl-page-item.is-selected { background: rgba(119, 25, 170, 0.12); color: #4b1070; }
+.onl-page-item.is-selected.is-active { background: rgba(119, 25, 170, 0.2); }
+/* "已选 N 页"那一条：选中两页以上时从上面展开 */
+.onl-selbar {
+  display: flex;
+  align-items: center;
+  gap: calc(4 * var(--onl-u, 1px));
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  margin: 0 0 0 calc(2 * var(--onl-u, 1px));
+  padding: 0 calc(6 * var(--onl-u, 1px));
+  border-radius: calc(6 * var(--onl-u, 1px));
+  background: rgba(119, 25, 170, 0.08);
+  color: #7719aa;
+  font-size: calc(13.5 * var(--onl-u, 1px));
+  transition: max-height 0.2s ease, opacity 0.16s ease, margin 0.2s ease, padding 0.2s ease;
+}
+.onl-selbar.is-shown { max-height: calc(40 * var(--onl-u, 1px)); opacity: 1; margin-bottom: calc(8 * var(--onl-u, 1px)); padding: calc(4 * var(--onl-u, 1px)) calc(6 * var(--onl-u, 1px)); }
+.onl-selbar-count { flex: 1; }
+.onl-selbar .onl-icon-btn { color: #7719aa; }
+/* 多选拖动时跟着鼠标的"N 页" */
+.onl-drag-ghost {
+  position: fixed;
+  top: -100px;
+  left: -100px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #7719aa;
+  color: #fff;
+  font-size: 13px;
+}
+
+/* ---------- 悬浮目录：级别按钮 ---------- */
+.fo-head { align-items: center; gap: 2px; padding: 6px 6px 4px 8px; }
+.fo-head-space { flex: 1; }
+/* 拖动手柄：数字按钮和图钉中间那一段，中间一个淡淡的六点图标 */
+.fo-grip { display: flex; align-items: center; justify-content: center; align-self: stretch; cursor: grab; color: var(--text-faint); opacity: 0.55; border-radius: 4px; }
+.fo-grip:hover { opacity: 1; background: var(--background-modifier-hover); }
+.fo-grip svg { width: 15px; height: 15px; }
+.fo-root.is-dragging .fo-grip { cursor: grabbing; }
+.fo-root.is-dragging .fo-panel { transition: none; }
+/* 拖出来以后：跟着 Obsidian 窗口定位（left、top 写在元素上），盖在侧栏上面 */
+.fo-root.is-floating { position: fixed; right: auto; z-index: 30; }
+/* 拖出应用窗口后单独小窗口里的目录：铺满整个小窗口，面板一直展开；横线、图钉、拖面板的边都不要 */
+body.onl-outline-pop.is-popout-window .workspace-leaf-content[data-type="onenote-outline"] > .view-header,
+body.onl-outline-pop.is-popout-window .workspace-leaf-content[data-type="onenote-outline-pdf"] > .view-header { display: none; }
+.fo-pop-host { position: relative; padding: 0 !important; overflow: hidden; }
+.fo-root.is-popped { position: absolute !important; inset: 0; width: auto !important; max-width: none; z-index: 1; }
+.fo-root.is-popped .fo-strip, .fo-root.is-popped .fo-pin, .fo-root.is-popped .fo-resize { display: none; }
+.fo-root.is-popped .fo-panel {
+  position: absolute; inset: 0; width: auto !important; height: auto !important; max-height: none !important;
+  opacity: 1 !important; visibility: visible; transform: none; transition: none; pointer-events: auto;
+  border: none; border-radius: 0; box-shadow: none;
+}
+.fo-root.is-popped .fo-grip { cursor: default; }
+/* 拖出来以后，不是当前笔记的目录藏起来 */
+.fo-root.is-away { display: none; }
+/* 面板四条边、四个角上的拖动边：看不见，6 像素宽，一半压在面板边框外面；鼠标移上去变成对应方向的双箭头 */
+.fo-resize { position: absolute; z-index: 2; }
+.fo-resize-n, .fo-resize-s { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.fo-resize-n { top: -3px; }
+.fo-resize-s { bottom: -3px; }
+.fo-resize-w, .fo-resize-e { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.fo-resize-w { left: -3px; }
+.fo-resize-e { right: -3px; }
+.fo-resize-nw, .fo-resize-ne, .fo-resize-sw, .fo-resize-se { width: 12px; height: 12px; }
+.fo-resize-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.fo-resize-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.fo-resize-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.fo-resize-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.fo-levels { display: flex; gap: 2px; }
+.fo-level {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.08s ease;
+}
+.fo-level:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.fo-level:active { transform: scale(0.92); }
+.fo-level.is-on { background: rgba(119, 25, 170, 0.12); color: #7719aa; font-weight: 600; }
+/* "设为默认"：平时藏着，选的级别和默认不一样时淡入 */
+.fo-setdefault {
+  display: flex;
+  padding: 3px;
+  margin-left: 2px;
+  border-radius: 4px;
+  color: #7719aa;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.8);
+  transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.14s ease;
+}
+.fo-setdefault.is-shown { opacity: 1; pointer-events: auto; transform: none; }
+.fo-setdefault:hover { background: rgba(119, 25, 170, 0.1); }
+.fo-setdefault svg { width: 14px; height: 14px; }
+
+/* ---------- PDF 页 ---------- */
+.onl-page-item { display: flex; align-items: center; gap: calc(6 * var(--onl-u, 1px)); }
+.onl-page-item > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onl-page-pdf { display: flex; flex: none; color: #c4314b; }
+.onl-page-pdf svg { width: calc(14 * var(--onl-u, 1px)); height: calc(14 * var(--onl-u, 1px)); }
+
+/* ---------- 画板 ---------- */
+.onl-board {
+  position: relative;
+  width: 100%;
+  margin: 8px 0;
+  outline: none;
+}
+.onl-board-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  border-radius: 6px;
+  background-color: var(--background-primary);
+  /* 浅浅的点阵，只在 Obsidian 里显示，整图里没有 */
+  background-image: radial-gradient(var(--background-modifier-border) 1px, transparent 1px);
+  background-size: 16px 16px;
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+  overflow: hidden;
+  touch-action: none;
+  transition: box-shadow 0.15s ease;
+}
+.onl-board:focus-within .onl-board-stage { box-shadow: inset 0 0 0 1px #b98bd6; }
+.onl-board.is-dropping .onl-board-stage { box-shadow: inset 0 0 0 2px #7719aa; background-color: rgba(119, 25, 170, 0.04); }
+.onl-board-item { position: absolute; cursor: grab; user-select: none; }
+.onl-board.is-moving .onl-board-item { cursor: grabbing; }
+.onl-board-item img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.onl-board-item.is-missing { background: repeating-linear-gradient(45deg, #f3f3f3 0 8px, #e9e9e9 8px 16px); }
+.onl-board-item.is-selected { outline: 2px solid #7719aa; outline-offset: 1px; }
+.onl-board-handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border: 2px solid #7719aa;
+  border-radius: 2px;
+  display: none;
+}
+.onl-board-item.is-selected .onl-board-handle { display: block; }
+.onl-board-handle.is-nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.onl-board-handle.is-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.onl-board-handle.is-ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.onl-board-handle.is-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.onl-board-sizer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--text-faint) 50%, var(--text-faint) 58%, transparent 58%, transparent 70%, var(--text-faint) 70%, var(--text-faint) 78%, transparent 78%);
+  opacity: 0.6;
+}
+.onl-board-marquee { position: absolute; border: 1px solid #7719aa; background: rgba(119, 25, 170, 0.08); pointer-events: none; }
+/* 右上角的按钮：鼠标移到画板上或者画板被选中时淡入 */
+.onl-board-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 6px;
+  background: var(--background-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  transform: translateY(-3px);
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+  z-index: 2;
+}
+.onl-board:hover .onl-board-tools, .onl-board:focus-within .onl-board-tools { opacity: 1; transform: none; pointer-events: auto; }
+.onl-board-tool { display: flex; padding: 4px; border-radius: 4px; cursor: pointer; color: var(--text-muted); transition: background-color 0.12s ease, color 0.12s ease; }
+.onl-board-tool:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.onl-board-tool.is-disabled { opacity: 0.35; pointer-events: none; }
+.onl-board-tool svg { width: 16px; height: 16px; }
+
+/* ---------- 读书：左 PDF、右笔记 ---------- */
+/* 右栏里小节页后面的页码，比如 4–8 */
+.onl-page-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onl-page-range { margin-left: auto; flex: none; font-size: calc(12 * var(--onl-u, 1px)); color: var(--text-faint); font-weight: 400; }
+/* 右边笔记窗口的那一条：和左边的标签栏一样高、一样的底色和色条，两边连成一排 */
+.onl-book-note > .onl-tabs { padding-left: 0; }
+/* 左边 PDF 窗口：PDF 自己的工具栏往下贴着标签栏 */
+.onl-book-pdf > .view-content { background: var(--background-secondary); }
+
+/* ---------- PDF 高亮和摘录按钮 ---------- */
+.onl-hl-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; mix-blend-mode: multiply; }
+.onl-hl { position: absolute; border-radius: 2px; }
+.onl-excerpt-btn {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  padding: 5px;
+  border-radius: 6px;
+  background: #7719aa;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(4px) scale(0.9);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.onl-excerpt-btn.is-shown { opacity: 1; transform: none; pointer-events: auto; }
+.onl-excerpt-btn svg { width: 16px; height: 16px; }
+
+/* 从外面拖 PDF 进来时：整栏变浅紫色，边上一圈紫线 */
+.onl-file-drop { background-color: rgba(119, 25, 170, 0.08) !important; box-shadow: inset 0 0 0 2px #7719aa; }
+
+/* ---------- 左栏最上面的"Game Life"：和笔记本一行一样高，图标在 24、名字在 57 ---------- */
+.onl-overview {
+  display: flex;
+  align-items: center;
+  height: calc(40 * var(--onl-u, 1px));
+  padding-left: calc(24 * var(--onl-u, 1px));
+  margin-bottom: calc(4 * var(--onl-u, 1px));
+  border-radius: calc(6 * var(--onl-u, 1px));
+  cursor: pointer;
+  font-size: calc(14.5 * var(--onl-u, 1px));
+  color: #242424;
+}
+.onl-overview-icon { display: flex; width: calc(22 * var(--onl-u, 1px)); margin-right: calc(11 * var(--onl-u, 1px)); }
+.onl-overview-icon svg { width: calc(20 * var(--onl-u, 1px)); height: calc(20 * var(--onl-u, 1px)); }
+.onl-overview:hover { background: rgba(255, 255, 255, 0.55); }
+.onl-overview.is-active { background: #fff; font-weight: 700; }
+
+/* ---------- Game Life 主页 ---------- */
+/* Game Life 页面的底色是白色（和笔记一样），卡片靠浅灰边框和阴影分开 */
+.onl-game-root { background: var(--background-primary); padding: 0 !important; }
+/* 四块从左到右排，一行放不下就换行：热力图默认和里面的格子一样宽，数字占剩下的地方，日程日历和项目看板各占一整行 */
+.onl-game { display: flex; flex-wrap: wrap; gap: 14px; padding: 16px; align-items: flex-start; }
+.onl-game-block { position: relative; box-sizing: border-box; }
+/* 热力图默认跟着格子变宽（一年的最宽），最少 300 像素；拖窄了以后里面左右滚动 */
+.onl-game-heat { flex: 0 0 auto; min-width: 300px; max-width: 100%; }
+.onl-game-heat > .onl-game-inner { overflow-x: auto; overflow-y: hidden; }
+/* 星期几的字跟着格子变小：格子 7 像素（一年）时字是 8 像素，格子大时最多 10 像素 */
+.onl-game-heatdays { font-size: min(10px, calc(var(--onl-cell, 11px) + 1px)); }
+.onl-game-contents, .onl-game-contents > .onl-game-inner { display: contents; }
+/* 数字小方块：每个各自排进页面，一行排不下就换到下一行；每个默认至少 150 像素宽，多出来的地方大家平分
+   里面的字跟着方块大小缩放：方块越窄、越矮，字越小（cqw = 方块宽的百分之一，cqh = 方块高的百分之一） */
+.onl-game-num { flex: 1 1 150px; min-width: 0; position: relative; box-sizing: border-box; container-type: inline-size; overflow: hidden; }
+.onl-game-num.is-sized { container-type: size; }
+.onl-game-num .onl-game-title { font-size: clamp(10px, min(9cqw, 14cqh), 13px); margin-bottom: min(8px, 4cqh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onl-game-num .onl-game-big { font-size: clamp(13px, min(18cqw, 28cqh), 26px); margin-bottom: min(6px, 3cqh); white-space: nowrap; }
+.onl-game-num .onl-game-bar { margin: min(6px, 3cqh) 0 0; }
+.onl-game-num .onl-game-barpct { font-size: clamp(9px, min(8cqw, 12cqh), 12px); min-width: 0; }
+.onl-game-week, .onl-game-kanban { flex: 1 1 100%; }
+.onl-game-block.is-sized { display: flex; flex-direction: column; }
+.onl-game-block.is-sized > .onl-game-inner { flex: 1; min-height: 0; overflow: auto; }
+.onl-game-block.is-resizing { user-select: none; }
+/* 拖动改大小的边：右边一条、下边一条、右下角一块；平时看不见，鼠标移到这一块上时右下角显示一个小三角 */
+.onl-game-rs { position: absolute; z-index: 5; }
+.onl-game-rs-e { top: 0; right: -4px; width: 8px; height: 100%; cursor: ew-resize; }
+.onl-game-rs-s { left: 0; bottom: -4px; height: 8px; width: 100%; cursor: ns-resize; }
+.onl-game-rs-se { right: -2px; bottom: -2px; width: 14px; height: 14px; cursor: nwse-resize; }
+/* 左边、上边和另外三个角：和右边、下边一样宽的一条（8 像素，一半在卡片外面），角是 14 × 14；上边那条被中间的"拖动换位置"小横条盖住的地方，按下去是换位置 */
+.onl-game-rs-w { top: 0; left: -4px; width: 8px; height: 100%; cursor: ew-resize; }
+.onl-game-rs-n { left: 0; top: -4px; height: 8px; width: 100%; cursor: ns-resize; }
+.onl-game-rs-nw { left: -2px; top: -2px; width: 14px; height: 14px; cursor: nwse-resize; }
+.onl-game-rs-ne { right: -2px; top: -2px; width: 14px; height: 14px; cursor: nesw-resize; }
+.onl-game-rs-sw { left: -2px; bottom: -2px; width: 14px; height: 14px; cursor: nesw-resize; }
+.onl-game-block:hover > .onl-game-rs-se::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px; border-right: 2px solid var(--text-faint); border-bottom: 2px solid var(--text-faint); }
+.onl-game-card { background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.06); padding: 12px 14px; min-width: 0; }
+.onl-game-title { font-weight: 600; font-size: 13px; color: var(--text-normal); margin-bottom: 8px; }
+.onl-game-heat .onl-game-title { text-align: center; }
+
+/* 热力图：一格 11 像素，格子之间 3 像素 */
+.onl-game-heatgrid { display: flex; flex-direction: column; align-items: center; font-size: 10px; color: var(--text-muted); }
+.onl-game-heatmonths { display: grid; margin-left: 16px; height: 14px; }
+.onl-game-heatmonth { white-space: nowrap; overflow: visible; }
+.onl-game-heatbody { display: flex; gap: 3px; }
+.onl-game-heatdays { display: grid; grid-template-rows: repeat(7, var(--onl-cell, 11px)); gap: 3px; width: 13px; line-height: var(--onl-cell, 11px); }
+.onl-game-heatcol { display: grid; grid-template-rows: repeat(7, var(--onl-cell, 11px)); gap: 3px; }
+.onl-game-heatcell { width: var(--onl-cell, 11px); height: var(--onl-cell, 11px); border-radius: 2px; background: #efefef; }
+.onl-game-heatcell.is-future { background: transparent; }
+
+/* 三个数字 */
+.onl-game-big { font-size: 26px; font-weight: 700; color: var(--text-normal); margin-bottom: 6px; }
+
+/* 进度条：没满是紫色分段（每段 6 像素、空 2 像素），满了是绿色实线 */
+.onl-game-bar { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.onl-game-bartrack { flex: 1; height: 5px; border-radius: 3px; background: #e4ddf7; overflow: hidden; }
+.onl-game-barfill { height: 100%; border-radius: 3px; background: repeating-linear-gradient(90deg, #8b5cf6 0 6px, transparent 6px 8px); }
+.onl-game-barfill.is-full { background: #16a34a; }
+.onl-game-barpct { font-size: 12px; color: var(--text-muted); min-width: 34px; text-align: right; }
+
+/* 卡片（周日历和看板共用） */
+.onl-game-item { background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 8px 10px; margin: 6px 0; cursor: grab; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.onl-game-item.is-dragging { opacity: .4; }
+.onl-game-cardtitle { font-size: 14px; color: var(--text-normal); line-height: 1.4; }
+/* 整张卡片都能点：鼠标移上去边框变深一点 */
+.onl-game-item.is-clickable { cursor: pointer; }
+.onl-game-item.is-clickable:hover { border-color: var(--background-modifier-border-hover); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.onl-game-date { font-size: 12px; color: var(--text-muted); margin: 4px 0; letter-spacing: .5px; }
+.onl-game-chip { display: inline-block; padding: 1px 8px; border-radius: 5px; font-size: 13px; }
+.onl-game-chip-sm { font-size: 12px; margin: 2px 0 4px; }
+.onl-game-tasks { margin-top: 4px; }
+.onl-game-task { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; margin: 3px 0; }
+.onl-game-task input { margin: 2px 0 0; flex: none; cursor: pointer; }
+.onl-game-tasktext { min-width: 0; overflow-wrap: anywhere; color: var(--text-normal); }
+.onl-game-tasktext p { margin: 0; }
+.onl-game-tasktext.is-done { color: var(--text-faint); text-decoration: line-through; }
+.onl-game-donehead { font-size: 12px; color: var(--text-muted); background: var(--background-secondary); border-radius: 4px; padding: 2px 6px; margin-top: 4px; cursor: pointer; }
+.onl-game-count { font-size: 12px; color: var(--text-faint); border-top: 1px solid var(--background-modifier-border); margin-top: 6px; padding-top: 4px; }
+
+/* 周日历 */
+.onl-game-weekhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.onl-game-weektitle { font-weight: 700; font-size: 14px; }
+.onl-game-weeknav { display: flex; align-items: center; gap: 2px; }
+.onl-game-navbtn { display: flex; align-items: center; padding: 2px 6px; border-radius: 4px; cursor: pointer; font-size: 12.5px; color: var(--text-muted); }
+.onl-game-navbtn:hover { background: var(--background-modifier-hover); }
+.onl-game-navbtn svg { width: 15px; height: 15px; }
+.onl-game-weekgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--background-modifier-border); }
+.onl-game-day { min-width: 0; border-right: 1px solid var(--background-modifier-border); }
+.onl-game-day:last-child { border-right: none; }
+/* 今天那一栏右边的竖线：6 像素宽、看不见，鼠标移上去变成左右箭头，拖它调这一栏的宽度 */
+.onl-game-day { position: relative; }
+.onl-game-daygrip { position: absolute; top: 0; bottom: 0; right: -4px; width: 7px; cursor: col-resize; z-index: 2; }
+.onl-game-daygrip:hover { background: var(--interactive-accent); opacity: .35; }
+body.onl-game-resizing-x, body.onl-game-resizing-x * { cursor: col-resize !important; user-select: none !important; }
+.onl-game-dayname { text-align: center; font-size: 12px; color: var(--text-muted); padding: 6px 0; border-bottom: 1px solid var(--background-modifier-border); }
+.onl-game-day.is-today .onl-game-dayname { color: var(--text-accent); font-weight: 600; }
+.onl-game-daycell { min-height: 180px; padding: 4px 6px; }
+.onl-game-daycell.is-over, .onl-game-col.is-over { background: var(--background-modifier-hover); }
+.onl-game-daynum { text-align: right; font-size: 13px; color: var(--text-normal); white-space: pre; }
+
+/* 项目看板：一列 220 像素宽，列多了左右滚动 */
+.onl-game-kanhead { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; background: var(--background-secondary); font-size: 13px; margin-bottom: 10px; }
+.onl-game-kanicon svg { width: 15px; height: 15px; }
+.onl-game-board { display: flex; gap: 14px; overflow-x: auto; align-items: flex-start; padding-bottom: 6px; }
+.onl-game-col { flex: 0 0 220px; border-radius: 8px; padding: 2px 4px; }
+.onl-game-col.is-collapsed { flex-basis: 140px; }
+.onl-game-colhead { display: flex; align-items: center; gap: 6px; padding: 4px 2px; }
+.onl-game-chev { display: flex; cursor: pointer; color: var(--text-muted); }
+.onl-game-chev svg { width: 15px; height: 15px; }
+.onl-game-colcount { font-size: 13px; color: var(--text-muted); }
+.onl-game-new { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-faint); padding: 4px 6px; cursor: pointer; border-radius: 5px; }
+.onl-game-new:hover { background: var(--background-modifier-hover); color: var(--text-muted); }
+.onl-game-new svg { width: 14px; height: 14px; }
+.onl-game-addcol { flex: 0 0 auto; font-size: 13px; color: var(--text-muted); padding: 6px 8px; cursor: pointer; white-space: nowrap; }
+
+/* 浮动笔记窗口：占窗口 80% 宽、85% 高；藏起它在主区域里原来的位置 */
+.modal.onl-note-modal { width: min(1000px, 80vw); height: 85vh; padding: 0; overflow: hidden; }
+.modal.onl-note-modal .modal-content { height: 100%; display: flex; }
+.modal.onl-note-modal .modal-content > .workspace-leaf { flex: 1; height: 100%; display: flex; flex-direction: column; }
+.workspace-tabs.onl-modal-host { display: none !important; }
+.modal.onl-note-modal .view-header { padding-right: 44px; }
+
+/* 日程日历：每天右上角的日期左边有个"＋"，鼠标移到这一天时才显示 */
+.onl-game-daytop { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.onl-game-dayadd { display: flex; padding: 1px; border-radius: 4px; color: var(--text-muted); cursor: pointer; opacity: 0; }
+.onl-game-daycell:hover .onl-game-dayadd { opacity: 1; }
+.onl-game-dayadd:hover { background: var(--background-modifier-hover); }
+.onl-game-dayadd svg { width: 15px; height: 15px; }
+.onl-game-daycell { cursor: default; }
+
+/* 数字那一行本身不是卡片，里面每个小方块是卡片 */
+
+/* 设置窗口里的色块 */
+.onl-game-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.onl-game-swatch { width: 18px; height: 18px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+.onl-game-swatch.is-on { border-color: var(--background-primary); box-shadow: 0 0 0 2px var(--text-normal); }
+.onl-game-colorinput { width: 26px; height: 22px; padding: 0; border: none; background: none; cursor: pointer; }
+.modal.onl-game-edit { width: min(640px, 90vw); }
+.onl-game-tileedit { border: 1px solid var(--background-modifier-border); border-radius: 8px; padding: 0 12px; margin-bottom: 10px; }
+
+/* 项目看板最上面一行：左边是标题，右边是新建项目的"＋" */
+.onl-game-kanbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.onl-game-kanbar .onl-game-kanhead { margin-bottom: 0; }
+.onl-game-kanplus { display: flex; padding: 4px; border-radius: 6px; cursor: pointer; color: var(--text-muted); }
+.onl-game-kanplus:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.onl-game-kanplus svg { width: 18px; height: 18px; }
+/* "完成"那一列标题右边的归档按钮 */
+.onl-game-archive { display: flex; margin-left: auto; padding: 2px; border-radius: 4px; cursor: pointer; color: var(--text-faint); }
+.onl-game-archive:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.onl-game-archive svg { width: 15px; height: 15px; }
+/* 热力图只显示一个月时，上面一排写日期，字放小一点 */
+.onl-game-heatmonths.is-days { font-size: 9.5px; }
+
+/* ---------- Game Life 最上面的横幅 ---------- */
+/* 占一整行；图贴着页面顶部、左右铺满，不虚化；标题和副标题放在图下面，或者压在图上（GAME_DEFAULTS.banner.textPos） */
+.onl-game-banner { flex: 1 1 100%; margin: -16px -16px 0; padding: 0 !important; display: flex; flex-direction: column; }
+.onl-game-banner > .onl-game-inner { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden !important; }
+/* 图：贴着页面顶部、左右铺满（往外伸出页面的 16 像素留白），没有圆角、不虚化 */
+.onl-game-bannerimg { position: relative; flex: 1; min-height: 60px; overflow: hidden; background: linear-gradient(135deg, #dfe9f3, #f3f6fa) center / cover no-repeat; }
+.onl-game-bannerimg[style*="background-image"] { background-size: cover; background-position: center; }
+.onl-game-bannermsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 13px; z-index: 1; }
+/* 标题和副标题：在图下面 → 和原来一样（标题靠左、副标题居中）；压在图上 → 白字带阴影，放在选的位置 */
+.onl-game-bannertext.is-below { padding: 10px 32px 10px; }
+.onl-game-bannertext:not(.is-below) { position: absolute; z-index: 1; padding: 24px 32px; max-width: 80%; text-shadow: 0 1px 3px rgba(0,0,0,.55), 0 0 18px rgba(0,0,0,.25); }
+.onl-game-bannertext:not(.is-below) .onl-game-bannertitle { color: #fff; }
+.onl-game-bannertext:not(.is-below) .onl-game-bannersub { color: rgba(255,255,255,.88); text-align: inherit; }
+.onl-game-bannertext.is-top-left { left: 0; top: 0; text-align: left; }
+.onl-game-bannertext.is-bottom-left { left: 0; bottom: 0; text-align: left; }
+.onl-game-bannertext.is-bottom-right { right: 0; bottom: 0; text-align: right; }
+.onl-game-bannertext.is-center { left: 10%; right: 10%; top: 50%; transform: translateY(-50%); max-width: none; text-align: center; }
+.onl-game-bannertitle { font-size: 26px; font-weight: 800; color: var(--text-normal); letter-spacing: 1px; font-family: "Songti SC", "SimSun", "Noto Serif CJK SC", serif; }
+.onl-game-bannersub { text-align: center; font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 15px; color: var(--text-faint); margin-top: 6px; }
+
+/* ---------- 随记（打开 Game Life 时的右栏） ---------- */
+.onl-murmur { padding: 10px 12px !important; }
+.onl-murmur-head { font-weight: 700; font-size: 15px; margin: 2px 2px 10px; }
+.onl-murmur-form { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--background-modifier-border); border-radius: 10px; background: var(--background-primary); margin-bottom: 14px; }
+.onl-murmur-title { font-weight: 600; border: none !important; box-shadow: none !important; background: transparent !important; padding: 2px 4px !important; }
+.onl-murmur-body { resize: vertical; min-height: 54px; border: none !important; box-shadow: none !important; background: transparent !important; padding: 2px 4px !important; font-size: 13px; }
+.onl-murmur-row { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.onl-murmur-sel { font-size: 12px; height: 26px; max-width: 60%; }
+.onl-murmur-send { height: 26px; padding: 0 12px; font-size: 12.5px; }
+.onl-murmur-group { margin-bottom: 10px; }
+.onl-murmur-ghead { display: flex; align-items: center; gap: 6px; padding: 3px 2px; cursor: pointer; border-radius: 6px; }
+.onl-murmur-ghead.is-over { background: var(--background-modifier-hover); }
+.onl-murmur-chev { display: flex; color: var(--text-muted); }
+.onl-murmur-chev svg { width: 14px; height: 14px; }
+.onl-murmur-count { font-size: 12px; color: var(--text-muted); }
+.onl-murmur-card { position: relative; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-left: 3px solid; border-radius: 8px; padding: 7px 9px; margin: 6px 0 6px 4px; cursor: pointer; }
+.onl-murmur-card:hover { box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.onl-murmur-card.is-dragging { opacity: .4; }
+.onl-murmur-card.is-drop-before { box-shadow: 0 -2px 0 var(--interactive-accent); }
+.onl-murmur-card.is-drop-after { box-shadow: 0 2px 0 var(--interactive-accent); }
+.onl-murmur-chead { display: flex; align-items: center; gap: 4px; }
+.onl-murmur-chead .onl-murmur-chev { flex: none; width: 14px; cursor: pointer; }
+.onl-murmur-card .onl-murmur-ctext, .onl-murmur-card .onl-murmur-cpreview, .onl-murmur-card .onl-murmur-time { padding-left: 18px; }
+.onl-murmur-card.is-folded .onl-murmur-ctext, .onl-murmur-card.is-folded .onl-murmur-time { display: none; }
+.onl-murmur-cpreview { display: none; font-size: 12.5px; color: var(--text-muted); white-space: pre-wrap; margin-top: 3px; line-height: 1.45; overflow-wrap: anywhere; }
+.onl-murmur-card.is-folded .onl-murmur-cpreview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.onl-murmur-ctitle { min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--text-normal); }
+.onl-murmur-ctext { font-size: 12.5px; color: var(--text-muted); white-space: pre-wrap; margin-top: 3px; line-height: 1.45; overflow-wrap: anywhere; }
+.onl-murmur-time { font-size: 11px; color: var(--text-faint); margin-top: 4px; }
+.onl-murmur-addcat { font-size: 12.5px; color: var(--text-muted); padding: 4px 2px; cursor: pointer; }
+.onl-murmur-addcat:hover { color: var(--text-normal); }
+
+/* ---------- 听雨来信主题（body.onl-tyl）：颜色、字、照片、雨雪、打字头、写字间 ----------
+   数都取自纸桌的 letter.html：底 #191c19、字 #dedccb、宋体、照片上压 #0c1319→#0a110f 的暗色、信纸 #34352f→#373830 */
+body.onl-tyl {
+  --tyl-ink: #dedccb;
+  --tyl-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  --background-primary: rgba(28, 31, 27, 0.72);
+  --background-primary-alt: rgba(36, 40, 34, 0.86);
+  --background-secondary: rgba(22, 26, 23, 0.76);
+  --background-secondary-alt: rgba(18, 22, 19, 0.88);
+  --background-modifier-border: rgba(222, 220, 203, 0.14);
+  --background-modifier-hover: rgba(222, 220, 203, 0.07);
+  --background-modifier-active-hover: rgba(220, 212, 164, 0.14);
+  --divider-color: rgba(222, 220, 203, 0.12);
+  --tab-container-background: rgba(18, 22, 19, 0.7);
+  --titlebar-background: rgba(18, 22, 19, 0.7);
+  --titlebar-background-focused: rgba(18, 22, 19, 0.8);
+  --ribbon-background: rgba(18, 22, 19, 0.7);
+  --ribbon-background-collapsed: rgba(18, 22, 19, 0.7);
+  --text-normal: #dedccb;
+  --text-muted: #b0b4a1;
+  --text-faint: #7f8475;
+  --text-accent: #e3d49b;
+  --text-accent-hover: #f1e5b4;
+  --interactive-accent: #b9ad78;
+  --interactive-accent-hover: #cdbf86;
+  --text-on-accent: #191c19;
+  --text-selection: rgba(241, 229, 180, 0.22);
+  --caret-color: #f1e5b4;
+  --color-accent: #cdbf86;
+  --font-text-theme: var(--tyl-serif);
+  --font-interface-theme: var(--tyl-serif);
+  --modal-background: #252c29f5;
+  --menu-background: #252c29f5;
+  background: #191c19;
+}
+/* 最底下的照片：雨景、雪景两张叠着，当前天气那张显出来；上面压一层暗色 */
+.onl-tyl-scenery { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: #191c19; }
+.onl-tyl-scene { position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0; transition: opacity 1.2s ease; filter: saturate(.8); }
+.onl-tyl-scene.is-on { opacity: 1; }
+.onl-tyl-shade { position: absolute; inset: 0; background: linear-gradient(#0c131930, #10171442 60%, #0a110f77); }
+body.onl-tyl .app-container { position: relative; z-index: 1; background: transparent; }
+body.onl-tyl .workspace, body.onl-tyl .workspace-split, body.onl-tyl .horizontal-main-container { background: transparent; }
+/* 雨雪画布：铺满窗口，在正文上面、在弹窗和菜单下面，点不到 */
+.onl-tyl-weather { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 20; pointer-events: none; }
+.onl-tyl-impacts { position: fixed; inset: 0; z-index: 21; pointer-events: none; }
+.onl-tyl-impact { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #f9f0cf33, #cdd8d018 45%, transparent 70%); box-shadow: inset 0 0 0 1px #f2ecd022; animation: tyl-impact .9s ease-out forwards; }
+.onl-tyl-impact.is-snow { background: none; box-shadow: none; color: #eef5fa; display: flex; align-items: center; justify-content: center; animation-duration: 1.2s; }
+.onl-tyl-impact.is-snow::before { content: '❄'; font-size: 60%; opacity: .75; }
+@keyframes tyl-impact { from { opacity: .9; transform: translate(-50%, -50%) scale(.3); } to { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } }
+
+/* 左栏、右栏、标签、页标题：原来写死的浅色换成雨夜的颜色 */
+body.onl-tyl .workspace-leaf-content[data-type="onenote-nav"] .view-content.onl-nav { background: rgba(22, 26, 23, 0.76); color: var(--text-muted); }
+body.onl-tyl .workspace-leaf-content[data-type="onenote-pages"] .view-content.onl-pages { background: rgba(28, 31, 27, 0.72); color: var(--text-muted); }
+body.onl-tyl .onl-nav, body.onl-tyl .onl-pages, body.onl-tyl .onl-tabs, body.onl-tyl .onl-date, body.onl-tyl .onl-page .inline-title { font-family: var(--tyl-serif); }
+body.onl-tyl .onl-nav-title, body.onl-tyl .onl-icon-btn, body.onl-tyl .onl-nb, body.onl-tyl .onl-chev, body.onl-tyl .onl-sec.is-active,
+body.onl-tyl .onl-overview, body.onl-tyl .onl-tool, body.onl-tyl .onl-page-item.is-active { color: var(--tyl-ink); }
+body.onl-tyl .onl-icon-btn:hover, body.onl-tyl .onl-tool:hover { background: rgba(222, 220, 203, 0.07); }
+body.onl-tyl .onl-nb:hover, body.onl-tyl .onl-sec:hover, body.onl-tyl .onl-overview:hover { background: rgba(222, 220, 203, 0.06); }
+body.onl-tyl .onl-nb.is-active, body.onl-tyl .onl-sec.is-active, body.onl-tyl .onl-overview.is-active { background: rgba(220, 212, 164, 0.13); }
+body.onl-tyl .onl-sep { border-top-color: rgba(222, 220, 203, 0.12); }
+body.onl-tyl .onl-page { --background-primary: rgba(28, 31, 27, 0.72); }
+body.onl-tyl .onl-page > .view-content { background: rgba(28, 31, 27, 0.72); }
+body.onl-tyl .onl-tabs { background: rgba(18, 22, 19, 0.8); }
+body.onl-tyl .onl-tab { background: color-mix(in srgb, var(--onl-tab) 26%, #262a23); color: rgba(222, 220, 203, 0.7); }
+body.onl-tyl .onl-tab.is-active { color: var(--tyl-ink); }
+body.onl-tyl .onl-tab-add { background: rgba(28, 31, 27, 0.72); border-color: rgba(222, 220, 203, 0.14); color: var(--tyl-ink); }
+body.onl-tyl .onl-tool-search { border-color: rgba(222, 220, 203, 0.5); }
+body.onl-tyl .onl-page .inline-title { color: #ece6cb; border-bottom-color: rgba(222, 220, 203, 0.3); }
+body.onl-tyl .onl-date { color: var(--text-faint); }
+body.onl-tyl .onl-add { background: transparent; border-color: rgba(222, 220, 203, 0.2); color: #e3d49b; }
+body.onl-tyl .onl-add:hover { background: rgba(220, 212, 164, 0.08); }
+body.onl-tyl .onl-page-item { color: var(--text-muted); }
+body.onl-tyl .onl-page-item:hover { background: rgba(222, 220, 203, 0.06); }
+body.onl-tyl .onl-page-item.is-active { background: rgba(220, 212, 164, 0.13); }
+body.onl-tyl .onl-page-item.is-selected { background: rgba(220, 212, 164, 0.1); color: var(--tyl-ink); }
+
+/* Game Life 头图：保留，压暗 */
+body.onl-tyl .onl-game-root { background: transparent; }
+body.onl-tyl .onl-game-bannerimg { filter: brightness(.62) saturate(.7) sepia(.12); }
+body.onl-tyl .onl-game-bannertitle { color: #ece6cb; font-weight: 600; letter-spacing: 3px; }
+body.onl-tyl .onl-game-card { background: rgba(37, 42, 37, 0.62); border-color: rgba(222, 220, 203, 0.1); }
+body.onl-tyl .onl-game-heatcell:not([style*="background"]):not(.is-future) { background: rgba(222, 220, 203, 0.08); }
+body.onl-tyl .onl-game-bartrack { background: rgba(222, 220, 203, 0.1); }
+
+/* "记录"左边的"写字间"按钮 */
+.onl-murmur-room { display: inline-flex; align-items: center; justify-content: center; width: 30px; padding: 0 !important; border-radius: 99px; background: transparent !important; box-shadow: none !important; border: 1px solid rgba(222, 220, 203, 0.25) !important; color: #e3d49b; font-family: var(--tyl-serif); cursor: pointer; }
+.onl-murmur-room:hover { background: rgba(220, 212, 164, 0.1) !important; }
+
+/* 右下角一排小按钮：雪、雨、此刻的天气、声音 */
+.onl-tyl-dock { position: fixed; right: 18px; bottom: 34px; z-index: 30; display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(25, 28, 25, 0.62); border: 1px solid rgba(222, 220, 203, 0.12); backdrop-filter: blur(8px); }
+.onl-tyl-btn { width: 32px; height: 32px; padding: 0 !important; border-radius: 50% !important; display: flex; align-items: center; justify-content: center; background: transparent !important; box-shadow: none !important; border: none !important; color: rgba(222, 220, 203, 0.55); cursor: pointer; }
+.onl-tyl-btn:hover { color: var(--tyl-ink); background: rgba(222, 220, 203, 0.08) !important; }
+.onl-tyl-btn.is-on { color: #f1e5b4; background: rgba(220, 212, 164, 0.14) !important; }
+.onl-tyl-svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- 写笔记时：编辑区底下的导轨、打字头和往上照的灯光 ----
+   打字头 126×98（这里缩到 0.72），横坐标 = --tyl-head-x；灯光宽 420×REACH、高 315，形状是从打字头往上张开的扇形（角度 = SPREAD），亮度 = LIGHT */
+.onl-tyl-has-head { position: relative; }
+.onl-tyl-has-head .cm-scroller, .onl-tyl-has-head .markdown-source-view .cm-scroller { padding-bottom: 120px; }
+.onl-tyl-mech { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; z-index: 6; pointer-events: none; }
+.onl-tyl-mech .onl-tyl-rail, .onl-tyl-roommech .onl-tyl-rail { position: absolute; left: 0; right: 0; top: 38px; height: 7px; background: linear-gradient(#141714, #5a6059 17%, #282d28 36%, #090d0b 65%, #343932); box-shadow: 0 3px 8px #0008; }
+.onl-tyl-wave { position: absolute; left: 0; top: -9px; width: 100%; height: 100px; opacity: .32; pointer-events: none; }
+.onl-tyl-carriage { position: absolute; left: var(--tyl-head-x, 25%); top: -29px; width: 126px; height: 98px; transform: translateX(-50%); transition: left .16s ease; }
+.onl-tyl-mech .onl-tyl-carriage { transform: translateX(-50%) scale(.72); transform-origin: 50% 60%; top: -14px; }
+.onl-tyl-carriage img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 8px #000a); }
+.onl-tyl-spark { position: absolute; right: 22px; top: 34px; width: 6px; height: 6px; border-radius: 50%; background: #fff2c2; box-shadow: 0 0 10px 3px #ffd98a; opacity: 0; }
+.onl-tyl-carriage.is-strike img { animation: tyl-strike .12s ease-out; }
+.onl-tyl-carriage.is-strike .onl-tyl-spark { animation: tyl-spark .25s ease-out; }
+@keyframes tyl-strike { 50% { transform: translateY(2px); } }
+@keyframes tyl-spark { 0% { opacity: 1; transform: scale(1.3); } 100% { opacity: 0; transform: scale(.4); } }
+.onl-tyl-spot { position: absolute; bottom: 44px; left: var(--tyl-head-x, 25%); width: calc(420px * var(--tyl-reach, 1.6)); max-width: 120%; height: 315px; transform: translateX(-50%); pointer-events: none; z-index: 5; filter: blur(12px); opacity: calc(var(--tyl-light, .65) * .55); mix-blend-mode: screen;
+  background: radial-gradient(ellipse at 50% 100%, #fce3aaee 0, #e8d5a69c 23%, #d2c9a629 53%, transparent 76%);
+  clip-path: polygon(calc(50% - var(--tyl-spread, 72%) / 2) 0, calc(50% + var(--tyl-spread, 72%) / 2) 0, 50% 100%); transition: left .16s ease; }
+.onl-tyl-mech.is-hidden, .onl-tyl-spot.is-hidden, .onl-tyl-reading .onl-tyl-mech, .onl-tyl-reading .onl-tyl-spot, body.onl-tyl-day .onl-tyl-spot { display: none; }
+body.onl-tyl-day .onl-page > .view-content, body.onl-tyl-day .workspace-leaf-content[data-type="markdown"] > .view-content { background: #e7e2d1; --text-normal: #2c2b25; --text-muted: #5c5a4f; --caret-color: #2c2b25; color: #2c2b25; }
+body.onl-tyl-day .onl-page .inline-title { color: #23221d; border-bottom-color: #8a877a; }
+
+/* ---- "此刻的天气"设置窗 ---- */
+.onl-tyl-dlg { background: #252c29f5 !important; border-radius: 22px !important; border: 1px solid rgba(222, 220, 203, 0.12); width: min(520px, 92vw); font-family: var(--tyl-serif); color: var(--tyl-ink); }
+.onl-tyl-dlg .modal-title { font-weight: 500; letter-spacing: 2px; }
+.onl-tyl-secondary { margin: -4px 0 16px; color: var(--text-faint); font-size: 13px; }
+.onl-tyl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; }
+.onl-tyl-grid3 { grid-template-columns: 1fr 1fr 1fr; }
+.onl-tyl-slider { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.onl-tyl-slider-head { display: flex; justify-content: space-between; color: var(--text-muted); }
+.onl-tyl-slider output { color: #e3d49b; font-variant-numeric: tabular-nums; }
+.onl-tyl-slider input[type="range"], .onl-tyl-lights input[type="range"] { width: 100%; accent-color: #cdbf86; }
+.onl-tyl-divider { height: 1px; background: rgba(222, 220, 203, 0.1); margin: 18px 0; }
+.onl-tyl-label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+.onl-tyl-select { width: 100%; margin-bottom: 14px; }
+.onl-tyl-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; font-size: 13px; color: var(--text-muted); }
+.onl-tyl-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.onl-tyl-bottom { display: flex; justify-content: flex-end; margin-top: 18px; }
+.onl-tyl-quiet { display: inline-flex; align-items: center; gap: 6px; background: transparent !important; box-shadow: none !important; border: 1px solid rgba(222, 220, 203, 0.2) !important; border-radius: 99px !important; color: var(--tyl-ink); font-family: var(--tyl-serif); cursor: pointer; }
+.onl-tyl-quiet:hover { background: rgba(220, 212, 164, 0.08) !important; }
+
+/* ---- 随记写字间：铺满窗口；信纸圆顶（100px）、纸纹、灯光、打字头，照 letter.html ---- */
+.onl-tyl-room { position: fixed; inset: 0; z-index: 19; display: flex; justify-content: center; color: var(--tyl-ink); font-family: var(--tyl-serif); background: #191c19 center / cover no-repeat; opacity: 0; transition: opacity .4s ease; }
+.onl-tyl-room.is-open { opacity: 1; }
+.onl-tyl-shell { width: min(980px, 94vw); display: flex; flex-direction: column; height: 100%; }
+.onl-tyl-topbar { display: flex; align-items: center; gap: 12px; padding: 42px 4px 6px; }
+.onl-tyl-wordmark { font-size: 19px; letter-spacing: 6px; color: #ece6cb; }
+.onl-tyl-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.onl-tyl-count { font-size: 13px; color: rgba(222, 220, 203, 0.55); font-variant-numeric: tabular-nums; }
+.onl-tyl-iconbtn { width: 36px; height: 36px; padding: 0 !important; border-radius: 50% !important; display: inline-flex; align-items: center; justify-content: center; background: rgba(25, 28, 25, 0.5) !important; border: 1px solid rgba(222, 220, 203, 0.14) !important; box-shadow: none !important; color: rgba(222, 220, 203, 0.7); cursor: pointer; }
+.onl-tyl-iconbtn:hover { color: var(--tyl-ink); background: rgba(222, 220, 203, 0.1) !important; }
+.onl-tyl-iconbtn.is-on { color: #f1e5b4; background: rgba(220, 212, 164, 0.16) !important; }
+.onl-tyl-wbar { display: flex; justify-content: center; gap: 8px; padding: 6px 0 14px; }
+.onl-tyl-paper { position: relative; margin-top: auto; height: 540px; border-radius: 100px 100px 0 0; background: linear-gradient(180deg, #34352ffc, #373830f8); box-shadow: 0 -10px 60px #0009, inset 0 1px 0 #ffffff14; overflow: hidden; transition: background .5s, opacity .8s, transform .8s; }
+@media (min-height: 860px) { .onl-tyl-paper { height: 590px; } }
+.onl-tyl-room.is-sent .onl-tyl-paper { opacity: 0; transform: translateY(-40px) scale(.97); }
+.onl-tyl-grain { position: absolute; inset: 0; opacity: .2; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .88 0 0 0 0 .8 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.onl-tyl-roomspot { position: absolute; bottom: 150px; left: var(--tyl-head-x, 25%); width: calc(420px * var(--tyl-reach, 1.6)); height: 315px; transform: translateX(-50%); filter: blur(12px); opacity: var(--tyl-light, .65); pointer-events: none; mix-blend-mode: screen; transition: left .16s ease;
+  background: radial-gradient(ellipse at 50% 100%, #fce3aaee 0, #e8d5a69c 23%, #d2c9a629 53%, transparent 76%);
+  clip-path: polygon(calc(50% - var(--tyl-spread, 72%) / 2) 0, calc(50% + var(--tyl-spread, 72%) / 2) 0, 50% 100%); }
+.onl-tyl-typing { position: absolute; left: 11%; right: 11%; top: 64px; bottom: 214px; display: flex; flex-direction: column; z-index: 2; }
+.onl-tyl-rtitle { background: transparent !important; border: none !important; border-bottom: 1px solid rgba(222, 220, 203, 0.16) !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 0 8px !important; height: auto !important; font: 600 22px/1.6 var(--tyl-serif) !important; color: #ece6cb !important; caret-color: #f1e5b4; letter-spacing: 1px; }
+.onl-tyl-rtext, .onl-tyl-mirror { flex: 1; margin-top: 12px; font: 24px/1.85 var(--tyl-serif); white-space: pre-wrap; word-break: break-word; padding: 0; }
+.onl-tyl-rtext { background: transparent !important; border: none !important; box-shadow: none !important; resize: none; color: #ece6cb !important; caret-color: #f1e5b4; outline: none; }
+.onl-tyl-rtitle::placeholder, .onl-tyl-rtext::placeholder { color: rgba(222, 220, 203, 0.32); }
+.onl-tyl-mirror { position: absolute; left: 0; right: 0; top: 52px; visibility: hidden; pointer-events: none; overflow: hidden; }
+.onl-tyl-roommech { position: absolute; left: 0; right: 0; top: calc(100% - 198px); height: 100px; z-index: 3; pointer-events: none; }
+.onl-tyl-lights { position: absolute; left: 11%; right: 11%; bottom: 22px; z-index: 3; display: flex; align-items: flex-end; gap: 22px; font-size: 11px; letter-spacing: 1px; color: rgba(222, 220, 203, 0.5); }
+.onl-tyl-lights label { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.onl-tyl-lights output { margin-left: 6px; color: #e3d49b; }
+.onl-tyl-foot { display: flex; align-items: center; gap: 12px; padding: 10px 6px 16px; font-size: 13px; color: rgba(222, 220, 203, 0.55); background: #373830f8; }
+.onl-tyl-cat { font-family: var(--tyl-serif); }
+.onl-tyl-status { margin-left: auto; }
+.onl-tyl-room.is-day .onl-tyl-paper { background: #e7e2d1; }
+.onl-tyl-room.is-day .onl-tyl-foot { background: #e7e2d1; color: #5c5a4f; }
+.onl-tyl-room.is-day .onl-tyl-rtitle, .onl-tyl-room.is-day .onl-tyl-rtext { color: #2c2b25 !important; caret-color: #2c2b25; }
+.onl-tyl-room.is-day .onl-tyl-roomspot { display: none; }
+.onl-tyl-room.is-day .onl-tyl-lights { color: #5c5a4f; }
+@media (prefers-reduced-motion: reduce) { .onl-tyl-carriage, .onl-tyl-spot, .onl-tyl-roomspot { transition: none; } }
+body.onl-tyl-inroom .onl-tyl-dock { display: none; }
+
+/* 滑块：细轨道、米色小圆点（Obsidian 自带的滑块在深色信纸上看不见轨道） */
+.onl-tyl-slider input[type="range"], .onl-tyl-lights input[type="range"] { -webkit-appearance: none; appearance: none; height: 3px; border-radius: 2px; background: rgba(222, 220, 203, 0.22); margin: 6px 0; }
+.onl-tyl-slider input[type="range"]::-webkit-slider-thumb, .onl-tyl-lights input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: #e3d49b; border: none; box-shadow: 0 0 0 3px rgba(227, 212, 155, 0.18); cursor: pointer; }
+/* 随记那一行多了"写字间"按钮：分类下拉框让出位置，"记录"不被挤出去 */
+.onl-murmur-row .onl-murmur-sel { flex: 1 1 auto; min-width: 0; width: 0; }
+body.onl-tyl .onl-murmur-row { gap: 4px; }
+.onl-murmur-row button { flex: none; }
+/* 明亮信纸：信纸上的字、滑块、按钮换成深色 */
+.onl-tyl-room.is-day .onl-tyl-lights output { color: #7a6a2d; }
+.onl-tyl-room.is-day input[type="range"] { background: rgba(44, 43, 37, 0.25); }
+.onl-tyl-room.is-day input[type="range"]::-webkit-slider-thumb { background: #7a6a2d; box-shadow: none; }
+.onl-tyl-room.is-day .onl-tyl-foot .onl-tyl-quiet { color: #2c2b25; border-color: rgba(44, 43, 37, 0.3) !important; }
+.onl-tyl-room.is-day .onl-tyl-lights .onl-tyl-iconbtn { color: #2c2b25; background: rgba(44, 43, 37, 0.08) !important; border-color: rgba(44, 43, 37, 0.2) !important; }
+.onl-tyl-room.is-day .onl-tyl-rtitle { border-bottom-color: rgba(44, 43, 37, 0.2) !important; }
+.onl-tyl-room.is-day .onl-tyl-rtitle::placeholder, .onl-tyl-room.is-day .onl-tyl-rtext::placeholder { color: rgba(44, 43, 37, 0.35); }
+
+/* ---------- 毛玻璃：听雨来信主题和头图主题都用 ----------
+   照 Research OS 的自定义皮肤：面板半透明，再加 blur(模糊) saturate(112%)，透出来的背景照片是模糊的
+   加在每个窗口最外层（.workspace-leaf-content）、左边图标栏、顶部标签栏、底部状态栏上；
+   Game Life 那一页例外：页本身透明不模糊，照片清楚地露出来，只有一块块卡片是毛玻璃 */
+body.onl-tyl { --onl-glass: blur(22px) saturate(112%); }
+body.onl-skin { --onl-glass: blur(var(--skin-blur, 22px)) saturate(112%); }
+:is(body.onl-tyl, body.onl-skin) .workspace-leaf-content:not([data-type="onenote-gamelife"]),
+:is(body.onl-tyl, body.onl-skin) .workspace-ribbon,
+:is(body.onl-tyl, body.onl-skin) .workspace-tab-header-container,
+:is(body.onl-tyl, body.onl-skin) .status-bar,
+:is(body.onl-tyl, body.onl-skin) .onl-game-card {
+  -webkit-backdrop-filter: var(--onl-glass);
+  backdrop-filter: var(--onl-glass);
+}
+
+/* ---------- 头图主题（body.onl-skin）：颜色全部来自 --skin-*（SkinTheme.applyTokens 从头图里算出来写到 body 上） ---------- */
+body.onl-skin {
+  --background-primary: var(--skin-surface);
+  --background-primary-alt: var(--skin-surface-hover);
+  --background-secondary: var(--skin-sidebar);
+  --background-secondary-alt: var(--skin-topbar);
+  --background-modifier-border: var(--skin-border);
+  --background-modifier-border-hover: var(--skin-border-strong);
+  --background-modifier-hover: var(--skin-surface-hover);
+  --background-modifier-active-hover: var(--skin-accent-soft);
+  --divider-color: var(--skin-border);
+  --tab-container-background: var(--skin-topbar);
+  --titlebar-background: var(--skin-topbar);
+  --titlebar-background-focused: var(--skin-topbar);
+  --ribbon-background: var(--skin-sidebar);
+  --ribbon-background-collapsed: var(--skin-sidebar);
+  --text-normal: var(--skin-text);
+  --text-muted: var(--skin-text-secondary);
+  --text-faint: var(--skin-text-muted);
+  --text-accent: var(--skin-accent);
+  --text-accent-hover: var(--skin-accent);
+  --interactive-accent: var(--skin-accent);
+  --interactive-accent-hover: var(--skin-accent);
+  --text-on-accent: var(--skin-on-accent);
+  --text-selection: var(--skin-accent-soft);
+  --color-accent: var(--skin-accent);
+  --modal-background: color-mix(in srgb, var(--skin-sidebar) 92%, #000);
+  background: #0b0f0d;
+}
+.onl-skin-scenery { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: #0b0f0d center / cover no-repeat; }
+body.onl-skin .app-container { position: relative; z-index: 1; background: transparent; }
+body.onl-skin .workspace, body.onl-skin .workspace-split, body.onl-skin .horizontal-main-container { background: transparent; }
+body.onl-skin .menu, body.onl-skin .modal, body.onl-skin .prompt, body.onl-skin .suggestion-container { background: color-mix(in srgb, var(--skin-sidebar) 92%, #000); -webkit-backdrop-filter: var(--onl-glass); backdrop-filter: var(--onl-glass); }
+/* 左栏、右栏、标签、页标题：原来写死的浅色换成从头图里取的颜色 */
+body.onl-skin .workspace-leaf-content[data-type="onenote-nav"] .view-content.onl-nav { background: var(--skin-sidebar); color: var(--skin-text-secondary); }
+body.onl-skin .workspace-leaf-content[data-type="onenote-pages"] .view-content.onl-pages { background: var(--skin-sidebar); color: var(--skin-text-secondary); }
+body.onl-skin .onl-nav-title, body.onl-skin .onl-icon-btn, body.onl-skin .onl-nb, body.onl-skin .onl-chev, body.onl-skin .onl-sec.is-active,
+body.onl-skin .onl-overview, body.onl-skin .onl-tool, body.onl-skin .onl-page-item.is-active { color: var(--skin-text); }
+body.onl-skin .onl-icon-btn:hover, body.onl-skin .onl-tool:hover,
+body.onl-skin .onl-nb:hover, body.onl-skin .onl-sec:hover, body.onl-skin .onl-overview:hover, body.onl-skin .onl-page-item:hover { background: var(--skin-surface-hover); }
+body.onl-skin .onl-nb.is-active, body.onl-skin .onl-sec.is-active, body.onl-skin .onl-overview.is-active, body.onl-skin .onl-page-item.is-active { background: var(--skin-accent-soft); color: var(--skin-accent); }
+body.onl-skin .onl-sep { border-top-color: var(--skin-border); }
+body.onl-skin .onl-page { --background-primary: var(--skin-surface); }
+body.onl-skin .onl-page > .view-content { background: var(--skin-surface); }
+body.onl-skin .onl-tabs { background: var(--skin-topbar); }
+body.onl-skin .onl-tab { background: color-mix(in srgb, var(--onl-tab) 26%, var(--skin-topbar)); color: var(--skin-text-secondary); }
+body.onl-skin .onl-tab.is-active { color: var(--skin-text); }
+body.onl-skin .onl-tab-add { background: var(--skin-surface); border-color: var(--skin-border); color: var(--skin-text); }
+body.onl-skin .onl-tool-search { border-color: var(--skin-border-strong); }
+body.onl-skin .onl-page .inline-title { color: var(--skin-text); border-bottom-color: var(--skin-border-strong); }
+body.onl-skin .onl-date { color: var(--skin-text-muted); }
+body.onl-skin .onl-add { background: transparent; border-color: var(--skin-border); color: var(--skin-accent); }
+body.onl-skin .onl-add:hover { background: var(--skin-accent-soft); }
+body.onl-skin .onl-page-item { color: var(--skin-text-secondary); }
+body.onl-skin .onl-page-item.is-selected { background: var(--skin-accent-soft); color: var(--skin-text); }
+/* Game Life：页透明，照片清楚露出；卡片是毛玻璃；头图那一块不用压暗 */
+body.onl-skin .onl-game-root { background: transparent; }
+body.onl-skin .onl-game-card { background: var(--skin-surface); border-color: var(--skin-border); }
+body.onl-skin .onl-game-bannertitle { color: var(--skin-text); }
+body.onl-skin .onl-game-heatcell:not([style*="background"]):not(.is-future) { background: var(--skin-border); }
+body.onl-skin .onl-game-bartrack { background: var(--skin-border); }
+
+/* 头图主题设置窗：四个色块、滑块旁边的数、底下的按钮 */
+.onl-skin-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 10px; }
+.onl-skin-swatch { display: flex; align-items: center; gap: 6px; }
+.onl-skin-swatch span { width: 20px; height: 20px; border-radius: 6px; border: 1px solid var(--background-modifier-border); flex: none; }
+.onl-skin-swatch small { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.onl-skin-value { min-width: 42px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.onl-skin-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.onl-skin-dlg .slider-value { display: none; }
+/* 头图主题浅色：弹窗和菜单用白底（深色是往黑里混），底图下面垫浅色 */
+body.onl-skin-light { --modal-background: color-mix(in srgb, var(--skin-sidebar) 70%, #fff); background: #f4f2ee; }
+body.onl-skin-light .onl-skin-scenery { background-color: #f4f2ee; }
+body.onl-skin-light .menu, body.onl-skin-light .modal, body.onl-skin-light .prompt, body.onl-skin-light .suggestion-container { background: color-mix(in srgb, var(--skin-sidebar) 70%, #fff); }
+
+/* ---------- 阅读样式（body.onl-read）：笔记顶上一张头图，从笔记区最左铺到最右、贴着顶部，没有圆角 ----------
+   头图下面就是平时的白底笔记：页标题、日期时间、正文的字体、字号、颜色、边距都和不开阅读样式时一样，这里不改
+   头图的高度：笔记区宽度 × 425 / 1024（照 WORLD 截图的宽高比），最高 425 像素
+   属性（Properties）不显示
+   照 LessWrong（数取自它公开的网站代码 ForumMagnum）：引用块左边一条 3 像素的 #e0e0e0 竖线、四周留 16 像素；
+     分隔线画成居中的三个点"•••"；脚注区上面一条细线、上下各隔 40 像素、字小一号 */
+/* 头图外面那一层（编辑模式的 .cm-scroller、阅读模式的 .markdown-preview-view）：按它的宽度算 cqw；
+   它四周有 Obsidian 留的 32 像素边距（Obsidian 的 --file-margins 写的是"32px 32px"两个数，不能直接拿来算），头图往外伸出这 32 像素，才能贴到笔记区的边上 */
+body.onl-read .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-scroller,
+body.onl-read .workspace-leaf-content[data-type="markdown"] .markdown-preview-view { container-type: inline-size; }
+body.onl-read .onl-cover {
+  --onl-m: 32px;
+  position: relative;
+  width: calc(100cqw + 2 * var(--onl-m));
+  height: min(425px, calc((100cqw + 2 * var(--onl-m)) * 425 / 1024));
+  margin: calc(-1 * var(--onl-m)) 0 28px calc(50% - 50cqw - var(--onl-m));
+  background: #e5e7eb center / cover no-repeat;
+}
+/* 属性不显示：阅读样式开着、或者设置里"笔记里显示属性"关着（默认）时 */
+body.onl-read .workspace-leaf-content[data-type="markdown"] .metadata-container,
+body.onl-hide-props .workspace-leaf-content[data-type="markdown"] .metadata-container { display: none !important; }
+/* 引用块（LessWrong）：左边 3 像素浅灰竖线，四周 16 像素 */
+body.onl-read .workspace-leaf-content[data-type="markdown"] .markdown-preview-view blockquote { padding: 16px; margin: 1em 0; border-left: 3px solid #e0e0e0; }
+/* 分隔线（LessWrong）：不画线，居中三个点 */
+body.onl-read .workspace-leaf-content[data-type="markdown"] hr { border: none !important; height: auto; margin: 32px 0; text-align: center; background: transparent; overflow: visible; }
+body.onl-read .workspace-leaf-content[data-type="markdown"] hr::after { content: "•••"; display: inline-block; margin-left: 12px; font-size: 13px; letter-spacing: 12px; color: rgba(0, 0, 0, 0.26); line-height: 1; }
+/* 脚注区（LessWrong）：上面一条细线，上下各隔 40 像素，字小一号 */
+body.onl-read .workspace-leaf-content[data-type="markdown"] .markdown-preview-view section.footnotes { margin-top: 40px; padding-top: 40px; border-top: 1px solid rgba(0, 0, 0, 0.2); font-size: 0.9em; }
+body.onl-read .workspace-leaf-content[data-type="markdown"] .markdown-preview-view section.footnotes hr { display: none; }
+
+/* ---------- 笔记里的图片居中（编辑模式和阅读模式都是） ----------
+   阅读模式：库里的图（![[图.png]]）和网上的图（![](https://…)）都是 img，放成单独一块、左右留白一样多
+   编辑模式：图外面包着一层 .image-embed（宽度就是图的宽度），把这一层放在这一行的正中间；
+             cm-widgetBuffer 是编辑器自己放的看不见的小 img（管光标的），不能动它 */
+.workspace-leaf-content[data-type="markdown"] .markdown-rendered img:not(.emoji) { display: block; margin-left: auto; margin-right: auto; }
+.workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-line > .image-embed { display: flex; width: fit-content; margin-left: auto; margin-right: auto; }
+
+/* 桌面上单独看一天的小窗口（GameDayView）：上面一行日期和星期几，下面和日历里那一天的格子一样 */
+.onl-game-dayview { padding: 12px 12px 24px; }
+.onl-game-dayviewhead { font-size: 16px; font-weight: 700; padding: 2px 4px 10px; border-bottom: 1px solid var(--background-modifier-border); margin-bottom: 6px; }
+.onl-game-dayviewhead.is-today { color: var(--text-accent); }
+.onl-game-dayview .onl-game-daycell { min-height: 300px; }
+.onl-game-dayname[draggable="true"] { cursor: grab; }
+
+/* ---------- 主页：专注计时（左边照 Focus Pad 原版的计时卡片、右边柱状图） ---------- */
+/* 数值都来自原版 Focus Pad 2.0.9 的 styles.css、night.css（卡片 306 宽、圆角、颜色、三个动画） */
+.onl-game-focus { flex: 1 1 640px; }
+.onl-focus { display: flex; gap: 26px; flex-wrap: wrap; align-items: flex-start; }
+.onl-fp {
+  --ink: #171514; --muted: #7e7872; --paper: #fbfaf6; --paper-soft: #f3f0ea; --track: #111; --accent: #f47d4f; --accent-soft: #ffb08a; --quiet: rgba(255,255,255,.72);
+  position: relative; isolation: isolate; flex: none; box-sizing: border-box; width: 306px; min-height: 342px; margin: 4px 0 14px;
+  padding: 15px 16px 14px; border: 2px solid rgba(23,21,20,.08); border-radius: 38px 34px 42px 31px / 34px 39px 32px 38px;
+  background: linear-gradient(180deg, rgba(255,255,255,.84), rgba(247,245,239,.74)), var(--quiet); box-shadow: 0 18px 34px rgba(55,48,42,.11);
+  color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; user-select: none;
+  transition: box-shadow 220ms ease, filter 220ms ease;
+}
+.onl-fp[data-theme=night] { --ink: #eaeaf6; --muted: #9699b2; --paper: #1c1e31; --paper-soft: #202238; --track: #44465f; --accent: #d0d0fa; --accent-soft: #b1a3ff; --quiet: #1a1c2e;
+  background: radial-gradient(ellipse at 50% 100%, #111320 0, transparent 68%), linear-gradient(160deg, #26283e, #171928 80%); border-color: #777b9a4a; box-shadow: 0 22px 50px #03040b75, inset 0 1px 1px #d5d4ff13; }
+.onl-fp::before { content: ""; position: absolute; inset: 9px 11px auto; height: 49px; border-radius: 999px; background: rgba(239,238,234,.9); z-index: -1; }
+.onl-fp[data-theme=night]::before { background: #30324775; }
+.onl-fp::after { content: ""; position: absolute; left: 32px; right: 28px; bottom: 14px; height: 14px; border-radius: 50%; background: rgba(23,21,20,.06); filter: blur(12px); z-index: -2; }
+.onl-fp[data-theme=night]::after { display: none; }
+.onl-fp:hover { filter: brightness(1.015); box-shadow: 0 20px 38px rgba(55,48,42,.14); }
+.onl-fp[data-state=running] { animation: onl-fp-breathe 3600ms ease-in-out infinite; }
+.onl-fp[data-state=glow] { animation: onl-fp-complete 1700ms ease-in-out 2; }
+.onl-fp[data-state=complete] .onl-fp-fill { opacity: 1 !important; }
+/* 收起（原版默认的极简样子）：宽 280，只留 FOCUS、时间、弧线、中间一个 76 宽的按钮；展开：宽 306，完整面板 */
+.onl-fp { transition: width 280ms ease, min-height 280ms ease, box-shadow 220ms ease, filter 220ms ease; }
+.onl-fp[data-expanded=false] { width: 280px; min-height: 184px; }
+.onl-fp[data-expanded=false] .onl-fp-mode, .onl-fp[data-expanded=false] .onl-fp-task, .onl-fp[data-expanded=false] .onl-fp-status,
+.onl-fp[data-expanded=false] .onl-fp-duration, .onl-fp[data-expanded=false] .onl-fp-action:not(:first-child) { display: none !important; }
+.onl-fp[data-expanded=false] .onl-fp-actions { display: flex; justify-content: center; margin: 4px 0 0; }
+.onl-fp[data-expanded=false] .onl-fp-action { flex: 0 0 76px; width: 76px; padding: 0 14px !important; white-space: nowrap; }
+.onl-fp-toggle { position: absolute; right: 36px; top: 29px; z-index: 3; display: grid; place-items: center; width: 26px !important; height: 26px; padding: 0 !important; border: 2px solid var(--track) !important; border-radius: 15px 14px 15px 13px !important; background: var(--paper) !important; opacity: .82; transition: transform 180ms ease, background 180ms ease; }
+.onl-fp-toggle:hover { transform: scale(1.08); background: #fffaf5 !important; }
+.onl-fp-toggle span, .onl-fp-toggle span::before { content: ""; position: absolute; width: 10px; height: 2px; border-radius: 999px; background: var(--track); }
+.onl-fp-toggle span::before { transform: rotate(90deg); transition: transform 180ms ease; }
+.onl-fp[data-expanded=true] .onl-fp-toggle span::before { transform: rotate(0); }
+.onl-fp[data-theme=night] .onl-fp-toggle { border-color: #9c9eb8 !important; background: #202235 !important; }
+.onl-fp[data-theme=night] .onl-fp-toggle span, .onl-fp[data-theme=night] .onl-fp-toggle span::before { background: #c6c8de; }
+.onl-fp-themebtn { position: absolute; z-index: 5; left: 14px; bottom: 16px; display: grid; place-items: center; width: 24px !important; height: 24px; padding: 0 !important; color: var(--muted) !important; border-radius: 50% !important; border: 1px solid #9699b647 !important; background: var(--paper) !important; }
+.onl-fp-themebtn:hover { color: var(--ink) !important; border-color: currentColor !important; }
+.onl-fp-themebtn svg { width: 13px; height: 13px; }
+.onl-fp[data-expanded=true] .onl-fp-themebtn { display: none; }
+@keyframes onl-fp-breathe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes onl-fp-pulse { 0%, 100% { opacity: 0; stroke-width: 18; } 45% { opacity: .34; stroke-width: 24; } }
+@keyframes onl-fp-complete { 0%, 100% { box-shadow: 0 18px 34px rgba(55,48,42,.11); } 50% { box-shadow: 0 20px 42px rgba(244,125,79,.28); } }
+.onl-fp button { font-family: inherit; box-shadow: none; cursor: pointer; }
+.onl-fp-header { position: relative; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; min-height: 50px; padding-right: 33px; }
+.onl-fp-meta { display: grid; gap: 2px; }
+.onl-fp-label { font-size: 12px; font-weight: 800; letter-spacing: .12em; }
+.onl-fp-time { width: max-content; color: var(--ink); font-size: 29px; font-weight: 760; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.onl-fp-pin { position: absolute; right: 19px; top: 14px; z-index: 4; display: grid; place-items: center; width: 26px !important; height: 26px; padding: 0 !important; border: 2px solid var(--track) !important; border-radius: 50% !important; background: var(--paper) !important; transition: transform 180ms ease, background 180ms ease; }
+.onl-fp[data-theme=night] .onl-fp-pin { border-color: #9c9eb8 !important; background: #202235 !important; }
+.onl-fp-pin:hover { transform: scale(1.08); }
+.onl-fp-pin span { width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 25% 25%, #ffda52, #f78c1b 55%, #ec420a); box-shadow: 0 0 5px #fba23d66; transition: transform 180ms ease, background 180ms ease; }
+.onl-fp[data-theme=night] .onl-fp-pin span { background: #dcd7ff; box-shadow: 0 0 6px #bcacff80; }
+.onl-fp[data-mode=free] .onl-fp-pin span { background: var(--muted); box-shadow: none; }
+.onl-fp-pin:active span { transform: scale(.78); opacity: .72; }
+.onl-fp-mode { position: relative; z-index: 3; display: inline-block; height: auto !important; margin: 0 0 8px; padding: 5px 9px !important; border: 1px solid #aaa8a24d !important; border-radius: 12px !important; color: var(--muted) !important; background: var(--paper) !important; font-size: 9px !important; }
+.onl-fp-task { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 7px; box-sizing: border-box; width: 100%; margin: 1px 0; padding: 7px 10px 6px; border: 1.5px solid rgba(23,21,20,.13); border-radius: 14px 17px 15px 13px; background: rgba(255,255,255,.44); }
+.onl-fp-task:hover { border-color: rgba(23,21,20,.38); background: #fffaf5; }
+.onl-fp[data-theme=night] .onl-fp-task { background: #25273b; border-color: #5e617c; }
+.onl-fp[data-theme=night] .onl-fp-task:hover { background: #303248; }
+.onl-fp[data-mode=free] .onl-fp-task, .onl-fp[data-mode=free] .is-complete { display: none; }
+.onl-fp-task-eyebrow { color: var(--accent); font-size: 9px; font-weight: 900; letter-spacing: .1em; }
+.onl-fp[data-theme=day] .onl-fp-task-eyebrow { color: #f47d4f; }
+.onl-fp-task-name { overflow: hidden; font-size: 12px; font-weight: 780; white-space: nowrap; text-overflow: ellipsis; }
+.onl-fp-task.is-empty .onl-fp-task-name { color: var(--muted); font-weight: 650; }
+.onl-fp-task-time { color: var(--muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.onl-fp-task-select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.onl-fp-curvebox { position: relative; z-index: 1; display: block; width: 100%; height: 96px; margin: -2px 0 0; }
+.onl-fp[data-theme=night] .onl-fp-curvebox::before { content: ""; position: absolute; inset: -15px 18px 0; background: radial-gradient(ellipse at 50% 50%, #7359ff33, transparent 64%); filter: blur(8px); pointer-events: none; }
+.onl-fp-curve { position: relative; width: 100%; height: 100%; overflow: visible; }
+.onl-fp-track, .onl-fp-fill, .onl-fp-pulse { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.onl-fp-track { stroke: #e4e4e2; stroke-width: 16; }
+.onl-fp[data-theme=night] .onl-fp-track { stroke: #56596f; }
+.onl-fp-fill { stroke: var(--accent); stroke-width: 16; transition: stroke-dashoffset 380ms linear; }
+.onl-fp[data-theme=night] .onl-fp-fill { stroke: #aaa1eb; filter: drop-shadow(0 -2px 3px #7560f66b); }
+.onl-fp-pulse { stroke: var(--accent-soft); stroke-width: 20; opacity: 0; }
+.onl-fp[data-state=running] .onl-fp-pulse { animation: onl-fp-pulse 2400ms ease-in-out infinite; }
+.onl-fp-sun, .onl-fp-moon { pointer-events: none; transition: transform 380ms linear; }
+.onl-fp-sun { filter: drop-shadow(0 0 4px #ffb74b80) drop-shadow(0 0 9px #ff8b283d); }
+.onl-fp[data-theme=night] .onl-fp-sun, .onl-fp[data-theme=day] .onl-fp-moon { display: none; }
+.onl-fp-moon-shadow { fill: #111322; stroke: #b7b0fc21; stroke-width: .5; }
+.onl-fp-moon-lit { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 5px #edf0ff) drop-shadow(0 0 12px #a99bffcc); }
+.onl-fp-body { display: grid; gap: 10px; margin-top: -2px; }
+.onl-fp-status { min-height: 18px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.onl-fp-duration { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.onl-fp-chip { min-width: 0; height: 28px !important; padding: 0 !important; border: 2px solid rgba(23,21,20,.18) !important; border-radius: 16px 14px 16px 13px !important; color: #4c4640 !important; font-size: 11px !important; font-weight: 800; background: rgba(255,255,255,.55) !important; transition: transform 160ms ease, background 160ms ease, border-color 160ms ease; }
+.onl-fp-chip:hover, .onl-fp-chip.is-active { border-color: var(--track) !important; color: var(--ink) !important; background: #fff7f1 !important; }
+.onl-fp-chip:hover { transform: translateY(-1px); }
+.onl-fp-chip.is-custom { font-size: 18px !important; line-height: 1; }
+.onl-fp[data-theme=night] .onl-fp-chip { color: #b9bbce !important; background: #222438 !important; border-color: #575a74 !important; }
+.onl-fp[data-theme=night] .onl-fp-chip.is-active, .onl-fp[data-theme=night] .onl-fp-chip:hover { background: #3a3b58 !important; border-color: #c6c4ed !important; color: #f4f4ff !important; }
+.onl-fp-custom { grid-column: 1 / -1; justify-self: end; display: flex; gap: 5px; align-items: center; padding: 4px; border: 1px solid var(--track); border-radius: 16px; background: var(--paper); box-shadow: 0 6px 14px #0003; }
+.onl-fp-custom input { width: 58px; height: 25px; padding: 0 7px; border: 1px solid var(--track); border-radius: 11px; background: var(--paper-soft); color: var(--ink); font-size: 11px; }
+.onl-fp-custom button { height: 25px !important; padding: 0 8px !important; border-radius: 11px !important; background: var(--accent) !important; color: #171514 !important; font-size: 10px !important; font-weight: 800; }
+.onl-fp-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-right: 34px; }
+.onl-fp[data-mode=free] .onl-fp-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.onl-fp-duration.is-locked { pointer-events: none; opacity: .5; }
+.onl-fp-action { display: inline-flex; align-items: center; justify-content: center; height: 34px !important; min-width: 0; padding: 0 8px !important; border: 2px solid var(--track) !important; border-radius: 18px 15px 18px 14px !important; font-size: 11px !important; font-weight: 850; line-height: 1; letter-spacing: .02em; color: var(--ink) !important; background: var(--paper) !important; transition: transform 150ms ease, background 150ms ease, opacity 150ms ease; }
+.onl-fp-action:hover { transform: translateY(-1px); background: #fff9f4 !important; }
+.onl-fp-action:disabled { opacity: .42; cursor: default; transform: none; }
+.onl-fp-action.is-primary { background: var(--accent) !important; color: #1f1713 !important; }
+.onl-fp[data-theme=night] .onl-fp-action { border-color: #adafc8 !important; background: #222438 !important; color: #e7e8f8 !important; }
+.onl-fp[data-theme=night] .onl-fp-action.is-primary { border-color: #bfc0db !important; background: #2e304a !important; color: #f4f3ff !important; }
+.onl-fp[data-theme=night] .onl-fp-action:hover { background: #3a3b57 !important; }
+.onl-focus-stats { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; padding-top: 6px; }
+.onl-focus-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.onl-focus-sum { font-size: 13px; font-weight: 600; color: var(--text-normal); }
+.onl-focus-tabs { display: flex; gap: 4px; }
+.onl-focus-tab { font-size: 12px; padding: 3px 10px; border-radius: 99px; cursor: pointer; color: var(--text-muted); }
+.onl-focus-tab:hover { background: var(--background-modifier-hover); }
+.onl-focus-tab.is-on { background: var(--background-modifier-active-hover, var(--background-modifier-hover)); color: var(--text-normal); font-weight: 600; }
+.onl-focus-totals { display: flex; justify-content: space-around; margin-top: 10px; }
+.onl-focus-total { text-align: center; }
+.onl-focus-total-n { font-size: 15px; font-weight: 700; color: var(--text-normal); }
+.onl-focus-total-l { font-size: 11px; color: var(--text-faint); }
+
+/* ---------- 柱状图（专注、Anki 共用）：左边刻度，柱子顶端圆角，鼠标放上去显示数值 ---------- */
+.onl-bars { position: relative; display: flex; gap: 6px; height: 170px; }
+.onl-bars-axis { display: flex; flex-direction: column; justify-content: space-between; padding-bottom: 18px; font-size: 10px; color: var(--text-faint); text-align: right; min-width: 26px; }
+.onl-bars-tick { line-height: 1; transform: translateY(-50%); }
+.onl-bars-tick:first-child { transform: none; }
+.onl-bars-tick:last-child { transform: translateY(50%); }
+.onl-bars-plot { position: relative; flex: 1; display: flex; gap: 2px; align-items: flex-end; padding-bottom: 18px; }
+.onl-bars-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--background-modifier-border); pointer-events: none; }
+.onl-bars-col { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: default; }
+.onl-bars-col:hover { background: var(--background-modifier-hover); border-radius: 4px 4px 0 0; }
+.onl-bars-bar { width: min(18px, 70%); border-radius: 4px 4px 0 0; }
+.onl-bars-label { position: absolute; bottom: -17px; font-size: 10px; color: var(--text-faint); white-space: nowrap; }
+.onl-bars-col.is-now .onl-bars-label { color: var(--text-normal); font-weight: 700; }
+.onl-bars-tip { position: absolute; top: -6px; transform: translate(-50%, -100%); padding: 4px 8px; border-radius: 6px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: 11.5px; color: var(--text-normal); white-space: nowrap; pointer-events: none; opacity: 0; z-index: 5; }
+.onl-bars-tip.is-on { opacity: 1; }
+
+/* ---------- 主页：Anki ---------- */
+.onl-game-anki { flex: 1 1 300px; }
+.onl-anki-head { margin-bottom: 8px; }
+.onl-anki-big { font-size: 26px; font-weight: 700; color: var(--text-normal); margin-right: 6px; }
+.onl-anki-unit { font-size: 12px; color: var(--text-muted); }
+.onl-anki-decks { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
+.onl-anki-deck { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.onl-anki-name { flex: 0 1 40%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-normal); }
+.onl-anki-track { flex: 1; height: 6px; border-radius: 3px; background: var(--background-modifier-border); overflow: hidden; }
+.onl-anki-fill { height: 100%; border-radius: 3px; }
+.onl-anki-n { flex: none; min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.onl-anki-off { font-size: 12.5px; color: var(--text-muted); margin-bottom: 8px; }
+
+
+/* ---------- 计时卡片的桌面小窗口：只有一张卡片，窗口和卡片一样大；卡片空白处按住能拖动窗口 ---------- */
+body.onl-focus-pop.is-popout-window { background: transparent !important; }
+body.onl-focus-pop.is-popout-window .titlebar, body.onl-focus-pop.is-popout-window .workspace-tab-header-container, body.onl-focus-pop.is-popout-window .view-header, body.onl-focus-pop.is-popout-window .onl-sticky-bar { display: none !important; }
+body.onl-focus-pop.is-popout-window .workspace-leaf-content, body.onl-focus-pop.is-popout-window .workspace-tab-container, body.onl-focus-pop.is-popout-window .workspace, body.onl-focus-pop.is-popout-window .app-container { background: transparent !important; }
+.onl-focus-popview { padding: 0 !important; overflow: hidden !important; background: transparent !important; }
+.onl-focus-popwrap { display: block; width: max-content; }
+.onl-focus-popwrap .onl-fp { margin: 0; box-shadow: none; border-radius: 0; border: none; animation: none !important; }
+.onl-focus-popwrap .onl-fp { -webkit-app-region: drag; }
+.onl-focus-popwrap .onl-fp button, .onl-focus-popwrap .onl-fp select, .onl-focus-popwrap .onl-fp input, .onl-focus-popwrap .onl-fp-custom { -webkit-app-region: no-drag; }
+.onl-game-focus .onl-fp { cursor: grab; }
+.onl-fp-away { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 280px; min-height: 184px; border: 2px dashed var(--background-modifier-border); border-radius: 34px; color: var(--text-muted); font-size: 13px; }
+
+/* ---------- 主页每一块左上角的拖动把手：鼠标移到这一块上才出现；拖到别的块上，左半边 → 放前面，右半边 → 放后面 ---------- */
+.onl-game-grip { position: absolute; left: 4px; top: 4px; z-index: 6; display: flex; padding: 2px; border-radius: 4px; color: var(--text-faint); cursor: grab; opacity: 0; transition: opacity 0.15s ease; }
+.onl-game-grip svg { width: 14px; height: 14px; }
+.onl-game-block:hover > .onl-game-grip, .onl-game-num:hover > .onl-game-grip { opacity: 1; }
+.onl-game-grip:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.onl-game-num { position: relative; }
+.is-block-before { box-shadow: -3px 0 0 var(--interactive-accent) !important; }
+.is-block-after { box-shadow: 3px 0 0 var(--interactive-accent) !important; }
+.is-block-dragging { opacity: .45; }
+.onl-game-banner > .onl-game-grip { display: none; }
+
+/* ---------- 左栏 Game Life 那边："Game Life 笔记本"那一行和它下面的笔记本 ---------- */
+.onl-gl-head .onl-nb-icon svg { width: calc(20 * var(--onl-u, 1px)); height: calc(20 * var(--onl-u, 1px)); }
+.onl-gl-head.is-collapsed .onl-chev svg { transform: rotate(-90deg); }
+.onl-gl-list { padding-left: calc(8 * var(--onl-u, 1px)); }
+
+/* ---------- 左栏 Game Life 那边的计时卡片和随记 ---------- */
+.onl-nav-focus { padding: calc(10 * var(--onl-u, 1px)) 4px 0; }
+.onl-nav-focus .onl-focus { display: block; }
+.onl-nav-focus .onl-fp { zoom: var(--onl-navzoom, 1); margin: 6px auto 12px; }
+.onl-nav-focus .onl-fp-away { width: auto; min-height: 120px; margin: 6px 8px 12px; }
+.onl-nav-murmur { padding: 0 6px !important; }
+.onl-nav-murmur .onl-murmur-inner { padding-bottom: 12px; }
+.onl-game-focus .onl-focus-stats { padding-top: 0; }
+
+/* 左栏上面两行（Game Life、Game Life 笔记本）对齐：图标都在同一列、宽 22，文字从同一处开始，行高都和"Game Life"一样 */
+.onl-gl-head { height: calc(40 * var(--onl-u, 1px)); }
+.onl-gl-head .onl-nb-icon { width: calc(22 * var(--onl-u, 1px)); justify-content: center; }
+
+/* ================= 主页安静风格（像 Notion）：块没有边框和阴影，靠留白分开；标题小号灰字，数字大号黑字；只用一种淡紫 =================
+   听雨来信、头图主题开着时不用这一套（它们有自己的样子） */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game { gap: 34px 40px; padding: 22px 36px 48px; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-block.onl-game-card,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num { background: transparent; border: none; box-shadow: none; border-radius: 0; padding: 0; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num { padding: 4px 0; }
+.onl-game-root .onl-game-title { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--text-muted); margin-bottom: 12px; }
+.onl-game-root .onl-game-big { font-size: 28px; font-weight: 650; color: var(--text-normal) !important; letter-spacing: -.01em; }
+.onl-game-root .onl-game-bartrack { background: var(--background-modifier-hover) !important; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item { border-color: var(--background-modifier-border); border-radius: 10px; box-shadow: none; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item.is-clickable:hover { background: var(--background-secondary); box-shadow: none; }
+/* 分组标签、随记分类：灰字灰底，前面一个它自己颜色的小圆点 */
+.onl-focus-sum { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--text-muted); }
+
+/* 拖动换位置：把手大一点、平时也看得见；拖的时候别的块显示虚线框，放下去的位置是一条粗紫线 */
+.onl-game-grip { left: -26px; top: 0; padding: 4px; opacity: .35; }
+.onl-game-grip svg { width: 16px; height: 16px; }
+.onl-game-block:hover > .onl-game-grip, .onl-game-num:hover > .onl-game-grip { opacity: 1; }
+body.onl-block-drag .onl-game-block:not(.onl-game-banner):not(.onl-game-nums), body.onl-block-drag .onl-game-num { outline: 1.5px dashed var(--background-modifier-border-hover); outline-offset: 6px; border-radius: 6px; }
+.is-block-before { box-shadow: -10px 0 0 -6px #403E3C !important; }
+.is-block-after { box-shadow: 10px 0 0 -6px #403E3C !important; }
+
+/* ================= 计时卡片：保留暖白纸、橙色太阳、圆角、柔和阴影；按钮和小部件改得轻一些 ================= */
+.onl-fp[data-theme=day] .onl-fp-action { border: none !important; background: rgba(23,21,20,.06) !important; color: #2b2723 !important; font-weight: 700; border-radius: 999px !important; }
+.onl-fp[data-theme=day] .onl-fp-action:hover { background: rgba(23,21,20,.1) !important; }
+.onl-fp[data-theme=day] .onl-fp-action.is-primary { background: #f47d4f !important; color: #fff !important; box-shadow: 0 4px 10px rgba(244,125,79,.28) !important; }
+.onl-fp[data-theme=day] .onl-fp-action.is-primary:hover { background: #ec6f40 !important; }
+.onl-fp[data-theme=day] .onl-fp-chip { border: 1px solid rgba(23,21,20,.1) !important; background: rgba(255,255,255,.6) !important; color: #6b645d !important; border-radius: 999px !important; }
+.onl-fp[data-theme=day] .onl-fp-chip.is-active, .onl-fp[data-theme=day] .onl-fp-chip:hover { border-color: transparent !important; background: rgba(244,125,79,.14) !important; color: #c2552c !important; }
+.onl-fp[data-theme=day] .onl-fp-pin, .onl-fp[data-theme=day] .onl-fp-toggle { border: 1.5px solid rgba(23,21,20,.18) !important; background: #fff !important; }
+.onl-fp[data-theme=day] .onl-fp-toggle span, .onl-fp[data-theme=day] .onl-fp-toggle span::before { background: #6b645d; }
+.onl-fp[data-theme=day] .onl-fp-task { border: 1px solid rgba(23,21,20,.08); border-radius: 14px; }
+.onl-fp[data-theme=day] .onl-fp-mode { border-color: rgba(23,21,20,.08) !important; border-radius: 999px !important; }
+.onl-fp[data-theme=night] .onl-fp-action { border-width: 1px !important; border-radius: 999px !important; }
+.onl-fp[data-theme=night] .onl-fp-chip { border-width: 1px !important; border-radius: 999px !important; }
+.onl-game-root .onl-game-heat .onl-game-title { text-align: left; }
+
+/* ================= 卡片照计时器的样子：暖白纸底、很淡的纸纹、不一样大的圆角、柔和阴影（听雨来信、头图主题开着时不用） ================= */
+/* 纸纹：一张很淡的噪点图铺在卡片底色上 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root {
+  --onl-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.25  0 0 0 .07 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  background: #f6f4ef;
+}
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-block.onl-game-card,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num {
+  background: var(--onl-paper-grain), linear-gradient(180deg, #fffefb, #faf8f3);
+  border: 1px solid rgba(23,21,20,.05);
+  border-radius: 26px 24px 28px 22px / 24px 27px 22px 26px;
+  box-shadow: 0 14px 30px rgba(55,48,42,.07), 0 1px 2px rgba(55,48,42,.04);
+  padding: 18px 22px;
+}
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num { padding: 16px 20px; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game { gap: 22px 22px; }
+/* 块里的小卡片（日历、看板） */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item {
+  background: #fffefb; border: 1px solid rgba(23,21,20,.06); border-radius: 14px 12px 15px 11px;
+  box-shadow: 0 4px 10px rgba(55,48,42,.06);
+}
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item.is-clickable:hover { background: #fffaf3; box-shadow: 0 6px 14px rgba(55,48,42,.09); }
+/* 左栏里的随记：写的地方和每张随记卡片也是暖白纸 */
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-form,
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-card {
+  background: linear-gradient(180deg, #fffefb, #faf8f3); border-color: rgba(23,21,20,.06);
+  border-radius: 16px 14px 17px 13px; box-shadow: 0 6px 14px rgba(55,48,42,.06);
+}
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-card { border-left-width: 3px; }
+
+/* 计时卡片去掉多余的字：任务专注/自由专注的切换按钮（右上角圆按钮已经能切换）、状态那一行、"NOW"小标签 */
+.onl-fp-mode, .onl-fp-status, .onl-fp-task-eyebrow { display: none !important; }
+.onl-fp-task { grid-template-columns: 1fr auto !important; margin-top: 4px !important; }
+/* 去掉多余的字以后，展开的卡片按内容的高度，不再留原版的最小高度 342 */
+.onl-fp[data-expanded=true] { min-height: 0 !important; }
+
+/* ================= Flexoki 色卡（stephango.com/flexoki）：暖纸灰底、纸白卡片、墨色文字和按钮 ================= */
+/* 主页和左栏里 Obsidian 自带的紫色：勾选框、按钮换成墨色 #403E3C；日历里"今天"用 Flexoki 橙 #DA702C */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root, body:not(.onl-tyl):not(.onl-skin) .onl-nav {
+  --interactive-accent: #403E3C; --interactive-accent-hover: #282726; --text-accent: #DA702C; --text-accent-hover: #BC5215;
+  --color-accent: #403E3C; --checkbox-color: #403E3C; --checkbox-color-hover: #282726;
+  --text-normal: #282726; --text-muted: #6F6E69; --text-faint: #9F9D96; --background-modifier-border: #E6E4D9;
+}
+/* 左栏、笔记页上方的小节标签栏：暖纸灰 base-50；选中的行是纸白；分隔线 base-100 */
+body:not(.onl-tyl):not(.onl-skin) .workspace-leaf-content[data-type="onenote-nav"] .view-content.onl-nav { background: #F2F0E5; color: #403E3C; }
+body:not(.onl-tyl):not(.onl-skin) .onl-tabs { background: #F2F0E5; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb:hover, body:not(.onl-tyl):not(.onl-skin) .onl-sec:hover, body:not(.onl-tyl):not(.onl-skin) .onl-overview:hover { background: rgba(255, 252, 240, 0.6); }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb.is-active, body:not(.onl-tyl):not(.onl-skin) .onl-sec.is-active, body:not(.onl-tyl):not(.onl-skin) .onl-overview.is-active { background: #FFFCF0; }
+body:not(.onl-tyl):not(.onl-skin) .onl-sep { border-color: #E6E4D9; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb, body:not(.onl-tyl):not(.onl-skin) .onl-chev, body:not(.onl-tyl):not(.onl-skin) .onl-sec.is-active { color: #282726; }
+/* 主页：页面暖纸灰，卡片纸白 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root { background: #F2F0E5; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-block.onl-game-card,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num { background: var(--onl-paper-grain), linear-gradient(180deg, #FFFCF0, #FBF8EC); }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item { background: #FFFCF0; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item.is-clickable:hover { background: #FFFEF6; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-form, body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-card { background: #FFFCF0; }
+
+/* 收起时按钮那一排不留右边的空隙（原版展开时给右下角圆按钮让位用的），按钮正好在中间 */
+.onl-fp[data-expanded=false] .onl-fp-actions { padding-right: 0 !important; }
+/* 卡片和底色分开：底色深一档 base-100 #E6E4D9，卡片纸白 #FFFCF0 外面一圈 base-150 #DAD8CE 细边，阴影加深一点；卡片里的小卡片也加细边 */
+body:not(.onl-tyl):not(.onl-skin) .workspace-leaf-content[data-type="onenote-nav"] .view-content.onl-nav,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root, body:not(.onl-tyl):not(.onl-skin) .onl-tabs { background: #E6E4D9; }
+body:not(.onl-tyl):not(.onl-skin) .onl-sep { border-color: #DAD8CE; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb:hover, body:not(.onl-tyl):not(.onl-skin) .onl-sec:hover, body:not(.onl-tyl):not(.onl-skin) .onl-overview:hover { background: rgba(255, 252, 240, 0.55); }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-block.onl-game-card,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num {
+  border: 1px solid #DAD8CE;
+  box-shadow: 0 1px 2px rgba(16,15,15,.06), 0 10px 26px rgba(16,15,15,.08);
+}
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item { border: 1px solid #DAD8CE; box-shadow: 0 2px 6px rgba(16,15,15,.05); }
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-form,
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-card { border: 1px solid #DAD8CE; box-shadow: 0 2px 6px rgba(16,15,15,.05); }
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-card { border-left-width: 3px; }
+
+/* ================= 底色和卡片换成 Radix 的 sand（砂灰）色阶：几乎不带颜色，只有一点点暖，不显黄 =================
+   底色 sand-4 #e9e8e6，卡片 sand-1 #fdfdfc → sand-2 #f9f9f8，细边 sand-6 #dad9d6，文字 sand-12 / sand-11 / sand-9 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root, body:not(.onl-tyl):not(.onl-skin) .onl-nav {
+  --text-normal: #21201c; --text-muted: #63635e; --text-faint: #8d8d86; --background-modifier-border: #dad9d6;
+  --interactive-accent: #21201c; --interactive-accent-hover: #000; --color-accent: #21201c; --checkbox-color: #21201c; --checkbox-color-hover: #000;
+  --onl-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 0 0.3  0 0 0 .05 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+body:not(.onl-tyl):not(.onl-skin) .workspace-leaf-content[data-type="onenote-nav"] .view-content.onl-nav,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root, body:not(.onl-tyl):not(.onl-skin) .onl-tabs { background: #e9e8e6; color: #21201c; }
+body:not(.onl-tyl):not(.onl-skin) .onl-sep { border-color: #dad9d6; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb:hover, body:not(.onl-tyl):not(.onl-skin) .onl-sec:hover, body:not(.onl-tyl):not(.onl-skin) .onl-overview:hover { background: rgba(253, 253, 252, 0.6); }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb.is-active, body:not(.onl-tyl):not(.onl-skin) .onl-sec.is-active, body:not(.onl-tyl):not(.onl-skin) .onl-overview.is-active { background: #fdfdfc; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb, body:not(.onl-tyl):not(.onl-skin) .onl-chev, body:not(.onl-tyl):not(.onl-skin) .onl-sec.is-active { color: #21201c; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-block.onl-game-card,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num { background: var(--onl-paper-grain), linear-gradient(180deg, #fdfdfc, #f9f9f8); border-color: #dad9d6; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item { background: #fdfdfc; border-color: #dad9d6; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item.is-clickable:hover { background: #f9f9f8; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-form, body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-card { background: #fdfdfc; border-color: #dad9d6; }
+
+/* ================= 1.15.0 风格（照用户给的参考图）：浅灰蓝底、白卡片细边柔影、几块主卡片顶边一条细色线、宋体标题、灰蓝藏青主色 =================
+   底 #eef1f5，卡片 #ffffff，细边 #e2e7ed，文字 #1f2933 / #6b7480 / #a3abb5，按钮藏青 #2e4760，
+   专注柱子钢蓝 #2f66a0，Anki 柱子暗金 #b5893c；卡片顶线：日程 灰蓝 #5b7590、看板 灰绿 #7d9a8c、专注 灰蓝 #5b7590、Anki 暗金 #c2a46b */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root, body:not(.onl-tyl):not(.onl-skin) .onl-nav {
+  --text-normal: #1f2933; --text-muted: #6b7480; --text-faint: #a3abb5; --background-modifier-border: #e2e7ed;
+  --interactive-accent: #2e4760; --interactive-accent-hover: #233a50; --color-accent: #2e4760; --checkbox-color: #2e4760; --checkbox-color-hover: #233a50;
+  --background-modifier-hover: rgba(46,71,96,.07);
+  --onl-paper-grain: none;
+  --onl-card-shadow: 0 1px 2px rgba(31,45,61,.04), 0 8px 24px rgba(31,45,61,.06);
+  --onl-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body:not(.onl-tyl):not(.onl-skin) .workspace-leaf-content[data-type="onenote-nav"] .view-content.onl-nav,
+body:not(.onl-tyl):not(.onl-skin) .onl-tabs { background: #f3f5f8; color: #1f2933; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root { background: #eef1f5; color: #1f2933; }
+body:not(.onl-tyl):not(.onl-skin) .onl-sep { border-color: #e2e7ed; }
+/* 左栏：选中项是白底加一点阴影 */
+body:not(.onl-tyl):not(.onl-skin) .onl-nb, body:not(.onl-tyl):not(.onl-skin) .onl-sec, body:not(.onl-tyl):not(.onl-skin) .onl-overview { border-radius: 8px; }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb:hover, body:not(.onl-tyl):not(.onl-skin) .onl-sec:hover, body:not(.onl-tyl):not(.onl-skin) .onl-overview:hover { background: rgba(46,71,96,.06); }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb.is-active, body:not(.onl-tyl):not(.onl-skin) .onl-sec.is-active, body:not(.onl-tyl):not(.onl-skin) .onl-overview.is-active { background: #fff; box-shadow: 0 1px 3px rgba(31,45,61,.08); }
+body:not(.onl-tyl):not(.onl-skin) .onl-nb, body:not(.onl-tyl):not(.onl-skin) .onl-chev, body:not(.onl-tyl):not(.onl-skin) .onl-sec.is-active { color: #1f2933; }
+/* 卡片：白底、细边、16px 圆角、柔和阴影 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-block.onl-game-card,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-num {
+  background: #fff; border: 1px solid #e2e7ed; border-radius: 16px; box-shadow: var(--onl-card-shadow);
+}
+/* 日程、看板、专注、Anki 四块：顶边一条细色线（参考图"四个领域"那四张卡片） */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-card:is(.onl-game-week, .onl-game-kanban, .onl-game-focus, .onl-game-anki) { border-top: 2px solid var(--onl-cardtop); }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-week { --onl-cardtop: #5b7590; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-kanban { --onl-cardtop: #7d9a8c; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-focus { --onl-cardtop: #5b7590; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-anki { --onl-cardtop: #c2a46b; }
+/* 标题：宋体 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-title,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-focus-sum { font-family: var(--onl-serif); font-size: 16px; font-weight: 700; letter-spacing: .02em; color: #1f2933; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-big { color: #2e4760; }
+/* 卡片里的条目：浅灰底细边 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item { background: #f7f9fb; border: 1px solid #e6eaef; border-radius: 10px; box-shadow: none; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item.is-clickable:hover { background: #fff; box-shadow: 0 2px 8px rgba(31,45,61,.07); }
+/* 进度条：细灰轨道 + 藏青 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-bartrack { height: 4px; background: #e6e9ee; }
+body:not(.onl-tyl):not(.onl-skin) /* 左栏随记 */
+body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-form, body:not(.onl-tyl):not(.onl-skin) .onl-nav-murmur .onl-murmur-card {
+  background: #fff; border: 1px solid #e2e7ed; border-radius: 12px; box-shadow: 0 1px 2px rgba(31,45,61,.04), 0 4px 12px rgba(31,45,61,.05);
+}
+/* 按钮：主按钮藏青实心，其它白底细边 */
+body:not(.onl-tyl):not(.onl-skin) .onl-nav .onl-murmur-send { background: #2e4760 !important; color: #fff !important; border-radius: 8px; box-shadow: 0 1px 2px rgba(31,45,61,.15); }
+body:not(.onl-tyl):not(.onl-skin) .onl-nav .onl-murmur-send:hover { background: #233a50 !important; }
+/* 每日 / 每周 / 每月：参考图"周 月 年"那样，各是一个圆角按钮，选中的藏青实心 */
+body:not(.onl-tyl):not(.onl-skin) .onl-focus-tabs { gap: 6px; }
+body:not(.onl-tyl):not(.onl-skin) .onl-focus-tab { border-radius: 99px; padding: 3px 12px; border: 1px solid #d5dbe2; background: #fff; color: #1f2933; font-weight: 500; }
+body:not(.onl-tyl):not(.onl-skin) .onl-focus-tab:hover { background: #f3f5f8; }
+body:not(.onl-tyl):not(.onl-skin) .onl-focus-tab.is-on { background: #2e4760; border-color: #2e4760; color: #fff; font-weight: 600; }
+/* 热力图空格子 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-heatcell { border-radius: 3px; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-heatcell:not([style*="background"]):not(.is-future) { background: #e9edf2; }
+/* 拖动把手：每张卡片顶部正中的一根小横条，鼠标移到卡片上才出现（数字小方块也有） */
+.onl-game-root .onl-game-grip { left: 50%; top: 0; transform: translateX(-50%); width: 64px; height: 14px; padding: 0; opacity: 0; background: none !important; display: flex; align-items: center; justify-content: center; }
+.onl-game-root .onl-game-grip::before { content: ""; width: 36px; height: 5px; border-radius: 3px; background: rgba(60,60,67,.22); transition: background .15s ease; }
+.onl-game-root .onl-game-grip:hover::before { background: rgba(60,60,67,.45); }
+.onl-game-root .onl-game-block:hover > .onl-game-grip, .onl-game-root .onl-game-num:hover > .onl-game-grip { opacity: 1; }
+.onl-game-root .onl-game-banner > .onl-game-grip { display: none; }
+
+/* 计时器的 ＋ / − 按钮：横线和竖线都画在按钮正中 */
+.onl-fp-toggle span { position: relative !important; display: block; width: 10px; height: 2px; }
+.onl-fp-toggle span::before { left: 0; top: 0; }
+/* 左栏一直给滚动条留出位置：滚动条出现、消失时左栏宽度不变，计时器卡片不会被右边切掉 */
+.onl-nav { scrollbar-gutter: stable; }
+/* 计时器的白噪音：一排和时长一样的按钮（雨 浪 风 瀑 火 脑，可以同时选好几个叠在一起），选了之后下面出一条音量条；拖动的圆点是和弧线上一样的小太阳 */
+.onl-fp-noise { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+.onl-fp[data-expanded=false] .onl-fp-noise { display: none !important; }
+.onl-fp input.onl-fp-vol { display: none; grid-column: 1 / -1; -webkit-appearance: none; appearance: none; width: 100%; height: 4px; margin: 6px 0 2px; padding: 0; border: none; border-radius: 99px; background: rgba(23,21,20,.12); box-shadow: none; -webkit-app-region: no-drag; }
+.onl-fp-noise.has-noise input.onl-fp-vol { display: block; }
+.onl-fp input.onl-fp-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border: none; border-radius: 50%; background: radial-gradient(circle at 30% 28%, #ffda52, #f78c1b 55%, #ec420a); box-shadow: 0 0 6px #fba23d88; cursor: pointer; }
+.onl-fp[data-theme=night] input.onl-fp-vol { background: #3a3c56; }
+.onl-fp[data-theme=night] input.onl-fp-vol::-webkit-slider-thumb { background: radial-gradient(circle at 35% 30%, #fff, #dcd7ff 60%, #b1a3ff); box-shadow: 0 0 6px #bcacff80; }
+
+/* 1.15.2：看板、日程里的卡片改成白底（参考图里的卡片是白的），和外面那块卡片用细边和淡阴影分开 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item { background: #fff; border: 1px solid #e3e8ee; box-shadow: 0 1px 2px rgba(31,45,61,.04), 0 2px 8px rgba(31,45,61,.05); }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-item.is-clickable:hover { background: #fff; box-shadow: 0 2px 4px rgba(31,45,61,.06), 0 6px 16px rgba(31,45,61,.08); }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-bartrack { background: #e9edf2; }
+
+/* 横幅（照参考图）：一张圆角大卡片，图的左边压一层渐暗，上面白字：日期、宋体大标题、副标题；右上角一行字距很宽的小字 */
+.onl-game-banner.is-hero > .onl-game-inner { gap: 14px; overflow: visible !important; }
+.onl-game-banner.is-hero .onl-game-bannerimg { flex: none; height: 300px; border-radius: 20px; box-shadow: 0 1px 2px rgba(31,45,61,.06), 0 12px 32px rgba(31,45,61,.12); }
+.onl-game-banner.is-hero .onl-game-bannerimg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(18,28,42,.62), rgba(18,28,42,.28) 55%, rgba(18,28,42,.08)); pointer-events: none; }
+.onl-game-bannertext.is-hero { position: absolute; z-index: 1; left: 44px; top: 50%; transform: translateY(-50%); max-width: 70%; text-align: left; }
+.onl-game-bannerdate { color: rgba(255,255,255,.85); font-size: 13px; font-weight: 600; letter-spacing: .12em; margin-bottom: 10px; }
+.onl-game-bannertext.is-hero .onl-game-bannertitle { color: #fff; font-size: 40px; font-weight: 700; letter-spacing: .04em; line-height: 1.25; text-shadow: 0 2px 12px rgba(0,0,0,.25); }
+.onl-game-bannertext.is-hero .onl-game-bannersub { color: rgba(255,255,255,.82); text-align: left; font-size: 15px; margin-top: 12px; }
+.onl-game-bannertag { position: absolute; z-index: 1; right: 32px; top: 26px; color: rgba(255,255,255,.75); font-size: 11px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; }
+/* 摘句卡：深灰蓝底、白字，左边配图、右边 ↻ */
+.onl-game-quote { position: relative; display: flex; align-items: center; gap: 22px; min-height: 92px; padding: 20px 64px 20px 28px; border-radius: 18px; background: linear-gradient(135deg, #3b5470, #2e4760); color: #fff; box-shadow: 0 1px 2px rgba(31,45,61,.08), 0 10px 26px rgba(31,45,61,.16); }
+.onl-game-quote.is-empty { color: rgba(255,255,255,.6); }
+.onl-game-quotepic { flex: none; width: 72px; height: 92px; border-radius: 6px; background: center / cover no-repeat; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.onl-game-quotebody { min-width: 0; }
+.onl-game-quotelabel { font-size: 12px; font-weight: 600; letter-spacing: .1em; color: rgba(255,255,255,.65); margin-bottom: 8px; }
+.onl-game-quotetext { font-family: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", "SimSun", serif; font-size: 19px; line-height: 1.6; letter-spacing: .03em; }
+.onl-game-quotefrom { margin-top: 6px; font-size: 13px; color: rgba(255,255,255,.7); }
+.onl-game-quotenext { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); display: flex; padding: 6px; border-radius: 50%; color: rgba(255,255,255,.7); cursor: pointer; transition: transform .3s ease, color .15s ease; }
+.onl-game-quotenext:hover { color: #fff; background: rgba(255,255,255,.1); }
+.onl-game-quotenext:active { transform: translateY(-50%) rotate(180deg); }
+.onl-game-quotenext svg { width: 16px; height: 16px; }
+.onl-game-banner.is-hero { margin: 0; }
+
+/* 计时器顶上的灰条：不再是一块固定高度的装饰（字比它高时数字下沿会露在外面），改成 FOCUS 和时间那一块自己的底色，字多高灰条就多高 */
+.onl-fp::before { display: none; }
+.onl-fp-header { margin: -4px -4px 4px; padding: 7px 44px 9px 14px; min-height: 0; border-radius: 28px; background: rgba(239,238,234,.9); }
+.onl-fp[data-theme=night] .onl-fp-header { background: #30324775; }
+/* 下面一排按钮：右下角原来留给 ＋/− 的空位去掉（＋/− 已经挪到右上角），两个、三个按钮都左右对称 */
+.onl-fp-actions, .onl-fp[data-expanded] .onl-fp-actions { padding-right: 0 !important; }
+/* 左栏：随记和计时器之间隔开一段 */
+.onl-nav-murmur { margin-top: 28px !important; }
+/* 计时器右上角两个圆按钮（左：＋/− 展开收起，右：任务 / 自由专注）：并排在同一高度，上下对准灰条的中线，不再一高一低叠着 */
+.onl-fp-header { padding-right: 92px; }
+.onl-fp .onl-fp-pin, .onl-fp .onl-fp-toggle { top: var(--onl-fp-btn-top, 29px); }
+.onl-fp .onl-fp-pin { right: 22px; }
+.onl-fp .onl-fp-toggle { right: 54px; }
+/* 计时器的按钮自动隐藏：鼠标不在卡片上 → 只留 FOCUS、时间和弧线，其余按钮淡出（还占着位置，卡片大小不变，移上去不会跳）；
+   鼠标移到卡片上、或者正在输入框、下拉框里打字选东西 → 按钮淡入（点过的按钮不算：点完开始、鼠标移开，照样只剩 FOCUS、时间和弧线） */
+.onl-fp :is(.onl-fp-pin, .onl-fp-toggle, .onl-fp-themebtn, .onl-fp-task, .onl-fp-duration, .onl-fp-noise, .onl-fp-actions) { transition: opacity 200ms ease; }
+.onl-fp:not(:hover):not(:has(input:focus, select:focus, textarea:focus)) :is(.onl-fp-pin, .onl-fp-toggle, .onl-fp-themebtn, .onl-fp-task, .onl-fp-duration, .onl-fp-noise, .onl-fp-actions > .onl-fp-action:not(:first-child)) { opacity: 0 !important; pointer-events: none; }
+.onl-fp-actions > .onl-fp-action { transition: opacity 200ms ease; }
+/* 下面那个主按钮一直显示（弧线下面不空着）；专注中、鼠标不在卡片上 → 按钮上写"专注中"，移上去变回"暂停" */
+.onl-fp[data-state=running]:not(:hover):not(:has(input:focus, select:focus, textarea:focus)) .onl-fp-actions > .onl-fp-action:first-child { font-size: 0 !important; }
+.onl-fp[data-state=running]:not(:hover):not(:has(input:focus, select:focus, textarea:focus)) .onl-fp-actions > .onl-fp-action:first-child::after { content: "专注中"; font-size: 11px; }
+/* 便笺菜单滑进滑出（见 stickySlide）：出现 300ms 先快后慢 cubic-bezier(.1,.9,.2,1)，收回 200ms 加速 cubic-bezier(.7,0,1,.5) */
+.onl-sticky-menu { transform: translateY(-100%); transition: transform 300ms cubic-bezier(.1,.9,.2,1); will-change: transform; }
+.onl-sticky-menu.is-open { transform: none; }
+.onl-sticky-menu.is-closing { transform: translateY(-100%); transition: transform 200ms cubic-bezier(.7,0,1,.5); }
+.onl-sticky-mask { opacity: 0; transition: opacity 300ms cubic-bezier(.1,.9,.2,1); }
+.onl-sticky-mask.is-open { opacity: .35; }
+.onl-sticky-mask.is-closing { opacity: 0; transition: opacity 200ms cubic-bezier(.7,0,1,.5); }
+/* 计时器 FOCUS 右边的任务名：小一号、不大写、灰一点，太长省略；展开且鼠标在卡片上时下面有任务行，这里就不重复显示 */
+.onl-fp-nowtask { display: inline-block; max-width: 150px; margin-left: 8px; overflow: hidden; vertical-align: bottom; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.onl-fp-nowtask:empty { display: none; }
+.onl-fp[data-expanded=true]:is(:hover, :has(input:focus, select:focus, textarea:focus)) .onl-fp-nowtask { visibility: hidden; }
+
+/* ---- 先开始、再深入：先走的 5 分钟到了的庆祝动画（data-cheer，一共 6 秒，见 FOCUS_CHEER_MS）----
+   这 6 秒里一直重复：太阳一下一下地跳；外面两圈淡橙色的光一圈接一圈往外扩散；8 个小火星往四周飞；整张卡片的边一亮一暗地发橙光 */
+.onl-fp-cheer circle { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.onl-fp-ring { fill: none; stroke: #ff9a4d; stroke-width: 2.4; }
+.onl-fp-spark { fill: #ff8a3d; }
+.onl-fp-sunbody { transform-box: fill-box; transform-origin: center; }
+.onl-fp[data-cheer] .onl-fp-sunbody { animation: onl-fp-sunpop 1000ms cubic-bezier(.3,1.6,.5,1) infinite; }
+.onl-fp[data-cheer] .onl-fp-ring { animation: onl-fp-ring 1500ms cubic-bezier(.2,.7,.3,1) infinite; }
+.onl-fp[data-cheer] .onl-fp-ring.is-late { animation-delay: 750ms; }
+.onl-fp[data-cheer] .onl-fp-spark { animation: onl-fp-spark 1500ms cubic-bezier(.15,.8,.3,1) 80ms infinite; }
+.onl-fp[data-cheer] { animation: onl-fp-cheerglow 1500ms ease-in-out infinite; }
+@keyframes onl-fp-sunpop { 0% { transform: scale(1); } 30% { transform: scale(1.5); } 100% { transform: scale(1); } }
+@keyframes onl-fp-ring { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(3.6); } }
+@keyframes onl-fp-spark { 0% { opacity: 1; transform: translate(0, 0) scale(1); } 70% { opacity: .8; } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.4); } }
+@keyframes onl-fp-cheerglow { 0%, 100% { box-shadow: 0 0 0 1px #ffb07a55, 0 10px 30px #f47d4f22; } 50% { box-shadow: 0 0 0 2px #ff9a4d, 0 0 32px 6px #ff9a4d88; } }
+.onl-fp[data-theme=night] .onl-fp-ring { stroke: #c9c0ff; }
+.onl-fp[data-theme=night] .onl-fp-spark { fill: #dcd7ff; }
+/* 设置里每一类音效的音量条：缩进一点，表示它们属于上面的"音效" */
+.onl-sound-vols { padding-left: 18px; border-left: 2px solid var(--background-modifier-border); margin-bottom: 12px; }
+.onl-sound-vols .setting-item { padding: 6px 0; }
+/* 放弃：卡片右下角一个淡灰色的小 ×（和左下角的主题按钮对称）；只在暂停时、鼠标在卡片上才出现；第一下点了 × 变红、左边出现小字"放弃？" */
+.onl-fp .onl-fp-giveup { position: absolute; z-index: 5; right: 14px; bottom: 16px; display: none; align-items: center; gap: 4px; height: 24px; padding: 0 !important; border: none !important; background: none !important; box-shadow: none !important; cursor: pointer; -webkit-app-region: no-drag; }
+.onl-fp[data-state=paused]:hover .onl-fp-giveup, .onl-fp[data-state=paused] .onl-fp-giveup.is-armed { display: flex; }
+.onl-fp-giveup-x { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--muted); opacity: .55; font-size: 15px; line-height: 1; transition: opacity .15s, background .15s, color .15s; }
+.onl-fp-giveup:hover .onl-fp-giveup-x { opacity: .9; background: rgba(23,21,20,.06); }
+.onl-fp-giveup-ask { order: -1; font-size: 11px; color: #e5484d; opacity: 0; transform: translateX(4px); transition: opacity .15s, transform .15s; pointer-events: none; }
+.onl-fp-giveup.is-armed .onl-fp-giveup-x { opacity: 1; color: #fff; background: #e5484d; }
+.onl-fp-giveup.is-armed .onl-fp-giveup-ask { opacity: 1; transform: none; }
+/* 一排按钮按个数平分宽度（放弃出现、消失时不会挤坏） */
+.onl-fp[data-expanded=true] .onl-fp-actions { display: flex; }
+.onl-fp[data-expanded=true] .onl-fp-actions > .onl-fp-action { flex: 1 1 0; min-width: 0; }
+.onl-fp[data-expanded=false][data-state=paused] .onl-fp-actions { gap: 8px; }
+/* 专注这一块用计时器的暖橙色：顶线、选中的每日 / 每周 / 每月（右键选过顶线颜色的照用选的） */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-focus { --onl-cardtop: #f4a77f; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-focus .onl-focus-tab.is-on { background: #f47d4f; border-color: #f47d4f; color: #fff; }
+/* 标题和每日 / 每周 / 每月不换行 */
+.onl-focus-top { flex-wrap: nowrap; gap: 10px; }
+.onl-focus-sum { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onl-focus-tabs { flex: none; }
+.onl-focus-tab { white-space: nowrap; }
+.onl-fp[data-expanded=true][data-state=paused] .onl-fp-actions { padding-right: 30px !important; }
+
+/* ---- 专注统计（照 Forest 的统计页）：上面一片天空，天空里一块斜着看的云台，格子上立着小太阳；下面一张白卡片"专注时长分布" ---- */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-card.onl-game-suns, body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-card.onl-game-focus { padding: 0; overflow: hidden; }
+.onl-game-focus > .onl-game-inner { display: flex; flex-direction: column; gap: 0; }
+.onl-isle { position: relative; overflow: hidden; padding: 14px 16px 12px; color: #fff;
+  background: radial-gradient(70% 45% at 82% 8%, #fff2c94d, transparent 70%), radial-gradient(110% 60% at 50% 105%, #ffd9b366, transparent 65%), linear-gradient(180deg, #3f86c6 0%, #5c9fd8 40%, #86bde6 75%, #b7d8ef 100%); }
+/* 远处几朵淡淡的背景云 */
+.onl-isle::before, .onl-isle::after { content: ""; position: absolute; pointer-events: none; border-radius: 999px; background: #ffffff; opacity: .22; filter: blur(2px); }
+.onl-isle::before { width: 150px; height: 30px; left: -30px; top: 108px; box-shadow: 40px -14px 0 4px #ffffff, 90px -4px 0 -2px #ffffff; }
+.onl-isle::after { width: 120px; height: 24px; right: -20px; top: 168px; box-shadow: -36px -12px 0 3px #ffffff, -70px 0 0 -3px #ffffff; }
+.onl-isle > * { position: relative; z-index: 1; }
+/* 日 / 周 / 月 / 年：一条半透明的长条，选中的那一格白底深色字 */
+.onl-isle-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; border-radius: 10px; background: #ffffff38; backdrop-filter: blur(4px); }
+.onl-isle-tab { text-align: center; padding: 5px 0; border-radius: 8px; font-size: 13px; color: #ffffffe6; cursor: pointer; transition: background .15s; }
+.onl-isle-tab:hover { background: #ffffff22; }
+.onl-isle-tab.is-on { background: #fff; color: #2b4a63; font-weight: 600; box-shadow: 0 1px 3px #0000001f; }
+.onl-isle-nav { display: flex; align-items: center; justify-content: space-between; margin: 12px 4px 0; }
+.onl-isle-date { font-size: 14px; font-weight: 600; letter-spacing: .02em; text-shadow: 0 1px 2px #2b4a6333; }
+.onl-isle-arrow { display: flex; padding: 4px; border-radius: 6px; cursor: pointer; color: #fff; }
+.onl-isle-arrow:hover { background: #ffffff2a; }
+.onl-isle-arrow.is-off { opacity: .35; cursor: default; }
+.onl-isle-arrow svg { width: 18px; height: 18px; }
+.onl-isle-stage { display: flex; justify-content: center; margin: 4px 0 0; }
+/* 太阳不动（不转、不浮） */
+.onl-isle-count { position: absolute; right: 16px; bottom: 12px; display: flex; gap: 12px; font-size: 13px; font-weight: 600; color: #ffffff; text-shadow: 0 1px 2px #1f4a7044; }
+.onl-isle-n { display: inline-flex; align-items: center; gap: 5px; }
+.onl-isle-ic-sun { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fff3b0, #ffd25a 30%, #f7962a 65%, #d2580c); box-shadow: 0 0 5px #ffb74b; }
+.onl-isle-ic-cloud { display: inline-block; position: relative; width: 15px; height: 8px; margin-top: 3px; border-radius: 8px; background: #c3ccd6; }
+.onl-isle-ic-cloud::before { content: ""; position: absolute; width: 8px; height: 8px; left: 3px; top: -4px; border-radius: 50%; background: #c3ccd6; }
+/* 专注时长分布 */
+.onl-isle-dist { padding: 14px 18px 16px; background: #fff; }
+.onl-isle-dist-title { font-size: 15px; font-weight: 700; color: #1f2933; }
+.onl-isle-total { margin: 6px 0 10px; font-size: 13px; color: #6b7480; }
+.onl-isle-num { color: #e9722f; font-weight: 700; font-size: 15px; padding: 0 1px; }
+.onl-isle-dist .onl-bars { height: 140px; }
+/* 专注这一块：云台和分布卡片都不被挤扁；卡片被拖得比内容矮 → 整块上下滚动，而不是把云台挤成 0 高 */
+.onl-game-focus > .onl-game-inner { overflow-y: auto; }
+.onl-game-focus .onl-isle, .onl-game-focus .onl-isle-dist { flex: none; }
+.onl-isle-stage { min-height: 200px; }
+
+/* 太阳那一块：天空铺满整块；专注时长分布那一块：标题右边写是哪一段 */
+.onl-game-suns > .onl-game-inner { display: flex; flex-direction: column; }
+.onl-game-suns .onl-isle { flex: 1; }
+.onl-isle-dist-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.onl-isle-dist-when { font-size: 12px; color: #a3abb5; white-space: nowrap; }
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-suns { --onl-cardtop: #5c9fd8; }
+/* 热力图（照参考图）：每个月一块，月与月之间空一格；月份、年份都是小号浅棕色字 */
+.onl-heat { --onl-hc: 12px; position: relative; padding: 4px 2px 22px; overflow: hidden; }
+.onl-heat-row { display: flex; gap: calc(var(--onl-hc) + 3px); justify-content: center; }
+.onl-heat-month { display: flex; flex-direction: column; gap: 4px; }
+.onl-heat-mlabel, .onl-heat-year { font-size: 11px; color: #b8956a; letter-spacing: .02em; }
+.onl-heat-grid { display: grid; grid-template-rows: repeat(7, var(--onl-hc)); gap: 3px; }
+.onl-heat-cell { width: var(--onl-hc); height: var(--onl-hc); border-radius: 2px; background: #ececec; }
+.onl-heat-cell.is-blank { background: none; }
+.onl-heat-cell.is-future { background: #dcdcdc; }
+.onl-heat-cell.is-today { box-shadow: inset 0 0 0 1.5px #1f2933; }
+.onl-heat-cell:not(.is-blank):not(.is-future):hover { outline: 1.5px solid #1f2933; outline-offset: 0; }
+.onl-heat-years { position: absolute; left: 0; right: 0; bottom: 2px; height: 14px; }
+.onl-heat-year { position: absolute; transform: translateX(-50%); }
+/* 像素天空：画布铺满太阳那一块，放大时格子保持锐利；日期、切换条、数字压在画布上面 */
+.onl-game-suns .onl-isle { padding: 0; background: none; min-height: 0; }
+.onl-game-suns .onl-isle::before, .onl-game-suns .onl-isle::after { display: none; }
+.onl-game-suns .onl-isle-stage { position: relative; display: block; margin: 0; min-height: 0; }
+.onl-pix { display: block; width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
+.onl-pix-hits { position: absolute; inset: 0; }
+.onl-pix-hit { position: absolute; cursor: default; }
+.onl-game-suns .onl-isle-count { z-index: 2; }
+.onl-game-suns .onl-isle-tabs { background: #ffffff33; }
+.onl-isle.is-night .onl-isle-tab.is-on { color: #1b2f5c; }
+/* 热力图：月份写在每个月那一块的正中；年份在整张图正下方的中间 */
+.onl-heat-mlabel { text-align: center; }
+.onl-heat-years { position: static; height: auto; margin-top: 8px; text-align: center; font-size: 11px; color: #b8956a; letter-spacing: .02em; }
+
+/* 太阳那一块：切换条和日期在画布上面（底色和像素天空最上面一行一样，连成一片天），画布在下面；这一块至少 380 像素宽，像素画才放得开 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-card.onl-game-suns { flex: 1 1 380px; min-width: min(380px, 100%); }
+.onl-game-suns .onl-isle-tabs { margin: 12px 14px 0; }
+.onl-game-suns .onl-isle-nav { margin: 10px 18px 2px; }
+.onl-game-suns .onl-isle { background: #1d9fe0; }
+.onl-game-suns .onl-isle.is-night { background: #0d2453; }
+/* 热力图右上角的"月 / 年"：两个小字，选中的那个深一点、下面一道短线 */
+.onl-game-heat { position: relative; }
+.onl-heat-switch { position: absolute; top: 10px; right: 14px; z-index: 2; display: flex; gap: 10px; font-size: 12px; }
+.onl-heat-sw { color: #c9b39a; cursor: pointer; padding-bottom: 2px; border-bottom: 1.5px solid transparent; }
+.onl-heat-sw:hover { color: #9c7a55; }
+.onl-heat-sw.is-on { color: #8a6a47; border-bottom-color: #d9b48a; }
+/* 右下角的计数压在白云上看不清：垫一块半透明的深蓝小底 */
+.onl-game-suns .onl-isle-count { background: #12447a66; padding: 3px 9px; border-radius: 10px; text-shadow: none; }
+/* 照参考图：方格（圆角很小，不会变成圆点），月与月之间固定 8px；"2026"和月份是灰色的普通字 */
+.onl-heat-row { gap: 8px; }
+.onl-heat-cell { border-radius: 1px; }
+.onl-heat-mlabel, .onl-heat-year, .onl-heat-years { font-family: var(--font-interface); font-size: 12px; font-weight: 400; color: #a3a3a3; letter-spacing: 0; }
+.onl-heat-grid { gap: 2px; }
+.onl-heat-sw { color: #b5b5b5; font-family: var(--font-interface); }
+.onl-heat-sw:hover { color: #7a7a7a; }
+.onl-heat-sw.is-on { color: #555; border-bottom-color: #999; }
+/* 太阳、专注计时两块：圆角改由里面那一层裁（外框不再裁），右边、下边、右下角拖动改大小的边整条露在外面，能按到 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-card.onl-game-suns, body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-card.onl-game-focus { overflow: visible; }
+.onl-game-suns > .onl-game-inner, .onl-game-focus > .onl-game-inner { border-radius: inherit; }
+.onl-game-suns > .onl-game-inner { overflow: hidden; }
+/* 太阳这一块能拖得比 380 像素窄 */
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-card.onl-game-suns { min-width: 0; }
+/* 像素天空铺满：没拖过高度 → 天空按 200:116 的比例；拖过高度 → 切换条和日期下面剩下的地方全是天空（画布按这个大小重画，见 gamePixelSky） */
+.onl-game-suns .onl-isle { display: flex; flex-direction: column; }
+.onl-game-suns .onl-isle-stage { flex: none; aspect-ratio: var(--onl-pix-ar, 200 / 116); overflow: hidden; }
+.onl-game-suns.is-sized .onl-isle-stage { flex: 1 1 0; aspect-ratio: auto; }
+.onl-game-suns .onl-pix { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* 数字小方块：照样把超出的字裁掉，但往外多留 6 像素再裁，右边、下边、右下角拖动改大小的边（伸出方块外 2–4 像素）整条能按到 */
+.onl-game-num { overflow: clip; overflow-clip-margin: 6px; }
+/* 热力图：月、年两种视图这一块一样大（没拖过 → 560×210；拖过 → 拖出来的大小，写在这一块的 style 上），
+   格子按这一块里剩下的宽和高算（见 drawHeat 里的 fit），里面不出滚动条；"月 年"在最上面一行靠右 */
+.onl-game-root .onl-game-heat { flex: 0 0 auto; width: 560px; height: 210px; min-width: 0; max-width: 100%; display: flex; flex-direction: column; }
+.onl-game-block.onl-game-heat > .onl-game-inner { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.onl-game-heat .onl-heat-switch { position: static; align-self: flex-end; height: 18px; line-height: 16px; }
+.onl-game-heat .onl-heat { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.onl-game-heat .onl-heat-month { gap: 4px; }
+/* 热力图卡片的边距收小：上下 10、左右 12（原来 18、22）；"月 年"浮在右下角（和最下面那行年份同一高度），不再单独占一行、不挨着月份字，格子能用的高度多出 26 像素
+   例：卡片 210 高 → 放图的地方从 154 高变成 190 高 → 格子从 14 像素变成 19 像素 */
+body .onl-game-root .onl-game-block.onl-game-heat,
+body:not(.onl-tyl):not(.onl-skin) .onl-game-root .onl-game-block.onl-game-card.onl-game-heat { padding: 10px 12px; }
+.onl-game-heat .onl-heat-switch { position: absolute; top: auto; bottom: 8px; right: 16px; height: 18px; line-height: 16px; }
+.onl-game-heat .onl-heat-mlabel { height: 16px; line-height: 16px; }
+.onl-game-heat .onl-heat-years { height: 16px; line-height: 16px; margin-top: 6px; }
+.onl-game-heat .onl-heat.is-tight { align-items: flex-end; }
+/* 月份字不换行、不把那个月撑宽（宽度算 0，居中压在那个月上面）；格子小于 5 像素时字跟着缩，最小 9 像素（格子 5 像素以上都是 12 像素） */
+.onl-game-heat .onl-heat-mlabel { width: 0; min-width: 100%; display: flex; justify-content: center; white-space: nowrap; font-size: clamp(9px, calc(var(--onl-hc) * 2.4), 12px); }
+/* 摘句卡单独一块（以前在横幅里面）：默认占满一行；拖过宽 → 用拖出来的宽；拖过高 → 深色卡片撑满这个高，句子在中间，放不下的部分裁掉
+   句子字号跟着这一块的宽变：816 宽 → 19 像素；越窄越小，最小 14 像素
+   例：拖成 360×120 → 句子 14 像素，三行放不下的部分看不见，不会压到下面那一块 */
+.onl-game-root .onl-game-quoteblock { flex: 1 1 100%; display: flex; flex-direction: column; container-type: inline-size; min-width: 0; }
+.onl-game-quoteblock > .onl-game-inner { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: visible !important; }
+.onl-game-quoteblock .onl-game-quote { flex: 1; min-height: 0; overflow: hidden; }
+.onl-game-quoteblock.is-sized .onl-game-quote { min-height: 0; }
+.onl-game-quoteblock .onl-game-quotebody { max-height: 100%; overflow: hidden; }
+.onl-game-quoteblock .onl-game-quotetext { font-size: clamp(14px, 2.35cqw, 19px); }
+.onl-game-quoteblock .onl-game-quotepic { height: min(92px, 100%); }
+/* 横幅（大标题压在图上的样子）：拖过高 → 图撑满拖出来的高（不再固定 300）；标题、副标题、日期的字号和左边距跟着横幅的宽变
+   例：横幅 816 宽 → 标题 40 像素；拖成 360 宽 → 标题 22 像素，左边距 20 像素 */
+.onl-game-root .onl-game-banner { container-type: inline-size; }
+.onl-game-banner.is-hero.is-sized .onl-game-bannerimg { flex: 1 1 auto; height: auto; min-height: 0; }
+.onl-game-bannertext.is-hero { left: clamp(20px, 5.4cqw, 44px); }
+/* 横幅窄于 520 像素 → 标题能用的宽从 70% 放到左右各留 20 像素，不然一行只放得下两三个字 */
+@container (max-width: 520px) { .onl-game-bannertext.is-hero { max-width: calc(100% - 40px); } }
+.onl-game-bannertext.is-hero .onl-game-bannertitle { font-size: clamp(22px, 4.9cqw, 40px); }
+.onl-game-bannertext.is-hero .onl-game-bannersub { font-size: clamp(12px, 1.85cqw, 15px); margin-top: clamp(6px, 1.5cqw, 12px); }
+/* 日程日历拖过高 → 七列一直伸到这一块底下（不再固定 180 高、下面空一截）；拖得比内容还矮 → 每一天自己上下滚
+   例：拖成 460 高 → 每一天那一格大约 380 高 */
+.onl-game-week.is-sized > .onl-game-inner { display: flex; flex-direction: column; overflow: hidden; }
+.onl-game-week.is-sized .onl-game-weekgrid { flex: 1; min-height: 0; }
+.onl-game-week.is-sized .onl-game-day { display: flex; flex-direction: column; min-height: 0; }
+.onl-game-week.is-sized .onl-game-daycell { flex: 1; min-height: 0; overflow-y: auto; }
+/* 日程日历拖窄 → 每一天至少 64 像素宽（今天那一栏按倍数），放不下就左右滚，不再挤成一两个字一行；日期那行不换行
+   例：拖成 360 宽 → 一屏看到四五天，左右滑看其余几天 */
+.onl-game-weekgrid { overflow-x: auto; }
+.onl-game-dayname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; padding-right: 2px; }
+/* 专注时长分布拖过高 → 柱状图伸到这一块底下；拖矮 → 柱状图跟着变矮（最矮 60 像素），不出滚动条
+   例：拖成 460 高 → 柱状图大约 370 高；拖成 200 高 → 柱状图大约 110 高 */
+.onl-game-focus.is-sized > .onl-game-inner { overflow: hidden; }
+.onl-game-focus.is-sized .onl-isle-dist { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.onl-game-focus.is-sized .onl-isle-dist .onl-bars { flex: 1 1 auto; height: auto; min-height: 60px; }
+/* 数字小方块拖过大小 → 里面的字跟着方块变（以前被上面"28 像素"那条压住，拖多大字都不变），内容上下居中
+   大数字：取"宽的 26%"和"高的 40%"里小的那个，16–64 像素；标题 12–20 像素；百分比 10–15 像素
+   没拖过大小的方块不变（还是 28 像素）
+   例：拖成 140×90 → 大数字约 23 像素；拖成 420×260 → 大数字 64 像素、标题 20 像素 */
+.onl-game-root .onl-game-num.is-sized { display: flex; flex-direction: column; justify-content: center; }
+.onl-game-root .onl-game-num.is-sized .onl-game-big { font-size: clamp(16px, min(26cqw, 40cqh), 64px); line-height: 1.15; }
+.onl-game-root .onl-game-num.is-sized .onl-game-title { font-size: clamp(12px, min(7cqw, 11cqh), 20px); }
+.onl-game-root .onl-game-num.is-sized .onl-game-barpct { font-size: clamp(10px, min(4.5cqw, 7cqh), 15px); }
+/* 太阳这一块：最上面一行（左箭头、日 / 周 / 月 / 年、右箭头）平常藏在卡片上边外面，天空占满整张卡片
+   鼠标移到这一块上 → 这一行从上面滑下来，盖在天空上（0.25 秒）；鼠标移开 → 滑回去（0.2 秒）
+   "今日专注 …"在左下角，和右下角的太阳、放弃计数一样是一块半透明的深蓝小底 */
+.onl-game-suns .onl-isle-top { position: absolute; z-index: 3; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px; padding: 12px 10px 0;
+  transform: translateY(-100%); opacity: 0; pointer-events: none; transition: transform .2s cubic-bezier(.7,0,1,.5), opacity .2s cubic-bezier(.7,0,1,.5); }
+.onl-game-suns.is-top .onl-isle-top { transform: none; opacity: 1; pointer-events: auto; transition: transform .25s cubic-bezier(.1,.9,.2,1), opacity .25s cubic-bezier(.1,.9,.2,1); }
+.onl-game-suns .onl-isle-top .onl-isle-tabs { flex: 1; margin: 0; background: #12447a40; }
+.onl-game-suns .onl-isle-top .onl-isle-arrow { flex: none; background: #12447a40; border-radius: 8px; padding: 5px; }
+.onl-game-suns .onl-isle-top .onl-isle-arrow:hover { background: #12447a66; }
+.onl-game-suns .onl-isle-top .onl-isle-arrow.is-off:hover { background: #12447a40; }
+.onl-game-suns .onl-isle-date { position: absolute; z-index: 2; left: 16px; bottom: 12px; padding: 3px 10px; border-radius: 10px; background: #12447a66; color: #fff; font-size: 13px; font-weight: 600; letter-spacing: .02em; text-shadow: none; white-space: nowrap; }
+.onl-game-suns .onl-isle-stage { cursor: zoom-in; }
+/* 摘句卡改成白底：句子黑色，标签（比如 No Ending）和出处深灰；没有右边的换一句按钮，右边不再空出 64 像素 */
+.onl-game-quote { background: #fff; color: #1f2933; border: 1px solid rgba(23,21,20,.06); box-shadow: 0 1px 2px rgba(31,45,61,.04), 0 10px 26px rgba(31,45,61,.07); padding-right: 28px; }
+.onl-game-quote .onl-game-quotetext { color: #1f2933; }
+.onl-game-quote .onl-game-quotelabel, .onl-game-quote .onl-game-quotefrom { color: #5f6b76; }
+.onl-game-quote.is-empty, .onl-game-quote.is-empty .onl-game-quotetext { color: #8a949e; }
+.onl-game-quote .onl-game-quotepic { box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+/* 卡片的大小只由你拖来定，不会因为旁边有空就自己变宽：
+   拖过宽度 → 用拖出来的宽（写在这一块自己的 style 上，见 block）
+   没拖过 → 用下面的默认宽：太阳 380、专注时长分布 640、Anki 300、数字小方块 190、热力图 560（热力图在上面 .onl-game-heat 那条）
+   右键"占满一行" → 单独一行铺满
+   只有整页比卡片还窄时，卡片才缩到和整页一样宽（不然会伸出页面）
+   例：太阳没拖过、这一行右边还空着 400 像素 → 太阳还是 380 宽，不去填那 400 */
+body .onl-game-root.onl-game-root .onl-game-block.onl-game-card.onl-game-suns { flex: 0 0 auto; width: min(380px, 100%); min-width: 0; }
+body .onl-game-root.onl-game-root .onl-game-block.onl-game-card.onl-game-focus { flex: 0 0 auto; width: min(640px, 100%); }
+body .onl-game-root.onl-game-root .onl-game-block.onl-game-card.onl-game-anki { flex: 0 0 auto; width: min(300px, 100%); }
+body .onl-game-root .onl-game-num { flex: 0 0 auto; width: min(190px, 100%); }
+/* 背诵星星：每颗星星是一张 36 × 36 格的小画布，铺满它头上那块鼠标提示方块；放大时格子保持锐利，盖在云台画布上面 */
+.onl-pix-hit > .onl-pix-sprite { display: block; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+/* 右下角计数前面的小星星（14 像素，缩小显示，不用锐利） */
+.onl-isle-ic-star { width: 14px; height: 14px; image-rendering: auto; }
+/* 夜里一闪一闪的小星点（背诵星星那一块，见 gamePixelSkyDraw 第 6 步）：盖在画布上、只放在露出天空的地方；不挡鼠标
+   每个点在 15% 和 100% 亮度之间来回变，快慢和开始时刻每个点不一样；十字形的点是 3 × 3 格剪成一个"十" */
+.onl-pix-twinkle { position: absolute; inset: 0; pointer-events: none; }
+.onl-pix-tw { position: absolute; background: #ffffff; animation: onl-pix-tw 3s ease-in-out infinite alternate; }
+.onl-pix-tw.is-cross { background: #dfe9ff; clip-path: polygon(33.4% 0, 66.6% 0, 66.6% 33.4%, 100% 33.4%, 100% 66.6%, 66.6% 66.6%, 66.6% 100%, 33.4% 100%, 33.4% 66.6%, 0 66.6%, 0 33.4%, 33.4% 33.4%); }
+@keyframes onl-pix-tw { from { opacity: .15; } to { opacity: 1; } }
+/* 热力图：平常整张卡片只放格子；鼠标移到这一块上 →
+   顶上那条（年份在左、"月 年"在右）从上面滑下来，盖在格子上，0.25 秒；移开滑回去，0.2 秒
+   每个月那块的顶上浮出"10月"（白底小字，盖在那个月最上面一行格子上）
+   一行行月份之间、月与月之间都空 8 像素 */
+.onl-game-heat .onl-heat-top { position: absolute; z-index: 4; top: 0; left: 0; right: 0; height: 30px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px;
+  background: rgba(255, 255, 255, .94); border-top-left-radius: inherit; border-top-right-radius: inherit; box-shadow: 0 1px 0 rgba(0, 0, 0, .05);
+  transform: translateY(-100%); opacity: 0; pointer-events: none; transition: transform .2s cubic-bezier(.7,0,1,.5), opacity .2s cubic-bezier(.7,0,1,.5); }
+.onl-game-heat.is-top .onl-heat-top { transform: none; opacity: 1; pointer-events: auto; transition: transform .25s cubic-bezier(.1,.9,.2,1), opacity .25s cubic-bezier(.1,.9,.2,1); }
+.onl-game-heat .onl-heat-yr { font-family: var(--font-interface); font-size: 12px; color: #a3a3a3; }
+.onl-game-heat .onl-heat-top .onl-heat-switch { position: static; height: auto; line-height: 16px; }
+.onl-game-heat .onl-heat { gap: 8px; }
+.onl-game-heat .onl-heat-month { position: relative; gap: 0; }
+.onl-game-heat .onl-heat-mlabel { position: absolute; z-index: 3; top: -2px; left: 50%; width: auto; min-width: 0; height: 16px; line-height: 16px; padding: 0 5px; border-radius: 4px;
+  transform: translate(-50%, -4px); background: rgba(255, 255, 255, .92); font-size: 11px; opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; }
+.onl-game-heat.is-top .onl-heat-mlabel { opacity: 1; transform: translate(-50%, 0); }
+/* 日程日历最上面一行（日期范围、‹ 本周 ›）、项目看板最上面一行（"项目"、＋）：平常收起来，下面的内容顶到卡片最上面；
+   鼠标移到这一块最上面那一条（is-top，见 block 里的 watchTop）→ 从上面滑下来，盖在内容上（白底），0.25 秒；移开滑回去，0.2 秒 */
+.onl-game-week, .onl-game-kanban { position: relative; }
+.onl-game-week .onl-game-weekhead, .onl-game-kanban .onl-game-kanbar { position: absolute; z-index: 4; top: 0; left: 0; right: 0; margin: 0; padding: 10px 22px 8px;
+  background: rgba(255, 255, 255, .96); border-top-left-radius: inherit; border-top-right-radius: inherit; box-shadow: 0 1px 0 rgba(0, 0, 0, .05);
+  transform: translateY(-100%); opacity: 0; pointer-events: none; transition: transform .2s cubic-bezier(.7,0,1,.5), opacity .2s cubic-bezier(.7,0,1,.5); }
+.onl-game-week.is-top .onl-game-weekhead, .onl-game-kanban.is-top .onl-game-kanbar { transform: none; opacity: 1; pointer-events: auto; transition: transform .25s cubic-bezier(.1,.9,.2,1), opacity .25s cubic-bezier(.1,.9,.2,1); }
+/* 每两栏中间的竖线：平常看不见，鼠标移上去显示一条淡淡的线 */
+.onl-game-daygrip:hover { background: var(--text-faint); opacity: .35; }
+/* 主页上每张卡片（以及数字小方块）里面的滚动条：鼠标不在这张卡片上 → 透明（还占着原来的位置，内容不跳）；鼠标移到卡片上 → 显示
+   写在所有卡片共用的 .onl-game-block / .onl-game-num 上，以后新加的卡片也一样
+   例：项目看板右边的竖滚动条、下边的横滚动条，平常看不见，鼠标移进看板才出现 */
+body.styled-scrollbars .onl-game-root .onl-game-block ::-webkit-scrollbar-thumb,
+body.styled-scrollbars .onl-game-root .onl-game-num ::-webkit-scrollbar-thumb,
+body.styled-scrollbars .onl-game-root .onl-game-block::-webkit-scrollbar-thumb { background-color: transparent; transition: background-color .2s ease; }
+body.styled-scrollbars .onl-game-root .onl-game-block:hover ::-webkit-scrollbar-thumb,
+body.styled-scrollbars .onl-game-root .onl-game-num:hover ::-webkit-scrollbar-thumb,
+body.styled-scrollbars .onl-game-root .onl-game-block:hover::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb-bg); }
+body.styled-scrollbars .onl-game-root .onl-game-block:hover ::-webkit-scrollbar-thumb:hover,
+body.styled-scrollbars .onl-game-root .onl-game-block:hover ::-webkit-scrollbar-thumb:active { background-color: var(--scrollbar-active-thumb-bg); }
+/* 热力图格子的宽、高分开（--onl-hcw 宽、--onl-hch 高，见 drawHeat 里的 fit）：年视图竖着有空时格子拉高，填满卡片上下的空 */
+.onl-game-heat .onl-heat-grid { grid-template-rows: repeat(7, var(--onl-hch, var(--onl-hc))); }
+.onl-game-heat .onl-heat-cell { width: var(--onl-hcw, var(--onl-hc)); height: var(--onl-hch, var(--onl-hc)); }
+/* 太阳那一块右下角计数前面的像素小太阳：15 × 15 格放大到 15 像素，格子保持锐利 */
+.onl-isle-ic-pixsun { width: 15px; height: 15px; image-rendering: pixelated; }
+/* 项目看板每一列都从标题伸到看板底部（和最长的那一列一样长；拖过高度 → 伸到卡片底部），整列都能接住拖过来的卡片，不只是标题那一小块
+   空的列下面至少留 80 像素能放
+   例：DOING 这一列一张卡片都没有、旁边 TO DO 有三张 → DOING 这一列也和 TO DO 一样长，拖到下面空白处松手就放进 DOING */
+.onl-game-board { align-items: stretch; }
+.onl-game-col { display: flex; flex-direction: column; }
+.onl-game-col > .onl-game-colbody { flex: 1 1 auto; min-height: 80px; }
+.onl-game-kanban.is-sized > .onl-game-inner { display: flex; flex-direction: column; }
+.onl-game-kanban.is-sized .onl-game-board { flex: 1 1 auto; min-height: 0; }
+
+
+/* ---------- Tufte 样式里旁注、图注、首字下沉这些功能用的字体：用平时笔记里的字体 ----------
+   Tufte 的功能样式（tufte/tufte.css）里有几处写的是 font-family: var(--font-text-theme) / var(--font-italic-theme)；
+   这两个变量 Obsidian 默认是"??"（没有这个字体），浏览器就用自带的衬线字体（像 Times）。
+   这里把它们设成平时笔记的字体（Obsidian 设置 → 外观里的字体；没设就是系统默认字体），旁注编号、"Fig. 1."、首字下沉就和正文同一种字体。 */
+body.onl-tufte :is(.workspace-leaf-content[data-type="markdown"], .workspace-leaf-content[data-type="backlink"], .hover-popover, .print) {
+  --font-text-theme: var(--font-text-override), var(--font-default);
+  --font-italic-theme: var(--font-text-override), var(--font-default);
+  --font-interface-theme: var(--font-interface-override), var(--font-default);
+  --font-monospace-theme: var(--font-monospace-override), var(--font-monospace-default);
+}
+
+/* 搜索结果按页归在一起：页名那一行字稍粗；它下面这一页里的每一处命中往右缩进，不再画色条 */
+.onl-search-item.onl-search-file .onl-search-title { font-weight: 600; }
+.onl-search-item.onl-search-hit { padding-left: 30px; padding-top: 4px; padding-bottom: 4px; }
+.onl-search-item.onl-search-hit .onl-search-pill { visibility: hidden; width: 0; margin: 0; }
+.onl-search-item.onl-search-hit .onl-search-title { font-size: 13px; color: var(--text-muted); }
+
+/* ---------- 左栏顶上的三个选项：Game Life、笔记本、资源库 ----------
+   没选中：灰字；选中：深色字、字稍粗，下面一条紫线；拖着笔记本停在一个选项上（能放）→ 浅紫底 */
+.onl-nav-tabs { flex: 1; display: flex; align-items: stretch; gap: calc(14 * var(--onl-u, 1px)); height: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.onl-nav-tabs::-webkit-scrollbar { display: none; }
+/* 选项那一行最后的加号：平时淡淡的，鼠标移上去变深 */
+.onl-nav-addtab { display: flex; align-items: center; flex: none; color: #b0b0b0; cursor: pointer; padding: 0 calc(6 * var(--onl-u, 1px)) 0 calc(2 * var(--onl-u, 1px)); }
+.onl-nav-addtab:hover { color: #424242; }
+.onl-nav-addtab svg { width: calc(14 * var(--onl-u, 1px)); height: calc(14 * var(--onl-u, 1px)); }
+.onl-nav-tab {
+  flex: none; /* 放不下时不挤扁文字，整行改成可以左右滚 */
+  display: flex;
+  align-items: center;
+  position: relative;
+  font-size: calc(15 * var(--onl-u, 1px));
+  color: #8a8a8a;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s ease;
+}
+.onl-nav-tab:hover { color: #424242; }
+.onl-nav-tab.is-active { color: #242424; font-weight: 600; }
+.onl-nav-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: #7719aa;
+}
+.onl-nav-tab.onl-drop-into { color: #7719aa; background: rgba(119, 25, 170, 0.1); border-radius: 4px; }
+/* 拖着左栏顶上的选项换位置：紫色竖线贴在这一个选项的左边（before）或右边（after），表示放下后排在它前面还是后面 */
+.onl-nav-tab.onl-drop-before { box-shadow: inset calc(3 * var(--onl-u, 1px)) 0 0 #7719aa; }
+.onl-nav-tab.onl-drop-after { box-shadow: inset calc(-3 * var(--onl-u, 1px)) 0 0 #7719aa; }
+
+/* 主页按固定宽度排（GameView.fitLock：锁着，或者解了锁但窗口比默认排版窄）：宽度固定（含左右留白），整页按比例缩小
+   锁着时拖动把手和调大小的边藏起来；解了锁、只是窗口窄在缩放时照样能拖（startResize 按缩放换算） */
+.onl-game.is-fit { box-sizing: border-box; flex-shrink: 0; }
+.onl-game.is-locked .onl-game-grip, .onl-game.is-locked .onl-game-rs { display: none !important; }
+
+/* 从右栏把页拖进正文区（setupSplitDrop）：松手后新页会出现在哪半边，那半边盖一层浅紫色 */
+.onl-split-shade { position: fixed; z-index: 50; pointer-events: none; background: rgba(119, 25, 170, 0.14); box-shadow: inset 0 0 0 1.5px #7719aa; }
+
+/* 左栏最上面的"置顶"区（NavView.buildPinned）：小标题"置顶"，下面每行和分区一样高 38，图标在 24、名字在 57，和笔记本那一行对齐 */
+.onl-pins { margin-bottom: calc(4 * var(--onl-u, 1px)); }
+.onl-pins-head { padding: calc(6 * var(--onl-u, 1px)) 0 calc(4 * var(--onl-u, 1px)) calc(24 * var(--onl-u, 1px)); font-size: calc(12 * var(--onl-u, 1px)); color: #8a8a8a; }
+.onl-pin-item { display: flex; align-items: center; height: calc(38 * var(--onl-u, 1px)); padding-left: calc(24 * var(--onl-u, 1px)); margin-bottom: calc(2 * var(--onl-u, 1px)); border-radius: calc(6 * var(--onl-u, 1px)); cursor: pointer; font-size: calc(14.5 * var(--onl-u, 1px)); color: #242424; }
+.onl-pin-icon { display: flex; align-items: center; justify-content: center; width: calc(22 * var(--onl-u, 1px)); margin-right: calc(11 * var(--onl-u, 1px)); flex: none; color: #616161; }
+.onl-pin-icon svg { width: calc(17 * var(--onl-u, 1px)); height: calc(17 * var(--onl-u, 1px)); }
+.onl-pin-item:hover { background: rgba(255, 255, 255, 0.55); }
+.onl-pin-item.is-active { background: #fff; font-weight: 700; }
+body.onl-tyl .onl-pin-item, body.onl-tyl .onl-pins-head { color: inherit; }
+body.onl-tyl .onl-pin-item.is-active { background: rgba(220, 212, 164, 0.13); }
+body.onl-skin .onl-pin-item.is-active { background: var(--skin-accent-soft); color: var(--skin-accent); }
+
+/* PDF 窗口用"手"的时候（main.js 的 pdfTools）：鼠标是一只张开的手，按住时是握紧的手；页上的字不能选（拖动时不会选中一片字） */
+.pdf-viewer-container.onl-pdf-hand { cursor: grab; touch-action: none; }
+.pdf-viewer-container.onl-pdf-hand.onl-pdf-dragging { cursor: grabbing; }
+.pdf-viewer-container.onl-pdf-hand .textLayer { pointer-events: none; user-select: none; }
+
+/* ---------- 笔记正文宽度（设置里可调，main.js 的 applyWidths） ----------
+   body.onl-bodyw 在时：--onl-bodyw 写着像素数（宽多少），没写 → none（自适应，铺满笔记区）
+   盖掉 Obsidian 自己的"可读行长度"：--file-line-width 默认 700，窗口一宽两边就空出很大一块
+   cm-sizer 管编辑模式的整体宽度，cm-content 自己也有一条同样的 max-width，一起盖掉；
+   阅读模式是 .markdown-preview-sizer；行内标题在 sizer 里面，跟着一起变宽
+   Tufte 样式开着时走下面那一块，这里排除掉，免得两边打架 */
+body.onl-bodyw:not(.onl-tufte) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-sizer,
+body.onl-bodyw:not(.onl-tufte) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-content,
+body.onl-bodyw:not(.onl-tufte) .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .markdown-preview-sizer {
+  max-width: var(--onl-bodyw, none) !important;
+}
+body.onl-bodyw:not(.onl-tufte) .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-sizer,
+body.onl-bodyw:not(.onl-tufte) .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .markdown-preview-sizer {
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+/* ---------- Tufte 样式开着时：正文宽度跟设置走，右侧页边只给有旁注的笔记留 ----------
+   Tufte 自己写死了 padding-right: 30cqi、正文最宽 55rem、标题右边拉到页边里（margin-right: -30cqi）；
+   这里用 --onl-tufte-gutter（设置里的页边宽度）和 --onl-bodyw（笔记正文宽度，0 = 自适应）盖掉
+   窗口上有没有 onl-margin-note 由 main.js 的 syncMarginNote 判断（笔记里有 [!sidenote] 等才加）：
+     没有 → 右边留白和左边一样，正文铺到右边
+     有 → 右边留页边，旁注排在里面
+   断点照 Tufte 自己的 761 像素：更窄时它本来就把页边收起了，这里也一起生效 */
+@container onl-tufte-edit (min-width: 761px) {
+  body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-sizer {
+    padding-right: clamp(2rem, 4cqi, 5rem) !important;
+  }
+  body.onl-tufte .workspace-leaf-content[data-type="markdown"].onl-margin-note .markdown-source-view.mod-cm6.is-live-preview .cm-sizer {
+    padding-right: max(var(--onl-tufte-gutter, 30cqi), clamp(2rem, 4cqi, 5rem)) !important;
+  }
+  body.onl-tufte .workspace-leaf-content[data-type="markdown"].onl-margin-note .markdown-source-view.mod-cm6.is-live-preview .inline-title {
+    margin-right: calc(-1 * var(--onl-tufte-gutter, 30cqi)) !important;
+  }
+  body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-contentContainer {
+    max-width: var(--onl-bodyw, none) !important;
+  }
+  /* Obsidian 的"可读行长度"还在 .cm-content 上压着一条 700px（--file-line-width），也要一起放开，不然只宽到 700 */
+  body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview .cm-content {
+    max-width: var(--onl-bodyw, none) !important;
+  }
+}
+@container tufte-pane (min-width: 761px) {
+  body.onl-tufte .markdown-reading-view .markdown-preview-view {
+    padding-right: clamp(2rem, 4cqi, 5rem) !important;
+  }
+  body.onl-tufte .workspace-leaf-content[data-type="markdown"].onl-margin-note .markdown-reading-view .markdown-preview-view {
+    padding-right: max(var(--onl-tufte-gutter, 30cqi), clamp(2rem, 4cqi, 5rem)) !important;
+  }
+  body.onl-tufte .markdown-reading-view .markdown-preview-view .markdown-preview-sizer {
+    max-width: var(--onl-bodyw, none) !important;
+  }
+}
+/* 源码模式（不是实时预览）：Tufte 的页边规则本来就不生效，这里只把 Obsidian 的 700px 上限放开 */
+body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6:not(.is-live-preview) .cm-sizer,
+body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6:not(.is-live-preview) .cm-content {
+  max-width: var(--onl-bodyw, none) !important;
+}
+
+/* ---------- 书架 ----------
+   书架那一行和"Game Life 笔记本"那一行一个样子（onl-gl-head），下面的笔记本往右缩一点（onl-gl-list）；右边灰色小字是书架上有几个笔记本 */
+.onl-shelf-count { margin-left: auto; padding-right: calc(10 * var(--onl-u, 1px)); font-size: calc(12 * var(--onl-u, 1px)); color: var(--text-faint); }
+.onl-shelf-head.onl-drop-into { background: rgba(119, 25, 170, 0.1); border-radius: 6px; }
+/* 书架里还能放书架：子书架缩进一层，左边一条淡竖线，看得出它是谁下面的；父书架收起时这一块一起藏起来 */
+.onl-shelf-list.onl-shelf-children {
+  padding-left: calc(10 * var(--onl-u, 1px));
+  margin-left: calc(8 * var(--onl-u, 1px));
+  border-left: 1px solid var(--background-modifier-border);
+}
+.onl-shelf-head.is-child .onl-nb-icon svg { width: calc(18 * var(--onl-u, 1px)); height: calc(18 * var(--onl-u, 1px)); }
+
+/* 拖动 PDF 时字变淡/发虚：让滚动容器独立成层、预先告诉浏览器要滚动，避免逐帧重栅格化时降分辨率 */
+.pdf-viewer-container .pdfViewer { will-change: scroll-position; }
+
+
+/* 主页整页缩小时（锁定，见 GameView.fitLock）：日程日历、项目看板里面的内容往回放大 --onl-unzoom 倍，字不跟着变小 */
+.onl-game.is-fit .onl-game-week > .onl-game-inner,
+.onl-game.is-fit .onl-game-kanban > .onl-game-inner { zoom: var(--onl-unzoom, 1); }
+
+/* 目录的单独小窗口：不要 Obsidian 的标签栏和标题栏；目录顶上那一行（级别数字和拖动手柄之间的空白）就是拖窗口的地方，右边一个关闭按钮 */
+body.onl-outline-pop.is-popout-window:has(.fo-pop-host) .workspace-tab-header-container,
+body.onl-outline-pop.is-popout-window:has(.fo-pop-host) .titlebar { display: none !important; }
+body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head { -webkit-app-region: drag; padding: 8px 8px 6px 10px; }
+body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-grip) { -webkit-app-region: no-drag; }
+.fo-close { display: none; }
+.fo-root.is-popped .fo-close, .fo-pop-empty .fo-close {
+  display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px;
+  color: var(--text-muted); cursor: pointer; -webkit-app-region: no-drag;
+}
+.fo-root.is-popped .fo-close:hover, .fo-pop-empty .fo-close:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.fo-close svg { width: 15px; height: 15px; }
+/* 目录小窗口里没有能显示的目录时：中间一行字，顶上一条能拖窗口的横条和关闭按钮 */
+.fo-pop-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
+  color: var(--text-faint); font-size: 13px; text-align: center;
+}
+.fo-pop-empty::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 36px; -webkit-app-region: drag; }
+.fo-pop-empty > .fo-close { position: absolute; top: 6px; right: 8px; }
+.fo-pop-host:has(> .fo-root.is-popped:not(.is-away):not(.is-empty)) > .fo-pop-empty { display: none; }
+
+/* 流畅阅读：Edge 的 PDF 查看器盖在原来的阅读区上面，一样大 */
+.onl-pdf-fasthost { position: relative; }
+.onl-pdf-fast { position: absolute; inset: 0; width: 100%; height: 100%; border: none; z-index: 5; background: var(--background-secondary); }
+
+/* ---------- 新 PDF 阅读器（PdfiumView）----------
+   上面一行工具栏，下面是能上下左右滚的阅读区；页是白底的方块，先铺一张模糊的小图（onl-pv-thumb），清楚的小块（onl-pv-tile）贴在上面 */
+.onl-pv { display: flex; flex-direction: column; padding: 0 !important; overflow: hidden; }
+.onl-pv-bar { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); }
+.onl-pv-pagein { width: 46px; text-align: center; height: 26px; }
+.onl-pv-total { color: var(--text-muted); font-size: 13px; margin: 0 4px; }
+.onl-pv-zoom { min-width: 44px; text-align: center; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.onl-pv-sep { width: 1px; height: 18px; background: var(--background-modifier-border); margin: 0 6px; }
+.onl-pv-space { flex: 1; }
+/* scroll-behavior: auto：主题或 CSS 片段把滚动设成慢慢滑过去（smooth）时，这里不跟着滑，拖到哪就在哪 */
+.onl-pv-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--background-secondary); outline: none; scroll-behavior: auto !important; }
+/* 手形工具、或者选字工具按住空格：鼠标是手，文字层不接鼠标（按住拖是拖页面，不会选到字）；正在拖：抓紧的手 */
+.onl-pv-scroll.is-hand, .onl-pv-scroll.is-space { cursor: grab; }
+.onl-pv-scroll.is-hand .textLayer, .onl-pv-scroll.is-hand .textLayer *, .onl-pv-scroll.is-space .textLayer, .onl-pv-scroll.is-space .textLayer * { pointer-events: none !important; user-select: none !important; cursor: inherit !important; }
+.onl-pv-scroll.is-grabbing { cursor: grabbing; }
+.onl-pv-doc { position: relative; margin: 0 auto; }
+/* content-visibility: auto：屏幕外的页，浏览器不排版、不画（里面的文字层、高亮都跳过）；滚到屏幕附近才排。
+   例：看过 80 页、每页文字层都铺好了 → 放大时只重排屏幕上那两三页的字，不是 80 页的字 */
+.onl-pv-page { position: absolute; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18); overflow: hidden; contain: strict; content-visibility: auto; }
+.onl-pv-thumb { position: absolute; inset: 0; width: 100%; height: 100%; }
+.onl-pv-tiles { position: absolute; inset: 0; }
+.onl-pv-tile { position: absolute; }
+/* 一页里从下到上：小图、清楚的块、划重点（onl-hl-layer，z-index 3）、链接跳转时闪一下的黄色、文字层（最上面，选字用） */
+.onl-pv-page > .textLayer { z-index: 5; }
+/* Obsidian 的窗口默认不让选字（user-select: none）；文字层要能选 */
+.onl-pv-page > .textLayer, .onl-pv-page > .textLayer :not(.endOfContent) { user-select: text; -webkit-user-select: text; }
+.onl-pv-flash { position: absolute; inset: 0; z-index: 4; pointer-events: none; mix-blend-mode: multiply; transition: opacity .8s ease; }
+.onl-pv-flash.is-fading { opacity: 0; }
+.onl-pv-flashline { position: absolute; background: rgba(255, 214, 0, .55); border-radius: 2px; }
+
+/* Game Life 主页：右边一直给滚动条留着位置（scrollbar-gutter），滚动条出现、消失时内容宽度不变，锁定缩放不会来回跳（见 GameView.fitLock） */
+.onl-game-root { scrollbar-gutter: stable; }
+
+/* 目录小窗口的图钉（fo-winpin）：只在小窗口里显示，样子和目录面板的图钉一样；按下（is-on）= 一直在最前面 */
+.fo-winpin { display: none; }
+.fo-root.is-popped .fo-winpin {
+  display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px;
+  color: var(--text-muted); cursor: pointer; -webkit-app-region: no-drag; transition: transform .15s ease;
+}
+.fo-root.is-popped .fo-winpin:hover { background: var(--background-modifier-hover); }
+.fo-root.is-popped .fo-winpin.is-on { color: #7719aa; transform: rotate(-30deg); }
+.fo-root.is-popped .fo-winpin.is-on svg { fill: currentColor; }
+.fo-winpin svg { width: 15px; height: 15px; }
+
+/* 新阅读器的荧光笔模式：拖选时选区直接显示成荧光笔的颜色（--onl-marker，见 PdfiumView.applyTool） */
+/* 选区：浏览器自己的选区透明，看到的是插件自己画的一层（onl-pv-sel，每行一块，见 PdfiumView.drawSel） */
+.onl-pv-page > .textLayer ::selection, .onl-pv-page > .textLayer br::selection { background: transparent !important; }
+.onl-pv-sel { position: absolute; inset: 0; z-index: 4; pointer-events: none; mix-blend-mode: multiply; }
+.onl-pv-selline { position: absolute; border-radius: 2px; }
+/* 缩放手势中：整个文档交给显卡放大缩小（见 PdfiumView.zoomTo） */
+.onl-pv-doc.is-zooming { will-change: transform; }
+
+/* 专注计时：桌面小窗口里新建自定义任务的输入框（选了下拉框的"＋ 新建自定义任务…"才出现），样子和自定义时长的输入框一样 */
+.onl-fp-tasknew { margin: 4px 12px 0; justify-self: stretch; }
+.onl-fp-tasknew input { flex: 1; width: auto !important; }
+
+/* 专注计时：管理自定义任务（桌面小窗口里，下拉框选"管理自定义任务…"才出现）——每个任务一行：名字输入框 + 删除；最下面添加一行、"完成"按钮 */
+.onl-fp-tman[hidden] { display: none !important; }
+.onl-fp-tman { margin: 6px 12px 0; padding: 6px; display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--track); border-radius: 14px; background: var(--paper); box-shadow: 0 6px 14px #0003; }
+.onl-fp-tman-row { display: flex; gap: 5px; align-items: center; }
+.onl-fp-tman-row input { flex: 1; min-width: 0; height: 25px; padding: 0 8px; border: 1px solid var(--track); border-radius: 11px; background: var(--paper-soft); color: var(--ink); font-size: 11px; }
+.onl-fp-tman-del { flex: none; min-width: 25px; height: 25px !important; padding: 0 7px !important; border-radius: 11px !important; border: 1px solid var(--track) !important; background: transparent !important; color: var(--ink) !important; font-size: 12px !important; opacity: .65; }
+.onl-fp-tman-del:hover { opacity: 1; }
+.onl-fp-tman-ok { flex: none; height: 25px !important; padding: 0 9px !important; border-radius: 11px !important; background: var(--accent) !important; color: #171514 !important; font-size: 10px !important; font-weight: 800; }
+.onl-fp-tman-done { align-self: flex-end; }
+.onl-fp-tman-empty { padding: 4px 6px; color: var(--ink); opacity: .55; font-size: 11px; }
+.onl-focus-popwrap .onl-fp-tman { -webkit-app-region: no-drag; }
+
+/* 管理自定义任务的弹窗（主页卡片的下拉框选"管理自定义任务…"）：每行 名字框（撑满）+ 已专注多久 + 垃圾桶 */
+.onl-ctask-modal .setting-item-info { display: none; }
+.onl-ctask-min { flex: none; min-width: 88px; text-align: right; color: var(--text-muted); font-size: 12px; }
+.onl-ctask-modal .setting-item-control { flex: 1; }
+.onl-ctask-modal .setting-item-control input[type=text] { flex: 1; width: 100%; }
+.onl-ctask-empty { padding: 8px 0; color: var(--text-muted); }

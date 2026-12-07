@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>Anki 同步</title>
+<style>
+  :root { --ink: #1f2328; --muted: #6e7781; --line: #e5e7eb; --soft: #f6f7f9; --accent: #7c3aed; --ok: #1a7f37; --bad: #cf222e; --warn: #9a6700; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif; color: var(--ink); background: #fff; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 19px; margin: 0 8px 0 0; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--soft); font-size: 13px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  .folder { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 14px; max-width: 360px; padding: 3px 10px; border-radius: 8px; border: 1px dashed var(--line); cursor: pointer; white-space: nowrap; }
+  .folder span { overflow: hidden; text-overflow: ellipsis; }
+  .folder:hover { border-color: var(--accent); color: var(--accent); }
+  .grow { flex: 1; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  button:hover { background: var(--soft); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .5; cursor: default; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+  .switch input[type=checkbox] { width: 34px; height: 20px; appearance: none; border-radius: 10px; background: #d0d7de; position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+  .switch input[type=checkbox]::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px #0003; }
+  .switch input[type=checkbox]:checked { background: var(--accent); }
+  .switch input[type=checkbox]:checked::after { left: 16px; }
+  .switch input[type=number] { width: 48px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .banner { margin: 0; padding: 8px 20px; font-size: 13px; border-bottom: 1px solid var(--line); }
+  .banner.run { background: #f3e8ff; } .banner.bad { background: #ffebe9; color: var(--bad); } .banner.ok { background: #dafbe1; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #list { width: 330px; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .listhead { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+  #items { overflow-y: auto; flex: 1; }
+  .item { padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .item:hover { background: var(--soft); }
+  .item.on { background: #f3e8ff; }
+  .item .t { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .tag { font-size: 11px; font-weight: 500; padding: 0 6px; border-radius: 4px; background: var(--soft); color: var(--muted); }
+  .tag.dry { background: #fff8c5; color: var(--warn); }
+  .tag.bad { background: #ffebe9; color: var(--bad); }
+  .item .s { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
+  #detail { flex: 1; overflow-y: auto; padding: 20px 26px; min-width: 0; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 14px; }
+  .tabs button { border: none; background: none; padding: 4px 10px; border-radius: 6px; color: var(--muted); }
+  .tabs button.on { background: var(--soft); color: var(--ink); font-weight: 600; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13.5px; cursor: pointer; background: #fff; }
+  .chip.on { border-color: var(--accent); color: var(--accent); background: #f3e8ff; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); position: sticky; top: -18px; background: #fff; }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  /* 动作的颜色：写进 Anki 蓝、写回 Obsidian 绿、删掉红、挪进回收站橙、别的灰 */
+  .act span { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 13px; background: var(--soft); color: var(--muted); }
+  .act .to-anki { background: #ddf4ff; color: #0969da; } .act .to-ob { background: #dafbe1; color: #1a7f37; }
+  .act .del { background: #ffebe9; color: #cf222e; } .act .trash { background: #fff1e5; color: #bc4c00; }
+  td.act { white-space: nowrap; }
+  td.file a { color: var(--accent); cursor: pointer; text-decoration: none; word-break: break-all; }
+  td.file a:hover { text-decoration: underline; }
+  td.why { color: var(--muted); }
+  .empty { color: var(--muted); padding: 40px 16px; text-align: center; line-height: 1.8; }
+  pre { font: 12px/1.6 ui-monospace, Menlo, monospace; background: var(--soft); padding: 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; margin: 0; }
+  .row { display: flex; gap: 8px; margin: 10px 0 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Anki 同步</h1>
+  <span class="pill" id="ankipill"><span class="dot" id="ankidot"></span><span id="ankitext">Anki …</span></span>
+  <span class="folder" id="folder"><span>📁</span><span id="foldername"></span></span>
+  <span class="grow"></span>
+  <label class="switch" id="autobox"><input type="checkbox" id="auto"> 自动同步，每 <input type="number" id="minutes" min="1" max="120" value="5"> 分钟</label>
+  <button id="preview">预览</button>
+  <button class="primary" id="sync">立即同步</button>
+</header>
+<div class="banner" id="banner" hidden></div>
+<main>
+  <section id="list">
+    <div class="listhead"><label><input type="checkbox" id="onlychanged" checked> 只看有改动的</label><span class="grow"></span><span id="count"></span></div>
+    <div id="items"></div>
+  </section>
+  <section id="detail">
+    <div class="tabs"><button class="on" data-tab="run">这一次</button><button data-tab="log">日志</button></div>
+    <div id="run"></div>
+    <div id="log" hidden></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || r.status);
+  return j;
+};
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let status = null, items = [], cur = null, filter = '', wasRunning = null;
+
+// 时间 "2026-12-07 03:42:12" 写成好读的样子：今天 → "今天 03:42"；昨天 → "昨天 21:10"；今年别的日子 → "12月5日 20:15"；更早 → "2025年3月1日 08:00"
+function niceTime(t) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(t || '');
+  if (!m) return t || '';
+  const d = new Date(+m[1], m[2] - 1, +m[3]);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((today - d) / 86400000);
+  const hm = `${m[4]}:${m[5]}`;
+  if (days === 0) return '今天 ' + hm;
+  if (days === 1) return '昨天 ' + hm;
+  if (+m[1] === today.getFullYear()) return `${+m[2]}月${+m[3]}日 ${hm}`;
+  return `${m[1]}年${+m[2]}月${+m[3]}日 ${hm}`;
+}
+// 动作配哪种颜色：写进 Anki → to-anki；写回 Obsidian → to-ob；删 → del；回收站 → trash
+function actClass(a) {
+  if (/回收站/.test(a)) return 'trash';
+  if (/删/.test(a)) return 'del';
+  if (/Obsidian → Anki/.test(a)) return 'to-anki';
+  if (/Anki → Obsidian/.test(a)) return 'to-ob';
+  return '';
+}
+// 同步的文件夹只显示最后两层（例 "vPara / Anki同步"），完整路径放在鼠标停留的提示里
+function shortFolder(f) { const parts = (f || '').split('/').filter(Boolean); return parts.slice(-2).join(' / '); }
+function showBanner(kind, text) { $('banner').hidden = false; $('banner').className = 'banner ' + kind; $('banner').textContent = text; }
+
+// 一次同步的一句话：改了哪些、几张；没改 → "两边一样"；出错 → 原因
+function summary(e) {
+  if (e.result === 'anki') return 'Anki 没开，没同步';
+  if (e.result === 'error') return '出错：' + e.message;
+  if (e.result === 'busy') return '别的同步正在跑，这次没跑';
+  const c = Object.entries(e.counts || {});
+  return c.length ? c.map(([k, v]) => `${k} ${v}`).join('，') : '两边一样，没有要改的';
+}
+const changed = (e) => e.result !== 'ok' || Object.keys(e.counts || {}).length > 0;
+
+async function loadStatus() {
+  try { status = await api('status'); } catch (e) { $('banner').hidden = false; $('banner').className = 'banner bad'; $('banner').textContent = '同步界面的后台没在跑了：重新打开「Anki 同步」'; return; }
+  $('ankidot').className = 'dot ' + (status.anki.ok ? 'ok' : 'bad');
+  $('ankitext').textContent = status.anki.ok ? 'Anki 开着' : 'Anki 没开';
+  $('ankipill').title = status.anki.ok ? '' : '打开 Anki（要装好 AnkiConnect 插件，代码 2055492159），这里几秒后变成绿色';
+  $('foldername').textContent = status.folder ? shortFolder(status.folder) : '选要同步的文件夹';
+  $('folder').title = status.folder ? `同步的文件夹：${status.folder}\n点一下换一个` : '点一下，选 Obsidian 里要和 Anki 同步的文件夹';
+  if (document.activeElement !== $('minutes')) {
+    $('auto').checked = status.auto.installed;
+    if (status.auto.minutes) $('minutes').value = status.auto.minutes;
+  }
+  $('autobox').hidden = !status.mac;
+  const run = status.running;
+  $('sync').disabled = $('preview').disabled = !!run || !status.folder;
+  $('sync').textContent = run === '同步' ? '同步中…' : '立即同步';
+  $('preview').textContent = run === '预览' ? '预览中…' : '预览';
+  if (run) { $('banner').hidden = false; $('banner').className = 'banner run'; $('banner').textContent = run === '预览' ? '正在预览：只看会改什么，两边都不动…' : '正在同步…'; }
+  // 刚跑完 → 刷新记录，选中刚跑完的那一次
+  if (wasRunning && !run) { await loadHistory(true); }
+  wasRunning = run;
+}
+
+async function loadHistory(selectNewest) {
+  items = (await api('history')).items;
+  drawList();
+  const shown = items.filter((e) => !$('onlychanged').checked || changed(e));
+  if (selectNewest && items[0]) {
+    const e = items[0];
+    $('banner').hidden = false;
+    $('banner').className = 'banner ' + (e.result === 'ok' ? 'ok' : 'bad');
+    $('banner').textContent = (e.result !== 'ok' ? '' : e.dry ? '预览完（两边都没改）：' : '同步完：') + summary(e);
+    select(e);
+  } else if (!cur && shown[0]) select(shown[0]);
+}
+
+function drawList() {
+  const shown = items.filter((e) => !$('onlychanged').checked || changed(e));
+  $('count').textContent = `${shown.length} 次`;
+  $('items').innerHTML = shown.length ? '' : `<div class="empty">${items.length ? '最近几次两边都一样，没有改动<br>取消勾选"只看有改动的"能看到它们' : '还没有同步记录<br>先点右上角"预览"：只看会改什么，两边都不动'}</div>`;
+  for (const e of shown) {
+    const d = document.createElement('div');
+    d.className = 'item' + (cur && cur.stamp === e.stamp && cur.dry === e.dry ? ' on' : '');
+    const tags = [e.dry ? '<span class="tag dry">预览</span>' : '', e.source ? `<span class="tag">${esc(e.source)}</span>` : '', e.result !== 'ok' ? '<span class="tag bad">没同步</span>' : ''].join('');
+    d.innerHTML = `<div class="t" title="${esc(e.time)}">${esc(niceTime(e.time))} ${tags}</div><div class="s">${esc(summary(e))}</div>`;
+    d.onclick = () => select(e);
+    $('items').appendChild(d);
+  }
+}
+
+async function select(e) {
+  cur = e; filter = '';
+  drawList();
+  const box = $('run');
+  box.innerHTML = `<h2>${esc(niceTime(e.time))}　${e.dry ? '预览（两边都没改）' : '同步'}</h2><div class="sub">${esc(summary(e))}${e.source ? '　· 由' + esc(e.source) + '运行' : ''}</div><div class="empty">读清单…</div>`;
+  let acts = [];
+  try { acts = e.report ? (await api('report?path=' + encodeURIComponent(e.report))).actions : []; } catch (err) { box.querySelector('.empty').textContent = '读不了清单：' + err.message; return; }
+  drawRun(e, acts);
+}
+
+function drawRun(e, acts) {
+  const box = $('run');
+  const counts = {};
+  for (const a of acts) counts[a.action] = (counts[a.action] || 0) + 1;
+  const list = acts.filter((a) => !filter || a.action === filter);
+  let h = `<h2>${esc(niceTime(e.time))}　${e.dry ? '预览（两边都没改）' : '同步'}</h2><div class="sub">${esc(summary(e))}${e.source ? '　· 由' + esc(e.source) + '运行' : ''}</div>`;
+  if (e.report) h += `<div class="row"><button id="openreport">${e.dry ? '在访达中显示清单' : '打开这次的备份文件夹'}</button></div>`;
+  if (acts.length) {
+    h += '<div class="chips">' + `<span class="chip${filter ? '' : ' on'}" data-f="">全部 ${acts.length}</span>` + Object.entries(counts).map(([k, v]) => `<span class="chip${filter === k ? ' on' : ''}" data-f="${esc(k)}">${esc(k)} ${v}</span>`).join('') + '</div>';
+    h += '<table><thead><tr><th>动作</th><th>文件</th><th>问题</th><th>原因</th></tr></thead><tbody>' +
+      list.map((a) => `<tr><td class="act"><span class="${actClass(a.action)}">${esc(a.action)}</span></td><td class="file"><a data-file="${esc(a.file)}" title="用 Obsidian 打开">${esc(a.file)}</a></td><td>${esc(a.question)}</td><td class="why">${esc(a.reason)}</td></tr>`).join('') + '</tbody></table>';
+  } else if (e.result === 'ok') h += '<div class="empty">这一次两边一样，没有改任何卡片</div>';
+  else h += `<div class="empty">${esc(e.message || summary(e))}</div>`;
+  box.innerHTML = h;
+  box.querySelectorAll('.chip').forEach((c) => { c.onclick = () => { filter = c.dataset.f; drawRun(e, acts); }; });
+  box.querySelectorAll('a[data-file]').forEach((a) => { a.onclick = () => api('open', { path: a.dataset.file, rel: true, how: 'obsidian' }); });
+  const o = $('openreport');
+  if (o) o.onclick = () => api('open', { path: e.report, how: 'finder' });
+}
+
+async function loadLog() {
+  const lines = (await api('log')).lines;
+  $('log').innerHTML = lines.length ? `<pre>${esc(lines.slice().reverse().join(''))}</pre>` : '<div class="empty">还没有日志</div>';
+}
+
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('run').hidden = b.dataset.tab !== 'run'; $('log').hidden = b.dataset.tab !== 'log';
+  if (b.dataset.tab === 'log') loadLog();
+});
+$('onlychanged').onchange = () => drawList();
+// 点了同步、预览：记下"在跑"（跑得快的话，下一次问状态时已经跑完了；有这个记号才知道要刷新记录、选中刚跑完的这一次）
+const startRun = async (dry) => {
+  $('banner').hidden = true;
+  const r = await api('sync', { dry });
+  if (r.started) wasRunning = dry ? '预览' : '同步';
+  loadStatus();
+};
+$('sync').onclick = () => startRun(false);
+$('preview').onclick = () => startRun(true);
+const setAuto = async () => {
+  try { await api('auto', { on: $('auto').checked, minutes: Number($('minutes').value) || 5 }); }
+  catch (e) { showBanner('bad', '改不了自动同步：' + e.message); }
+  loadStatus();
+};
+$('auto').onchange = setAuto;
+$('minutes').onchange = () => { if ($('auto').checked) setAuto(); };
+// 点文件夹：弹出 Mac 的"选文件夹"窗口（后台 /api/pickFolder 用 osascript 弹）；选好了 → 换成它，上面提示一句；点了取消 → 什么都不变
+$('folder').onclick = async () => {
+  try {
+    const r = await api('pickFolder', {});
+    if (!r.cancelled) showBanner('ok', '同步的文件夹换成了：' + r.folder);
+  } catch (e) { showBanner('bad', '换不了文件夹：' + e.message); }
+  loadStatus();
+};
+loadStatus().then(() => loadHistory(false));
+setInterval(loadStatus, 3000);
+</script>
+</body>
+</html>

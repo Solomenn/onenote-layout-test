@@ -1,0 +1,10 @@
+#!/bin/bash
+# GameLife.app 双击后运行的就是这个脚本：用程序文件夹里自带的 Python（python-mac）运行 run_gui.py
+# 程序文件夹 = 这个 .app 所在的文件夹（.app 和 web/、server.py、python-mac/、数据/ 放在一起）
+DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+if [ ! -x "$DIR/python-mac/bin/python3" ]; then
+  osascript -e 'display alert "Game Life" message "找不到自带的 Python（python-mac 文件夹）。GameLife.app 要和 web、server.py、python-mac 放在同一个文件夹里。"'
+  exit 1
+fi
+# 程序崩溃时 Python 打印的报错也写进 日志.txt（正常的日志由 run_gui.py 写进同一个文件）
+exec "$DIR/python-mac/bin/python3" "$DIR/run_gui.py" 2>>"$DIR/日志.txt"
