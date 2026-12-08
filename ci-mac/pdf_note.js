@@ -201,7 +201,7 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await shot('pdf选字-1-荧光笔');
   // 选字工具：从第 1、2 行中间的空隙按下，拖到第二段末尾 → ⌘C
   await run(`${V} v.setTool('select'); return 1`);
-  const gx = p3.l + 60 * p3.k - 2, gy = (yOf(760) + yOf(744)) / 2 - 3;
+  const gx = p3.l + 60 * p3.k - 2, gy = yOf(760) + 5;   // 第 1 行字的下面一点（第 1、2 行之间的空隙，离第 1 行更近）
   await mouse('mouseMoved', gx, gy); await mouse('mousePressed', gx, gy, 'left', 1, 1);
   const fx = p3.l + p3.w * 0.95, fy = yOf(702) - 4;
   for (let i = 1; i <= 20; i++) { await mouse('mouseMoved', gx + (fx - gx) * i / 20, gy + (fy - gy) * i / 20, 'left', 1); await sleep(16); }
@@ -214,7 +214,7 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 4 });
   await sleep(500);
   const copied = execSync(`osascript -e 'the clipboard as text'`).toString().replace(/\r/g, '\n').replace(/\n$/, '');
-  ok(copied === PARA, '从两行中间的空隙开始选、⌘C：折行的句子接回去，exam-ple → example，第二段前面换行', JSON.stringify(copied));
+  ok(copied === PARA, '从第 1 行下面的空隙开始选、⌘C：折行的句子接回去，exam-ple → example，第二段前面换行', JSON.stringify(copied));
   // 双击一个词：照常选中这个词
   await run(`window.getSelection().removeAllRanges(); return 1`);
   const wx = p3.l + 75 * p3.k, wy = yOf(760) - 4;

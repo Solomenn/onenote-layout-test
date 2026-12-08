@@ -10676,6 +10676,8 @@ class PdfiumView extends FileView {
   bindPick(spaceDown) {
     const sc = this.scroller;
     let pick = null, raf = 0;
+    // 上一次按下的时间和位置：0.5 秒内在 5 像素以内又按一下 = 双击（三击）→ 交给浏览器选词、选一行（PointerEvent 的 detail 一直是 0，不能用它判断）
+    let lastDown = { t: 0, x: 0, y: 0 };
     const step = () => {
       raf = 0;
       if (!pick) return;
@@ -10691,7 +10693,10 @@ class PdfiumView extends FileView {
     };
     sc.addEventListener('pointerdown', (e) => {
       const tool = this.plugin.settings.pvTool || 'hand';
-      if (e.button !== 0 || tool === 'hand' || spaceDown() || e.detail >= 2) return;
+      if (e.button !== 0 || tool === 'hand' || spaceDown()) return;
+      const now = performance.now(), again = now - lastDown.t < 500 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 5;
+      lastDown = { t: now, x: e.clientX, y: e.clientY };
+      if (again) return;
       if (e.target.closest && (e.target.closest('.onl-pv-note') || !e.target.closest('.onl-pv-page'))) return;
       const a = this.caretAt(e.clientX, e.clientY);
       if (!a) { this.busyRelease(); this.textSoon(0); return; }
@@ -10723,7 +10728,8 @@ class PdfiumView extends FileView {
 
   // 屏幕上 (cx, cy) 离得最近的那个字：返回 { node: 字所在的文字节点, off: 第几个字前面 }；那一页文字层还没铺好、这一页没有字 → null
   // 每页文字层里每段字的位置量一次记下（相对这一页左上角），比例变了再量；之后每次只算距离，不再问浏览器
-  // 怎么算"最近"：先看竖直方向离这段字多远（在这段字的上下之间就是 0），再看水平方向；竖直方向的距离算 4 倍（优先同一行）
+  // 怎么算"最近"：先定是哪一行——竖直方向离得最近的那些段（鼠标在这段字的上下之间就是 0；差不到 2 像素算一样近）；
+  //   再在这一行里找水平方向最近的那段。例：在第 3 行右边的空白处松手 → 还是第 3 行的最后一个字，不会因为第 2 行更长、水平方向更近就跳到第 2 行
   // 落在哪个字前面：把鼠标的横坐标夹到这段字左右之间、纵坐标放到这段字中间，问浏览器那里是第几个字（caretRangeFromPoint）
   caretAt(cx, cy) {
     let i = -1;
@@ -10752,12 +10758,13 @@ class PdfiumView extends FileView {
     }
     if (!boxes.list.length) return null;
     const px = cx - pr.left, py = cy - pr.top;
-    let best = null, bestD = Infinity;
+    let minDy = Infinity;
+    for (const b of boxes.list) minDy = Math.min(minDy, Math.max(0, b.top - py, py - b.bot));
+    let best = null, bestDx = Infinity;
     for (const b of boxes.list) {
-      const dy = Math.max(0, b.top - py, py - b.bot), dx = Math.max(0, b.l - px, px - b.r);
-      const d = dy * 4 + dx;
-      if (d < bestD) { bestD = d; best = b; }
-      if (d === 0) break;
+      if (Math.max(0, b.top - py, py - b.bot) > minDy + 2) continue;
+      const dx = Math.max(0, b.l - px, px - b.r);
+      if (dx < bestDx) { bestDx = dx; best = b; }
     }
     const qx = Math.max(best.l + 0.5, Math.min(best.r - 0.5, px)), qy = (best.top + best.bot) / 2;
     // 落在这段字最左边以左 → 第 0 个字前面；最右边以右 → 最后一个字后面
