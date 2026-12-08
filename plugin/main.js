@@ -127,6 +127,7 @@ const DEFAULT_SETTINGS = {
   sectionSort: {},      // 分区文件夹路径 → 这个分区自己的页排序方式（'manual' / 'created' / 'name'）；没设过就用上面的 sort
   bookFollow: false,    // 读书时左边 PDF 翻到下一节，右边的笔记跟着换成那一节
   pdfZoom: null,        // 论文资源库里 PDF 的放大比例（全局记一个，所有笔记本共用）：null = 没记，按 Obsidian 默认的"适合宽度"；其它的值就是 pdf.js 的 currentScaleValue（例 1.5、'page-width'）；见 applyGlobalPdfZoom
+  readPos: {},          // 文件路径 → 上次看到哪里（笔记：屏幕最上面第几行；PDF：第几页、这一页几分之几处、缩放），见 rememberPos
   pdfPlace: {},         // 笔记本路径 → {page, scale, ratio}：点笔记里的 PDF 链接重新打开时接着上次看的位置
 };
 
@@ -376,6 +377,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       name: '插入画板',
       editorCallback: (editor, view) => this.insertBoard(editor, view),
     });
+    this.watchMdPos();   // 记住每篇笔记看到哪里，下次打开翻回去（PDF 的在 PdfiumView 里记）
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
       // 笔记正文里右键（主窗口、便笺都是）→ 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这篇笔记所在的文件夹、选中它的 .md 文件
@@ -1550,6 +1552,64 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 存设置，但等 0.4 秒：这 0.4 秒里又要存 → 只存一次
+  // 记住每篇笔记、每份 PDF 看到哪里：settings.readPos 里 文件路径 → 位置
+  //   笔记（.md）：{ scroll: 屏幕最上面是第几行（可以带小数）, t: 记下的时间 }
+  //   PDF：{ p: 第几页（从 0 数）, f: 这一页的几分之几处, k: 缩放, t }
+  //   最多记 500 个文件：多了把最久没看的删掉
+  rememberPos(path, rec) {
+    const all = this.settings.readPos = this.settings.readPos || {};
+    const old = all[path];
+    if (old && JSON.stringify({ ...old, t: 0 }) === JSON.stringify({ ...rec, t: 0 })) return;
+    all[path] = { ...rec, t: Date.now() };
+    const keys = Object.keys(all);
+    if (keys.length > 500) keys.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)).slice(0, keys.length - 500).forEach((k) => delete all[k]);
+    this.saveSoon();
+  }
+
+  // 笔记（.md）看到哪里：每 2 秒看一遍所有开着的笔记（主窗口、便笺都算），屏幕最上面那一行变了就记下来（rememberPos）
+  // 打开一篇笔记（file-open）→ 0.15 秒后看它：
+  //   已经不在最上面了（点的是 [[笔记#标题]] 这种带位置的链接、插件自己跳到了某一行、Obsidian 自己恢复了位置）→ 不动
+  //   还在最上面、记过位置 → 滚到上次那一行
+  // 例：看"梯度策略定理_总结"看到第 80 行，关掉；明天再从笔记本点开它 → 停在第 80 行
+  watchMdPos() {
+    this.registerInterval(window.setInterval(() => {
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        const v = leaf.view;
+        if (!(v instanceof MarkdownView) || !v.file || v._onlRestoring) return;
+        const st = v.getEphemeralState ? v.getEphemeralState() : null;
+        if (!st || typeof st.scroll !== 'number') return;
+        const old = (this.settings.readPos || {})[v.file.path];
+        if (old && Math.abs((old.scroll || 0) - st.scroll) < 0.5) return;
+        if (!old && st.scroll < 0.5) return;
+        this.rememberPos(v.file.path, { scroll: Math.round(st.scroll * 10) / 10 });
+      });
+    }, 2000));
+    this.registerEvent(this.app.workspace.on('file-open', (file) => {
+      if (!(file instanceof TFile) || file.extension !== 'md') return;
+      const rec = (this.settings.readPos || {})[file.path];
+      if (!rec || !(rec.scroll > 0)) return;
+      window.setTimeout(() => {
+        let v = null;
+        this.app.workspace.iterateAllLeaves((leaf) => { if (!v && leaf.view instanceof MarkdownView && leaf.view.file === file) v = leaf.view; });
+        if (!v || !v.getEphemeralState) return;
+        const st = v.getEphemeralState();
+        if (st && st.scroll > 0.5) return;
+        v._onlRestoring = true;
+        v.setEphemeralState({ scroll: rec.scroll });
+        window.setTimeout(() => { v._onlRestoring = false; }, 500);
+      }, 150);
+    }));
+    // 改名、移动 → 记的位置跟着换路径；删掉 → 不再记
+    this.registerEvent(this.app.vault.on('rename', (f, oldPath) => {
+      const all = this.settings.readPos;
+      if (all && all[oldPath]) { all[f.path] = all[oldPath]; delete all[oldPath]; this.saveSoon(); }
+    }));
+    this.registerEvent(this.app.vault.on('delete', (f) => {
+      const all = this.settings.readPos;
+      if (all && all[f.path]) { delete all[f.path]; this.saveSoon(); }
+    }));
+  }
+
   saveSoon() { if (this._saveSoonT) return; this._saveSoonT = window.setTimeout(() => { this._saveSoonT = 0; this.save(); }, 400); }
 
   // 听雨来信主题：左边图标栏一个雨云图标、两条命令；上次开着 → 启动后自动开
@@ -3245,6 +3305,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   restorePdfPlace(leaf, delay = 400) {
     const file = leaf && leaf.view && leaf.view.file;
     if (!(file instanceof TFile)) return;
+    if (leaf.view.getViewType() === PDFIUM_VIEW && (this.settings.readPos || {})[file.path]) return;
     if (Date.now() < (this.pdfPlaceSkipUntil || 0)) return;
     if (this.pairValid() && this.pair.pdfLeaf !== leaf) return;
     const nb = this.notebookOf(file.parent);
@@ -3287,6 +3348,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 比例跟笔记本绑定（不是跟某一份 PDF 文件、也不是全局）：这本书上次看多大，下次打开还是多大
   applyGlobalPdfZoom(leaf, attempt = 0) {
     const f = leaf && leaf.view && leaf.view.file;
+    if (f && leaf.view.getViewType() === PDFIUM_VIEW && (this.settings.readPos || {})[f.path]) return;   // 这份 PDF 自己记过缩放（见 PdfiumView.restorePos）
     const nb = f instanceof TFile ? this.notebookOf(f.parent) : null;
     const want = nb && ((this.settings.pdfPlace || {})[nb.path] || {}).scale;
     if (!want) return;
@@ -10224,6 +10286,7 @@ class PdfiumView extends FileView {
     this.layout(this.fitK());
     this.drawNotes();
     if (this.pending) { const p = this.pending; this.pending = null; this.applySubpath(p); }
+    else this.restorePos();
     this.plugin.watchPdfPages(this.leaf);
     this.plugin.hookPdfViews();
   }
@@ -10316,6 +10379,7 @@ class PdfiumView extends FileView {
     sc.addEventListener('pointerdown', userInput, true);
     sc.addEventListener('scroll', () => {
       this.scrollAt = performance.now();
+      this.savePosSoon();
       this.updateSoon();
       if (!this.grabbing && !this.zg && performance.now() - (this.userInputAt || 0) < 1000) this.plugin.pvTouch();
       this.textSoon();
@@ -10748,6 +10812,38 @@ class PdfiumView extends FileView {
     let lo = 0, hi = this.tops.length - 1;
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.tops[mid] <= docY) lo = mid; else hi = mid - 1; }
     return Math.max(0, lo);
+  }
+
+  // 记住这份 PDF 看到哪里（按文件记，存进 settings.readPos，见 plugin.rememberPos）：
+  //   滚动停下 0.5 秒 → 记下屏幕最上面是第几页（p，从 0 数）、在这一页的几分之几处（f）、缩放（k；跟着窗口宽度时记 null）
+  //   正在套回上次的位置（restoringPos）→ 不记
+  // 例：看到第 12 页一半、放大到 150% → 记成 { p: 11, f: 0.5, k: 1.5 × 96 ÷ 72 }
+  savePosSoon() {
+    if (this.restoringPos || !this.pages.length || !this.file) return;
+    clearTimeout(this.posTimer);
+    this.posTimer = setTimeout(() => {
+      if (this.restoringPos || !this.pages.length || !this.file) return;
+      const top = this.scroller.scrollTop;
+      const i = this.pageAt(top + PV_PAD / 2);
+      const f = Math.max(0, (top - this.tops[i]) / (this.pages[i].h * this.k));
+      this.plugin.rememberPos(this.file.path, { p: i, f: Math.round(f * 1000) / 1000, k: this.fit ? null : this.k });
+    }, 500);
+  }
+
+  // 打开这份 PDF 时（onOpened）翻回上次看到的地方：
+  //   打开它的是一个带页码的链接（pending）、插件自己正让它翻到某一页（pdfPlaceSkipUntil 没过）、没记过 → 不翻
+  //   记过 → 先套缩放（记的是 null 就保持跟着窗口宽度），再滚到那一页的那个位置
+  // 例：上次看到第 12 页一半 → 重新打开这份 PDF，停在第 12 页一半
+  restorePos() {
+    if (!this.file || Date.now() < (this.plugin.pdfPlaceSkipUntil || 0)) return;
+    const rec = (this.plugin.settings.readPos || {})[this.file.path];
+    if (!rec || rec.p == null || !this.pages.length) return;
+    this.restoringPos = true;
+    if (rec.k) { this.fit = false; this.layout(Math.min(8, Math.max(0.15, rec.k))); }
+    const i = Math.max(0, Math.min(this.pages.length - 1, rec.p));
+    this.scroller.scrollTop = this.tops[i] + (rec.f || 0) * this.pages[i].h * this.k;
+    this.update();
+    setTimeout(() => { this.restoringPos = false; }, 300);
   }
 
   goToPage(i) {

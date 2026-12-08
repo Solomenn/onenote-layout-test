@@ -236,28 +236,32 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await sleep(300);
   ok(await run(`return window.getSelection().toString().trim()`) === 'Large', '双击一个词：选中这个词', await run(`return window.getSelection().toString()`));
 
-  // 9. 量 Obsidian 自己画的待办框（编辑状态、实时预览）：给 Game Life 对照用
-  await run(`await app.vault.create('待办对照.md', '待办测试\\n- [ ] 手写下数学公式\\n- [ ] 手写代码\\n- [x] 已经做完的一件\\n\\n普通一行字\\n'); return 1`);
-  await run(`const l = app.workspace.getLeaf('tab'); await l.openFile(app.vault.getAbstractFileByPath('待办对照.md'), { state: { mode: 'source', source: false } }); return 1`);
-  await sleep(2500);
-  const obsTask = await run(`const v = app.workspace.activeLeaf.view; v.editor.setCursor({ line: 1, ch: 9 }); await new Promise((r) => setTimeout(r, 500));
-    const lines = [...v.contentEl.querySelectorAll('.cm-line')];
-    const plain = lines.find((l) => l.textContent.trim() === '普通一行字');
-    const pr = document.createRange(); pr.selectNodeContents(plain); const p0 = pr.getClientRects()[0];
-    return { fontSize: getComputedStyle(v.contentEl.querySelector('.cm-content')).fontSize, plainTextLeft: Math.round(p0.left * 10) / 10,
-      tasks: lines.filter((l) => l.querySelector('input.task-list-item-checkbox')).map((l) => {
-        const b = l.querySelector('input.task-list-item-checkbox').getBoundingClientRect();
-        const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); let t, first = null;
-        while ((t = w.nextNode())) { if (t.textContent.trim() && !t.parentElement.closest('.cm-formatting-list, .task-list-label')) { first = t; break; } }
-        const r = document.createRange(); const i = first.textContent.search(/\\S/); r.setStart(first, i); r.setEnd(first, i + 1); const c = r.getBoundingClientRect();
-        const cs = getComputedStyle(l.querySelector('input.task-list-item-checkbox'));
-        return { text: l.textContent.trim(), active: l.classList.contains('cm-active'), boxLeftFromPlainText: Math.round((b.left - p0.left) * 10) / 10, boxSize: Math.round(b.width * 10) / 10,
-          gapBoxToText: Math.round((c.left - b.right) * 10) / 10, boxMidMinusTextMid: Math.round(((b.top + b.bottom) / 2 - (c.top + c.bottom) / 2) * 10) / 10,
-          border: cs.borderColor, radius: cs.borderRadius, html: l.outerHTML.slice(0, 900) };
-      }) };`);
-  fs.writeFileSync(`${out}/obsidian待办框.json`, JSON.stringify(obsTask, null, 1));
-  ok(!!obsTask && Array.isArray(obsTask.tasks), 'Obsidian 的待办框量好了（结果在 obsidian待办框.json）', obsTask && JSON.stringify(obsTask.tasks.map((x) => [x.text, x.active, x.boxLeftFromPlainText, x.boxSize, x.gapBoxToText, x.boxMidMinusTextMid])));
-  await shot('obsidian待办框');
+  // 9. 记住看到哪里：PDF 滚到第 2 页中间、关掉、再打开 → 还在第 2 页中间；笔记滚到第 120 行附近、关掉、再打开 → 还在那里
+  await run(`app.workspace.getLeavesOfType('onenote-pdfium').forEach((l) => l.detach()); await app.workspace.getLeaf(false).setViewState({ type: 'onenote-pdfium', state: { file: '资料/测试.pdf' }, active: true }); return 1`);
+  await sleep(4000);
+  const pdfAt = await run(`${V} v.scroller.scrollTop = v.tops[1] + v.pages[1].h * v.k * 0.5; v.scroller.dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, 1200)); return { top: Math.round(v.scroller.scrollTop), k: v.k, rec: app.plugins.plugins['onenote-layout'].settings.readPos['资料/测试.pdf'] }`);
+  await run(`app.workspace.getLeavesOfType('onenote-pdfium').forEach((l) => l.detach()); return 1`);
+  await sleep(1500);
+  await run(`await app.workspace.getLeaf(false).setViewState({ type: 'onenote-pdfium', state: { file: '资料/测试.pdf' }, active: true }); return 1`);
+  await sleep(4000);
+  const pdfBack = await run(`${V} return { top: Math.round(v.scroller.scrollTop), k: v.k }`);
+  ok(Math.abs(pdfBack.top - pdfAt.top) < 4 && Math.abs(pdfBack.k - pdfAt.k) < 0.001, 'PDF 关掉再打开：回到上次看的第 2 页中间，缩放也一样', `${JSON.stringify(pdfAt)} → ${JSON.stringify(pdfBack)}`);
+  await shot('记住位置-pdf');
+
+  const longText = Array.from({ length: 300 }, (_, i) => `第 ${i + 1} 行：一段很长的笔记文字，用来试记住看到哪里。`).join('\n\n');
+  await run(`await app.vault.create('长笔记.md', ${JSON.stringify(longText)}); return 1`);
+  await run(`const l = app.workspace.getLeaf('tab'); await l.openFile(app.vault.getAbstractFileByPath('长笔记.md')); return 1`);
+  await sleep(2000);
+  await run(`app.workspace.activeLeaf.view.setEphemeralState({ scroll: 240 }); return 1`);
+  await sleep(3500);   // 每 2 秒记一次
+  const mdAt = await run(`return { scroll: app.workspace.activeLeaf.view.getEphemeralState().scroll, rec: app.plugins.plugins['onenote-layout'].settings.readPos['长笔记.md'] }`);
+  await run(`app.workspace.activeLeaf.detach(); return 1`);
+  await sleep(1000);
+  await run(`const l = app.workspace.getLeaf('tab'); await l.openFile(app.vault.getAbstractFileByPath('长笔记.md')); return 1`);
+  await sleep(1500);
+  const mdBack = await run(`return app.workspace.activeLeaf.view.getEphemeralState().scroll`);
+  ok(mdAt.rec && Math.abs(mdBack - mdAt.scroll) < 3, '笔记关掉再打开：回到上次看的那一行', `${JSON.stringify(mdAt)} → ${mdBack}`);
+  await shot('记住位置-笔记');
 
   ok(errors.length === 0, '没有报错', errors.join(' | '));
   fs.writeFileSync(`${out}/pdf注释结果.txt`, results.join('\n') + '\n');
