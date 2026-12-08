@@ -50,7 +50,9 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await sleep(3000);
   ok(await run(`return app.workspace.activeLeaf.view.getViewType()`) === 'onenote-pdfium', '点开 PDF：用新阅读器打开');
   ok(await run(`return !document.querySelector('.onl-pv-bar [aria-label*="原来的"]')`), '工具栏上没有"换回原来的 PDF 阅读器"');
-  await run(`const l = app.workspace.getLeaf('tab'); await l.setViewState({ type: 'pdf', state: { file: '资料/测试.pdf' } }); app.plugins.plugins['onenote-layout'].applyPdfReader(); return 1`);
+  await run(`const l = app.workspace.getLeaf('tab'); await l.setViewState({ type: 'pdf', state: { file: '资料/测试.pdf' } }); return 1`);
+  await sleep(3000);   // 等 Obsidian 自带的阅读器把文件读完（读到一半关掉它，它自己会报 Transport destroyed）
+  await run(`app.plugins.plugins['onenote-layout'].applyPdfReader(); return 1`);
   await sleep(2500);
   ok(await run(`return app.workspace.getLeavesOfType('pdf').length`) === 0, '开着的旧阅读器窗口换成了新阅读器');
   await run(`app.workspace.getLeavesOfType('onenote-pdfium').forEach((l) => l.detach()); return 1`);
