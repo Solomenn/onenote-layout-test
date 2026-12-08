@@ -237,7 +237,9 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   ok(await run(`return window.getSelection().toString().trim()`) === 'Large', '双击一个词：选中这个词', await run(`return window.getSelection().toString()`));
 
   // 9. 记住看到哪里：PDF 滚到第 2 页中间、关掉、再打开 → 还在第 2 页中间；笔记滚到第 120 行附近、关掉、再打开 → 还在那里
-  await run(`app.workspace.getLeavesOfType('onenote-pdfium').forEach((l) => l.detach()); await app.workspace.getLeaf(false).setViewState({ type: 'onenote-pdfium', state: { file: '资料/测试.pdf' }, active: true }); return 1`);
+  await run(`app.workspace.getLeavesOfType('onenote-pdfium').forEach((l) => l.detach()); return 1`);
+  await sleep(1500);
+  await run(`await app.workspace.getLeaf(false).setViewState({ type: 'onenote-pdfium', state: { file: '资料/测试.pdf' }, active: true }); return 1`);
   await sleep(4000);
   const pdfAt = await run(`${V} v.scroller.scrollTop = v.tops[1] + v.pages[1].h * v.k * 0.5; v.scroller.dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, 1200)); return { top: Math.round(v.scroller.scrollTop), k: v.k, rec: app.plugins.plugins['onenote-layout'].settings.readPos['资料/测试.pdf'] }`);
   await run(`app.workspace.getLeavesOfType('onenote-pdfium').forEach((l) => l.detach()); return 1`);
