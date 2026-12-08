@@ -1527,8 +1527,7 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-tab.onl-inline-new { display: inline-flex; align-items: center; min-width: 190px; background: var(--onl-active, #eee); }
 .onl-sec.onl-sec-child { padding-left: calc(48 * var(--onl-u, 1px)); }
 
-/* PDF 新阅读器里的注释（文字框、贴进来的图片）：位置、大小、字号都写成"点 × --total-scale-factor"，放大缩小时一起变 */
-.onl-pv-scroll.is-note .onl-pv-page { cursor: text; }
+/* PDF 新阅读器里的便笺（文字框、贴进来的图片）：位置、大小、字号都写成"点 × --total-scale-factor"，放大缩小时一起变；文字框的颜色、字号写在它自己的 style 上（PdfiumView.noteEl 的 paint） */
 .onl-pv-note { position: absolute; z-index: 20; box-sizing: border-box; }
 .onl-pv-note.is-text {
   font-size: calc(var(--total-scale-factor) * 10.5px); line-height: 1.45; color: #2b2a26;

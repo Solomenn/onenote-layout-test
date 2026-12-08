@@ -112,11 +112,11 @@ const DEFAULT_SETTINGS = {
   outlineWidth: null,   // 悬浮目录面板多宽（像素）：null 表示默认 280；拖面板的左右边或四个角时改
   pdfOutlinePos: null,  // PDF 窗口的悬浮目录放在哪里：和 outlinePos 一样，只是 PDF 窗口单独记一个（读书时左 PDF、右笔记两个目录可以各放各的）
   pdfHighlights: {},    // PDF 里单独的高亮（不写进笔记）：PDF 文件路径 → [{ id, page: 第几页, sel: [起始段号, 段内第几个字, 结束段号, 段内第几个字], color: 'yellow' 等, text: 那段字 }]
-  pdfNotes: {},        // PDF 页面上的注释（文字框、贴进来的图片）：PDF 文件路径 → [{ id, page: 第几页（从 1 数）, kind: 'text' 或 'image', x, y: 左上角离这一页左上角多远（PDF 点）, w: 宽（点）, h: 图片的高（点；文字框的高跟着字走，不记）, text: 文字框里的字, src: 图片在笔记库里的路径 }]
+  pdfNotes: {},        // PDF 页面上的便笺（文字框、贴进来的图片）：PDF 文件路径 → [{ id, page: 第几页（从 1 数）, kind: 'text' 或 'image', x, y: 左上角离这一页左上角多远（PDF 点）, w: 宽（点）, h: 高（点；文字框的字多了会比这个高）, text: 文字框里的字, color: 颜色（STICKY_COLORS 里第几个，默认 0 黄色）, fs: 字号（点，默认 10.5）, src: 图片在笔记库里的路径 }]
   hlColor: 'yellow',
   lastExcerptPath: '',  // 上次"链接到笔记"写进的是哪篇笔记（路径）：PDF 旁边没开着笔记、又不是导入的书时，写进这一篇的最后    // 右键"高亮"用的颜色：上次在"高亮颜色"里选的那个
   newPdfReader: true,   // 打开 PDF 时用新阅读器（PdfiumView）；false = 用 Obsidian 自带的阅读器（pdf.js）
-  pvTool: 'hand',       // 新阅读器里左键按下去：'hand' 拖动页面（默认），'select' 选字，'marker' 荧光笔，'note' 注释（点空白处放一个文字框）
+  pvTool: 'hand',       // 新阅读器里左键按下去：'hand' 拖动页面（默认），'select' 选字，'marker' 荧光笔
   outlineWinPinned: true, // 目录小窗口的图钉：true（默认）= 一直在所有窗口最前面、不会自动隐藏；false = 和 Obsidian 同一层，焦点离开 Obsidian 时隐藏
   outlinePdfWinSize: null, // PDF 目录单独小窗口的大小，和 outlineWinSize 一样，只是 PDF 的目录小窗口单独记
   outlineLastPath: '',  // 笔记目录小窗口上次显示的是哪篇笔记（路径）：Obsidian 刚启动、看得见的窗口里没有笔记时，显示这一篇的目录
@@ -2602,7 +2602,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       for (const [k, v] of Object.entries(this.settings.pdfHighlights)) next[swap(k)] = v;
       this.settings.pdfHighlights = next;
     }
-    // PDF 改名、移走 → 它上面的注释也跟着换到新路径
+    // PDF 改名、移走 → 它上面的便笺也跟着换到新路径
     if (this.settings.pdfNotes) {
       const next = {};
       for (const [k, v] of Object.entries(this.settings.pdfNotes)) next[swap(k)] = v;
@@ -7973,6 +7973,7 @@ Object.assign(module.exports.prototype, {
   // 例：只想标一下重点 → 选字、右键"高亮"；以后想记进笔记 → 右键那块高亮"链接到笔记"
   onPdfContextMenu(e) {
     if (!(e.target instanceof Element) || !e.target.closest('.workspace-leaf-content[data-type="pdf"], .workspace-leaf-content[data-type="onenote-pdfium"]')) return;
+    if (e.target.closest('.onl-pv-note')) return; // 在便笺上右键、选字：便笺自己管（见 PdfiumView.noteEl），不出高亮、摘录
     const info = this.pdfSelection();
     const hit = info ? null : this.hlHitAt(e);
     if (!info && !hit) return;
@@ -8129,6 +8130,7 @@ Object.assign(module.exports.prototype, {
   // 在 PDF 里松开鼠标、选中了文字 → 在选区上方出现一个小小的"摘录"按钮
   onPdfMouseUp(e) {
     if (!(e.target instanceof Element) || !e.target.closest('.workspace-leaf-content[data-type="pdf"], .workspace-leaf-content[data-type="onenote-pdfium"]')) return;
+    if (e.target.closest('.onl-pv-note')) return; // 在便笺上右键、选字：便笺自己管（见 PdfiumView.noteEl），不出高亮、摘录
     if (e.target.closest('.onl-pv-scroll.is-marker')) { this.hideExcerptButton(); return; } // 新阅读器的荧光笔模式：松开就高亮了，不出"摘录"按钮
     setTimeout(() => {
       const info = this.pdfSelection();
@@ -10492,7 +10494,6 @@ class PdfiumView extends FileView {
       });
       m.showAtMouseEvent(e);
     });
-    this.noteBtn = btn('message-square-plus', '注释：点页面空白处放一个文字框，打字；⌘V 贴图片（手形工具时双击空白处也行）', () => this.setTool('note'));
     bar.createDiv('onl-pv-sep');
     btn('minus', '缩小', () => this.zoomTo(this.targetK() / 1.15));
     this.zoomLabel = bar.createSpan({ cls: 'onl-pv-zoom', text: '' });
@@ -10521,19 +10522,18 @@ class PdfiumView extends FileView {
   }
 
   applyTool() {
+    if (this.plugin.settings.pvTool === 'note') this.plugin.settings.pvTool = 'hand'; // 以前的版本有过"注释"工具，现在改成右键添加便笺
     const tool = this.plugin.settings.pvTool || 'hand';
     const color = this.plugin.settings.hlColor || 'yellow';
     if (this.selBtn) {
       this.selBtn.toggleClass('is-active', tool === 'select');
       this.handBtn.toggleClass('is-active', tool === 'hand');
       this.markBtn.toggleClass('is-active', tool === 'marker');
-      if (this.noteBtn) this.noteBtn.toggleClass('is-active', tool === 'note');
       this.markBtn.style.color = hlSolid(color); // 荧光笔按钮的图标是现在的颜色
     }
     if (this.scroller) {
       this.scroller.toggleClass('is-hand', tool === 'hand');
       this.scroller.toggleClass('is-marker', tool === 'marker');
-      this.scroller.toggleClass('is-note', tool === 'note');
       this.scroller.style.setProperty('--onl-marker', HL_COLORS[color] || HL_COLORS.yellow); // 荧光笔拖选时，选区就是这个颜色
     }
   }
@@ -10562,7 +10562,7 @@ class PdfiumView extends FileView {
     let grab = null, space = false;
     // 拖动页面时不让浏览器开始选字：选字是从 mousedown 开始的（pointerdown 上拦不住），所以 mousedown 也拦一下
     sc.addEventListener('mousedown', (e) => {
-      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 注释上按下去：让文字框能点进去打字，不当成拖页面
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 便笺上按下去：让文字框能点进去打字，不当成拖页面
       const hand = (this.plugin.settings.pvTool || 'hand') === 'hand';
       if (e.button === 1 || (e.button === 0 && (hand || space))) e.preventDefault();
     }, true);
@@ -10636,7 +10636,7 @@ class PdfiumView extends FileView {
       this.zoomTo(this.targetK() * Math.exp(-e.deltaY * (e.ctrlKey ? 0.002 : 0.001)), [e.clientX - r.left, e.clientY - r.top]);
     }, { passive: false });
     sc.addEventListener('keydown', (e) => {
-      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 在注释里打字：空格、方向键都是打字用的，不翻页、不拖动
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 在便笺里打字：空格、方向键都是打字用的，不翻页、不拖动
       if (e.key === ' ' && !space) { space = true; sc.addClass('is-space'); e.preventDefault(); }
       else if (e.key === 'ArrowLeft') { this.goToPage(this.curPage - 1); e.preventDefault(); }
       else if (e.key === 'ArrowRight') { this.goToPage(this.curPage + 1); e.preventDefault(); }
@@ -10962,17 +10962,18 @@ class PdfiumView extends FileView {
   //   所以原来摘录的链接（selection=段号,字号,段号,字号）在这里也指向同一段字
   //   什么时候铺：滚动停下 0.25 秒以后（铺一页要量每段字的宽度，滚动时铺会卡），一次铺一页，先铺屏幕上的页、再铺上下各一页
   //   铺好一页 → 发 textlayerrendered，插件在这一页画划重点；这一页有等着闪的选区（链接跳转）→ 闪一下
-  // ---------- 注释：页面上的文字框和贴进来的图片 ----------
-  // 存在 settings.pdfNotes[这份 PDF 的路径] 里（格式见 DEFAULT_SETTINGS），位置和大小用 PDF 的点记：
+  // ---------- 便笺：PDF 页面上的文字框和贴进来的图片 ----------
+  // 存在 settings.pdfNotes[这份 PDF 的路径] 里（格式见 DEFAULT_SETTINGS），位置、大小、字号都用 PDF 的点记：
   //   画到屏幕上 = 点 × k（CSS 里写成 calc(var(--total-scale-factor) * 点数px)，放大缩小时浏览器自己跟着变，不用重画）
   // 怎么加：
-  //   注释工具（工具栏上的 💬+）点页面空白处，或者手形工具时双击空白处 → 在那一点放一个空文字框，光标在里面，直接打字
-  //   ⌘V：剪贴板里是图片 → 图片存进附件文件夹（照 Obsidian 的"新附件的默认位置"），贴在最后一次点的地方；是字 → 放一个写着这些字的文字框
+  //   页面上（不在高亮、选中的字上）右键 → "添加便笺"：在右键的地方放一个空文字框，光标在里面，直接打字
+  //   右键 → "粘贴图片"，或者点一下页面再 ⌘V：剪贴板里的图片存进附件文件夹（照 Obsidian 的"新附件的默认位置"），贴在那里
+  //   ⌘V 时剪贴板里是字 → 放一个写着这些字的文字框
   // 怎么改：
   //   文字框里点一下就能打字；打完点别处；字全删光再点别处 → 这个文字框没了
-  //   鼠标移到注释上，右上角出现 ⠿：按住拖动；右下角的小角：按住拖，改宽度（图片按原来的比例一起改高）
-  //   右键注释 → 删除；图片点一下选中，按 Delete 或 Backspace 也删
-  // 例：在第 3 页右边空白处点一下，打"这里的推导见附录 B" → 第 3 页那里多一个黄底的小框；放大到 200%，框和字一起变大，还在原处
+  //   鼠标移到便笺上，右上角出现 ⠿：按住拖动（图片按住哪里都行）；右下角的小角：按住拖，改宽和高（图片按原来的比例）
+  //   右键便笺 → 颜色（和桌面便笺一样的 7 种）、字号（小、中、大、特大）、删除；图片点一下选中，按 Delete 或 Backspace 也删
+  // 例：在第 3 页右边空白处右键 → 添加便笺，打"这里的推导见附录 B" → 第 3 页那里多一个黄色小框；放大到 200%，框和字一起变大，还在原处
   notesOf() {
     if (!this.file) return [];
     const all = this.plugin.settings.pdfNotes || (this.plugin.settings.pdfNotes = {});
@@ -10985,7 +10986,7 @@ class PdfiumView extends FileView {
     this.plugin.saveSoon();
   }
 
-  // 每页上的注释都重新放一遍（打开 PDF、页面重新搭好以后）
+  // 每页上的便笺都重新放一遍（打开 PDF、页面重新搭好以后）
   drawNotes() {
     if (!this.docEl) return;
     this.docEl.querySelectorAll('.onl-pv-note').forEach((el) => el.remove());
@@ -11004,7 +11005,7 @@ class PdfiumView extends FileView {
     return null;
   }
 
-  // 在页面上放好 n 这条注释的 div，返回它
+  // 在页面上放好 n 这条便笺的 div，返回它
   noteEl(n) {
     const pageEl = this.pageEls[n.page - 1];
     if (!pageEl) return null;
@@ -11012,9 +11013,19 @@ class PdfiumView extends FileView {
     const px = (v) => `calc(var(--total-scale-factor) * ${v}px)`;
     const place = () => {
       el.style.left = px(n.x); el.style.top = px(n.y); el.style.width = px(n.w);
+      // 图片：高就是记下的高；文字框：至少这么高，字多了往下长，不会被切掉
       if (n.kind === 'image') el.style.height = px(n.h);
+      else el.style.minHeight = n.h ? px(n.h) : '';
+    };
+    // 文字框的颜色、字号：颜色照桌面便笺（STICKY_COLORS），纸色做底、色块的颜色做边
+    const paint = () => {
+      if (n.kind !== 'text') return;
+      const c = STICKY_COLORS[n.color || 0] || STICKY_COLORS[0];
+      el.style.background = c.paper; el.style.borderColor = c.swatch; el.style.color = c.ink;
+      el.style.fontSize = px(n.fs || 10.5);
     };
     place();
+    paint();
     const remove = () => {
       const list = this.notesOf();
       const i = list.indexOf(n);
@@ -11055,7 +11066,7 @@ class PdfiumView extends FileView {
       e.preventDefault(); e.stopPropagation();
       if (n.kind === 'image') el.focus({ preventScroll: true });
       const k = this.k, pg = this.pages[n.page - 1];
-      const st = { cx: e.clientX, cy: e.clientY, x: n.x, y: n.y, w: n.w, h: n.h || 0 };
+      const st = { cx: e.clientX, cy: e.clientY, x: n.x, y: n.y, w: n.w, h: n.kind === 'image' ? n.h : el.offsetHeight / k };
       el.addClass('is-dragging');
       const move = (ev) => {
         const dx = (ev.clientX - st.cx) / k, dy = (ev.clientY - st.cy) / k;
@@ -11064,7 +11075,9 @@ class PdfiumView extends FileView {
           n.y = Math.max(0, Math.min(pg.h - 10, st.y + dy));
         } else {
           n.w = Math.max(24, Math.min(pg.w - n.x, st.w + dx));
+          // 图片：高按原来的比例跟着宽变；文字框：高跟着往下拖的距离变（从现在看到的高开始算）
           if (n.kind === 'image') n.h = st.h * n.w / st.w;
+          else n.h = Math.max(14, Math.min(pg.h - n.y, st.h + dy));
         }
         place();
       };
@@ -11080,13 +11093,29 @@ class PdfiumView extends FileView {
     grip.addEventListener('pointerdown', (e) => drag(e, 'move'));
     size.addEventListener('pointerdown', (e) => drag(e, 'size'));
     if (n.kind === 'image') el.addEventListener('pointerdown', (e) => { if (e.target === img || e.target === el) drag(e, 'move'); });
-    // 注释上按下去：不当成拖页面、不开始选字
+    // 便笺上按下去：不当成拖页面、不开始选字
     el.addEventListener('pointerdown', (e) => e.stopPropagation());
     el.addEventListener('dblclick', (e) => e.stopPropagation());
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault(); e.stopPropagation();
       const m = new Menu();
-      m.addItem((i) => i.setTitle('删除这条注释').setIcon('trash-2').onClick(remove));
+      if (n.kind === 'text') {
+        // 颜色：7 种，现在的那种打勾
+        STICKY_COLORS.forEach((c, ci) => m.addItem((i) => {
+          i.setTitle(['黄色', '绿色', '粉色', '紫色', '蓝色', '灰色', '深灰'][ci]).setChecked((n.color || 0) === ci)
+            .onClick(() => { n.color = ci; paint(); this.saveNotes(); });
+          const dot = i.dom.querySelector('.menu-item-icon');
+          if (dot) dot.innerHTML = `<span class="onl-menu-dot" style="background:${c.swatch}"></span>`;
+        }));
+        m.addSeparator();
+        this.plugin.addSubmenu(m, '字号', 'type', e, (sub) => {
+          for (const [name, fs] of [['小', 9], ['中', 10.5], ['大', 13], ['特大', 16]]) {
+            sub.addItem((i) => i.setTitle(name).setChecked((n.fs || 10.5) === fs).onClick(() => { n.fs = fs; paint(); this.saveNotes(); }));
+          }
+        });
+        m.addSeparator();
+      }
+      m.addItem((i) => { i.setTitle('删除这张便笺').setIcon('trash-2').onClick(remove); if (i.setWarning) i.setWarning(true); });
       m.showAtMouseEvent(e);
     });
     return el;
@@ -11095,7 +11124,7 @@ class PdfiumView extends FileView {
   // 在 at（{ page, x, y }，点）放一个文字框，里面是 text；光标放进去
   addTextNote(at, text) {
     const pg = this.pages[at.page - 1];
-    const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: at.page, kind: 'text',
+    const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: at.page, kind: 'text', color: 0, fs: 10.5,
       x: Math.max(0, Math.min(at.x, pg.w - 40)), y: Math.max(0, Math.min(at.y, pg.h - 16)), w: Math.min(180, pg.w - Math.min(at.x, pg.w - 40)), text: text || '' };
     this.notesOf().push(n);
     const el = this.noteEl(n);
@@ -11137,9 +11166,9 @@ class PdfiumView extends FileView {
     }
   }
 
-  // 注释用到的鼠标、键盘：
-  //   注释工具时点页面（不在注释上）→ 在那里放文字框；手形工具时双击页面空白处 → 也放
+  // 便笺用到的鼠标、键盘：
   //   在页面上按下鼠标 → 记下位置（lastNoteAt），⌘V 贴图片就贴在那里；没点过 → 贴在屏幕中间那一页的左上角附近
+  //   页面上右键（没落在便笺、高亮、选中的字上：那些有自己的菜单）→ 菜单："添加便笺"、"粘贴图片"
   //   ⌘V（不是在文字框里）：图片 → 贴图；字 → 放一个写着这些字的文字框
   bindNotes() {
     const sc = this.scroller;
@@ -11148,17 +11177,24 @@ class PdfiumView extends FileView {
       const at = this.pointAt(e.clientX, e.clientY);
       if (at) this.lastNoteAt = at;
     }, true);
-    sc.addEventListener('click', (e) => {
-      if (this.plugin.settings.pvTool !== 'note' || e.button !== 0) return;
-      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
+    sc.addEventListener('contextmenu', (e) => {
+      if (e.defaultPrevented || (e.target.closest && e.target.closest('.onl-pv-note'))) return;
       const at = this.pointAt(e.clientX, e.clientY);
-      if (at) this.addTextNote(at);
-    });
-    sc.addEventListener('dblclick', (e) => {
-      if ((this.plugin.settings.pvTool || 'hand') !== 'hand') return;
-      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
-      const at = this.pointAt(e.clientX, e.clientY);
-      if (at) { e.preventDefault(); this.addTextNote(at); }
+      if (!at) return;
+      e.preventDefault();
+      this.lastNoteAt = at;
+      const m = new Menu();
+      m.addItem((i) => i.setTitle('添加便笺').setIcon('sticky-note').onClick(() => this.addTextNote(at)));
+      m.addItem((i) => i.setTitle('粘贴图片').setIcon('image-plus').onClick(async () => {
+        try {
+          for (const item of await navigator.clipboard.read()) {
+            const type = item.types.find((t) => t.startsWith('image/'));
+            if (type) { await this.addImageNote(await item.getType(type), at); return; }
+          }
+        } catch (err) { /* 读不了剪贴板 → 当作没有图片 */ }
+        new Notice('剪贴板里没有图片');
+      }));
+      m.showAtMouseEvent(e);
     });
     sc.addEventListener('paste', (e) => {
       if (e.target.closest && e.target.closest('.onl-pv-note')) return;

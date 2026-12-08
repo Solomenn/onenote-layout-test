@@ -53,12 +53,22 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await sleep(1500);
   const p1 = await run(`${V} const r = v.pageEls[0].getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }`);
 
-  // 2. 点工具栏上的注释按钮，在第 1 页右边空白处点一下，打字
-  await run(`${V} v.noteBtn.click(); return 1`);
+  // 右键 (x, y)，点菜单里叫 title 的那一项；返回菜单里有哪些项
+  const rightMenu = async (x, y, title) => {
+    await mouse('mousePressed', x, y, 'right', 2, 1); await mouse('mouseReleased', x, y, 'right', 0, 1);
+    await sleep(600);
+    const items = await run(`return [...document.querySelectorAll('.menu .menu-item-title')].map((x) => x.textContent)`);
+    if (title) await run(`const it = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === ${JSON.stringify(title)}); if (it) it.click(); return !!it`);
+    await sleep(500);
+    return items;
+  };
+  ok(await run(`${V} return !v.contentEl.querySelector('[aria-label^="注释"]')`), '工具栏上没有注释按钮（不是一种模式）');
+
+  // 2. 在第 1 页右边空白处右键 → 添加便笺，打字
   const ax = p1.l + p1.w * 0.62, ay = p1.t + 150;
-  await click(ax, ay);
-  await sleep(500);
-  ok(await run(`return !!document.activeElement?.closest('.onl-pv-note.is-text')`), '注释工具点空白处 → 出现文字框，光标在里面');
+  const items = await rightMenu(ax, ay, '添加便笺');
+  ok(items.includes('添加便笺') && items.includes('粘贴图片'), '页面空白处右键：菜单里有"添加便笺""粘贴图片"', JSON.stringify(items));
+  ok(await run(`return !!document.activeElement?.closest('.onl-pv-note.is-text')`), '点"添加便笺" → 出现文字框，光标在里面');
   await send('Input.insertText', { text: '这里是我的注释 note' });
   await sleep(300);
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
@@ -66,9 +76,34 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await send('Input.insertText', { text: '第二行 空格 ← →' });
   await sleep(300);
   await shot('pdf注释-1-打字');
+  // 右键便笺 → 绿色；再右键 → 字号 → 大
+  const tb = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { x: r.left + 15, y: r.top + 10, h: r.height }`);
+  const nItems = await rightMenu(tb.x, tb.y, '绿色');
+  ok(nItems.includes('绿色') && nItems.includes('字号') && nItems.includes('删除这张便笺'), '右键便笺：颜色、字号、删除', JSON.stringify(nItems));
+  ok(await run(`return getComputedStyle(document.querySelector('.onl-pv-note.is-text')).backgroundColor`) === 'rgb(228, 249, 224)', '换成绿色：底色变绿');
+  await mouse('mousePressed', tb.x, tb.y, 'right', 2, 1); await mouse('mouseReleased', tb.x, tb.y, 'right', 0, 1);
+  await sleep(600);
+  const fz = await run(`return (() => { const r = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '字号').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+  await mouse('mouseMoved', fz.x, fz.y); await sleep(200);
+  await click(fz.x, fz.y); await sleep(700);
+  await run(`const it = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '大'); if (it) it.click(); return !!it`);
+  await sleep(500);
+  const tb2 = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { h: r.height }`);
+  ns = await notes();
+  ok(ns[0].fs === 13 && tb2.h > tb.h, '字号 → 大：字变大、框跟着变高', `fs ${ns[0].fs}，高 ${Math.round(tb.h)} → ${Math.round(tb2.h)}`);
+  await run(`document.activeElement?.blur?.(); return 1`);
+  await shot('pdf注释-1b-绿色大字');
   let ns = await notes();
   ok(ns.length === 1 && ns[0].text === '这里是我的注释 note\n第二行 空格 ← →', '打的字记下来了（空格、换行、方向键都是打字，不翻页）', JSON.stringify(ns));
   ok(await run(`${V} return v.curPage === 0`), '打字时没有翻页');
+  // 第 2 页：右键 → 粘贴图片（剪贴板里先放一张图）
+  execSync(`osascript -e 'set the clipboard to (read (POSIX file "${png}") as «class PNGf»)'`);
+  const p2 = await run(`${V} v.pageEls[1].scrollIntoView(); await new Promise((r) => setTimeout(r, 600)); const r = v.pageEls[1].getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width }`);
+  await rightMenu(p2.l + p2.w * 0.6, p2.t + 120, '粘贴图片');
+  await sleep(2000);
+  ok((await notes()).some((x) => x.kind === 'image' && x.page === 2), '第 2 页右键 → 粘贴图片：贴上了', JSON.stringify((await notes()).filter((x) => x.page === 2)));
+  await run(`${V} v.scroller.scrollTop = 0; return 1`);
+  await sleep(600);
 
   // 3. Esc 退出，点一下页面别处（选中位置），⌘V 贴图片
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -111,6 +146,12 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await sleep(300);
   const t2 = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { t: r.top }`);
   ok(Math.abs(t2.t - (t.t + 50)) < 4, '按住文字框右上角的 ⠿ 拖：位置跟着挪', `${Math.round(t.t)} → ${Math.round(t2.t)}`);
+  const t4 = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { r: r.right, b: r.bottom, l: r.left, t: r.top, w: r.width, h: r.height }`);
+  await mouse('mouseMoved', t4.l + 20, t4.t + 8); await sleep(200);
+  await dragBy(t4.r - 4, t4.b - 4, -40, 60);
+  await sleep(300);
+  const t5 = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { w: r.width, h: r.height }`);
+  ok(Math.abs(t5.w - t4.w + 40) < 4 && Math.abs(t5.h - t4.h - 60) < 4, '文字框拖右下角：宽和高都能改', `${Math.round(t4.w)}×${Math.round(t4.h)} → ${Math.round(t5.w)}×${Math.round(t5.h)}`);
   await shot('pdf注释-3-改大小和挪');
 
   // 5. 放大到 1.5 倍：注释跟着页面一起变大，还在页面上同一处
@@ -126,16 +167,16 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await sleep(1500);
   await run(`await app.workspace.getLeaf(false).setViewState({ type: 'onenote-pdfium', state: { file: '资料/测试.pdf' }, active: true }); return 1`);
   await sleep(4000);
-  ok(await run(`return document.querySelectorAll('.onl-pv-note').length`) === 2, '关掉再打开：两条注释都还在');
+  ok(await run(`return document.querySelectorAll('.onl-pv-note').length`) === 3, '关掉再打开：三张便笺都还在（颜色、字号、大小也在）', await run(`const el = document.querySelector('.onl-pv-note.is-text'); return getComputedStyle(el).backgroundColor + ' ' + el.style.fontSize`));
   await shot('pdf注释-5-重新打开');
 
   // 7. 右键文字框 → 删除
   const t3 = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { x: r.left + 10, y: r.top + 10 }`);
   await mouse('mousePressed', t3.x, t3.y, 'right', 2, 1); await mouse('mouseReleased', t3.x, t3.y, 'right', 0, 1);
   await sleep(500);
-  await run(`const it = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.includes('删除这条注释')); if (it) it.click(); return !!it`);
+  await run(`const it = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.includes('删除这张便笺')); if (it) it.click(); return !!it`);
   await sleep(500);
-  ok((await notes()).length === 1, '右键 → 删除这条注释：只剩图片');
+  ok((await notes()).filter((x) => x.kind === 'text').length === 0, '右键 → 删除这张便笺：文字框没了，图片还在');
 
   ok(errors.length === 0, '没有报错', errors.join(' | '));
   fs.writeFileSync(`${out}/pdf注释结果.txt`, results.join('\n') + '\n');
