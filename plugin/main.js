@@ -115,7 +115,6 @@ const DEFAULT_SETTINGS = {
   pdfNotes: {},        // PDF 页面上的便笺（文字框、贴进来的图片）：PDF 文件路径 → [{ id, page: 第几页（从 1 数）, kind: 'text' 或 'image', x, y: 左上角离这一页左上角多远（PDF 点）, w: 宽（点）, h: 高（点；文字框的字多了会比这个高）, text: 文字框里的字, color: 颜色（STICKY_COLORS 里第几个，默认 0 黄色）, fs: 字号（点，默认 10.5）, src: 图片在笔记库里的路径 }]
   hlColor: 'yellow',
   lastExcerptPath: '',  // 上次"链接到笔记"写进的是哪篇笔记（路径）：PDF 旁边没开着笔记、又不是导入的书时，写进这一篇的最后    // 右键"高亮"用的颜色：上次在"高亮颜色"里选的那个
-  newPdfReader: true,   // 打开 PDF 时用新阅读器（PdfiumView）；false = 用 Obsidian 自带的阅读器（pdf.js）
   pvTool: 'hand',       // 新阅读器里左键按下去：'hand' 拖动页面（默认），'select' 选字，'marker' 荧光笔
   outlineWinPinned: true, // 目录小窗口的图钉：true（默认）= 一直在所有窗口最前面、不会自动隐藏；false = 和 Obsidian 同一层，焦点离开 Obsidian 时隐藏
   outlinePdfWinSize: null, // PDF 目录单独小窗口的大小，和 outlineWinSize 一样，只是 PDF 的目录小窗口单独记
@@ -229,7 +228,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.repairMainTabs(), 800));
     // 新阅读器开着时：界面摆好 3 秒后在后台先备好一个引擎线程，第一次打开 PDF 也不用等引擎启动（见 takePdfWorker）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => {
-      if (this.settings.newPdfReader === false) return;
       const pool = (this._pdfPool = this._pdfPool || []);
       if (!pool.length) pool.push(this.newPdfWorker());
     }, 3000));
@@ -309,6 +307,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerView(OUTLINE_PDF_VIEW, (leaf) => new OutlineWindowView(leaf, this, 'pdf'));
     this.registerView(PDFIUM_VIEW, (leaf) => new PdfiumView(leaf, this));
     this.applyPdfReader();
+    // 上次关 Obsidian 时开着的 PDF 窗口要等界面恢复好才有：那时再查一遍，Obsidian 自带阅读器的窗口换成新阅读器
+    this.app.workspace.onLayoutReady(() => this.applyPdfReader());
     this.register(() => { const vr = this.app.viewRegistry; if (vr && vr.typeByExtension && vr.typeByExtension.pdf === PDFIUM_VIEW) vr.typeByExtension.pdf = 'pdf'; });
     // 打开一篇笔记：它在笔记本里 → 左栏换到这个笔记本所在的那一栏，并记下这一页（存进设置，重开 Obsidian 也记得）；
     // 不在任何笔记本里 → 左栏不换边，也记下这一页
@@ -3192,13 +3192,17 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return `${file.basename}, page ${page}`;
   }
 
-  // 打开 PDF 时用哪个阅读器：settings.newPdfReader 为 true → 新阅读器，false → Obsidian 自带的
-  //   做法：改 Obsidian 记的"pdf 文件用哪种视图打开"（viewRegistry.typeByExtension.pdf）；插件停用时改回 'pdf'
-  //   点文件、点链接、插件自己打开 PDF 都走这里，所以都会用选中的那个阅读器
+  // PDF 一律用新阅读器（PdfiumView）打开，Obsidian 自带的阅读器（pdf.js 画页面，卡）不再用：
+  //   改 Obsidian 记的"pdf 文件用哪种视图打开"（viewRegistry.typeByExtension.pdf）；插件停用时改回 'pdf'
+  //   点文件、点链接、插件自己打开 PDF 都走这里
+  //   已经开着的 Obsidian 自带阅读器窗口（上次关 Obsidian 时开着、重启后恢复的）→ 原地换成新阅读器，同一份文件
   applyPdfReader() {
     const vr = this.app.viewRegistry;
-    if (!vr || !vr.typeByExtension) return;
-    vr.typeByExtension.pdf = this.settings.newPdfReader ? PDFIUM_VIEW : 'pdf';
+    if (vr && vr.typeByExtension) vr.typeByExtension.pdf = PDFIUM_VIEW;
+    for (const l of this.app.workspace.getLeavesOfType('pdf')) {
+      const f = l.view && l.view.file;
+      if (f) l.setViewState({ type: PDFIUM_VIEW, state: { file: f.path }, active: l === this.app.workspace.activeLeaf });
+    }
   }
 
   pdfViewerOf(leaf) {
@@ -4845,261 +4849,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return this._cjkFont;
   }
 
-  // 流畅阅读开关（见 pdfTools 里的 fastBtn）：
-  //   没开 → 在原来的阅读区上面盖一个 iframe，里面是 Edge 自带的 PDF 查看器，打开这个文件、翻到原来那一页；view.onlFast 记着 { el: iframe, file }
-  //   开着 → 拿掉 iframe，露出原来的查看器
-  togglePdfFast(view) {
-    if (view.onlFast) {
-      view.onlFast.el.remove();
-      view.onlFast = null;
-      view.containerEl.querySelectorAll('.onl-pdf-fastbtn').forEach((b) => b.removeClass('is-active'));
-      return;
-    }
-    const pv = this.pdfViewerOf(view.leaf);
-    const box = pv && pv.container;
-    if (!box || !view.file) return;
-    const page = pv.currentPageNumber || 1;
-    // 盖在 .pdf-container 上（工具栏下面整块阅读区，含左边的缩略图栏）；它里面那一层 pdf-content-container 的高度可能量出来是 0
-    const host = box.closest('.pdf-container') || box.parentElement;
-    host.addClass('onl-pdf-fasthost');
-    const el = host.createEl('iframe', { cls: 'onl-pdf-fast' });
-    el.src = `${this.app.vault.getResourcePath(view.file)}#page=${page}`;
-    view.onlFast = { el, file: view.file };
-  }
-
-  pdfTools(view) {
-    const pv = view.viewer && view.viewer.child && view.viewer.child.pdfViewer && view.viewer.child.pdfViewer.pdfViewer;
-    const box = pv && pv.container;
-    const nums = view.containerEl.querySelector('.pdf-toolbar .pdf-page-numbers');
-    if (!box || !nums) return;
-    if (!nums.parentElement.querySelector(':scope > .onl-pdf-tool')) {
-      const div = createDiv('pdf-toolbar-divider onl-pdf-tool');
-      const arrow = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '选字、翻页' } });
-      const hand = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '拖动、滚轮缩放' } });
-      // 第二种手形：滚轮一样放大缩小，但拖动只改上下（宽页放大后不会被横向拖跑）
-      const handV = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '手形（只上下拖）：滚轮缩放，拖动只改上下' } });
-      // 🔄 中文 / 中英对照 切换：同一个窗口里换文件，页码、比例、页内位置都不动
-      const nb0 = view.file ? this.notebookOf(view.file.parent) : null;
-      const ol0 = nb0 ? this.outlineOf(nb0) : null;
-      let swap = null;
-      if (ol0 && ol0.dualPdf && ol0.zhPdf) {
-        swap = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '切换：中文 / 中英对照（保持页码和比例）' } });
-        setIcon(swap, 'refresh-cw');
-        swap.onclick = () => this.togglePdfLang(view.leaf || this.app.workspace.getMostRecentLeaf());
-      }
-      // 显示 / 隐藏这本书配套的笔记本（书页），默认不显示
-      const noteBtn = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '显示/隐藏这本书的笔记本' } });
-      setIcon(noteBtn, 'notebook-pen');
-      noteBtn.onclick = () => this.toggleBookNote(view.leaf || this.app.workspace.getMostRecentLeaf());
-      noteBtn.toggleClass('is-active', !!this.settings.showBookNote);
-      // 流畅阅读：点一下，这个窗口改用 Edge 自带的 PDF 查看器看（从现在这一页开始）；再点一下回到原来的查看器
-      //   Edge 的查看器把页切成小块交给显卡画，拖动、滚动跟手；但插件看不到它里面：划重点、摘录、跟页、悬浮目录在它里面都不起作用
-      //   回到原来的查看器时停在点进去时的那一页（插件读不到你在 Edge 查看器里翻到了哪一页）
-      const fastBtn = createDiv({ cls: 'clickable-icon onl-pdf-tool onl-pdf-fastbtn', attr: { 'aria-label': '流畅阅读（Edge 查看器，划重点、摘录不可用）' } });
-      setIcon(fastBtn, 'zap');
-      // 新阅读器（PDFium 引擎，试用）：这个窗口换成新阅读器打开同一份 PDF（见 PdfiumView）
-      const newBtn = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '新阅读器（试用）' } });
-      setIcon(newBtn, 'book-open');
-      newBtn.onclick = () => { if (view.file) view.leaf.setViewState({ type: PDFIUM_VIEW, state: { file: view.file.path } }); };
-      fastBtn.onclick = () => { this.togglePdfFast(view); fastBtn.toggleClass('is-active', !!view.onlFast); };
-      setIcon(arrow, 'mouse-pointer-2');
-      setIcon(hand, 'hand');
-      setIcon(handV, 'arrow-up-down');
-      if (swap) nums.after(div, arrow, hand, handV, noteBtn, swap, fastBtn, newBtn);
-      else nums.after(div, arrow, hand, handV, noteBtn, fastBtn, newBtn);
-      const show = () => {
-        arrow.toggleClass('is-active', !view.onlHand);
-        hand.toggleClass('is-active', !!view.onlHand && !view.onlLockV);
-        handV.toggleClass('is-active', !!view.onlHand && !!view.onlLockV);
-        box.toggleClass('onl-pdf-hand', !!view.onlHand);
-        if (box._onlSetWheel) box._onlSetWheel(!!view.onlHand);
-      };
-      arrow.onclick = () => { view.onlHand = false; show(); };
-      hand.onclick = () => { view.onlHand = true; view.onlLockV = false; show(); };
-      handV.onclick = () => { view.onlHand = true; view.onlLockV = true; show(); };
-      show();
-    }
-    // 流畅阅读开着，但这个窗口换了文件（换中文/中英对照、点了别的 PDF）→ 关掉流畅阅读，回到原来的查看器
-    if (view.onlFast && view.onlFast.file !== view.file) this.togglePdfFast(view);
-    this.deferPdfTextLayers(pv, box);
-    // 刚打开/换到这份 PDF（含点笔记里的链接、换（译文））：等它加载好，把这本书上次的页码和比例套回去
-    if (view.leaf && box._onlPlaceFile !== (view.file && view.file.path)) {
-      box._onlPlaceFile = view.file && view.file.path;
-      setTimeout(() => this.restorePdfPlace(view.leaf, 500), 0);
-    }
-    if (box._onlHand) return;
-    box._onlHand = true;
-    let drag = null, pending = null, frame = 0, wheelAcc = 0, wheelRaf = 0, wheelAt = null;
-    const pdfViewerEl = () => {
-      const child = view.viewer && view.viewer.child;
-      const app = child && child.pdfViewer;
-      return (app && app.pdfViewer) || app || null;
-    };
-    const zoomBy = (deltaY) => {
-      const pv2 = pdfViewerEl();
-      if (!pv2) return;
-      let cur = parseFloat(pv2.currentScale);
-      if (!cur || !isFinite(cur)) cur = parseFloat(pv2.currentScaleValue) || 1;
-      const next = Math.min(5, Math.max(0.25, cur * Math.exp(-deltaY * 0.0015)));
-      if (Math.abs(next - cur) < 0.001) return;
-      const origin = wheelAt && wheelAt.length === 2 ? wheelAt : undefined;
-      const before = pv2.currentScale;
-      try { pv2.updateScale({ scale: next, origin }); } catch (err) { console.warn('[onenote-layout] PDF 缩放', err); }
-      // 有的 Obsidian 版本只认 steps（不认 scale）→ 过一会儿发现没变，就按老办法一级一级缩放
-      setTimeout(() => {
-        try { if (pv2.currentScale === before) pv2.updateScale({ steps: deltaY < 0 ? 1 : -1, origin }); } catch (err) { /* 忽略 */ }
-      }, 40);
-    };
-    // 滚轮缩放的监听只在手形模式时挂上（_onlSetWheel，pdfTools 里的 show 切模式时调用）：
-    //   这个监听会拦下滚轮（preventDefault），挂着的时候浏览器每滚一下都要先等它跑完才能滚，主线程一忙就滚得发涩
-    //   箭头模式不挂 → 滚轮滚动交给浏览器直接滚，不用等页面上的脚本
-    const onWheel = (e) => {
-      if (!view.onlHand || e.ctrlKey) return;
-      e.preventDefault();
-      wheelAcc += e.deltaY;
-      wheelAt = [e.clientX, e.clientY];
-      // 一帧只改一次比例：触控板一次滑动会来很多个小的滚动量，逐个改会一顿一顿的
-      if (!wheelRaf) wheelRaf = requestAnimationFrame(() => {
-        wheelRaf = 0;
-        const d = wheelAcc; wheelAcc = 0;
-        if (d) zoomBy(d);
-      });
-    };
-    let wheelOn = false;
-    box._onlSetWheel = (on) => {
-      if (on === wheelOn) return;
-      wheelOn = on;
-      if (on) box.addEventListener('wheel', onWheel, { passive: false, capture: true });
-      else box.removeEventListener('wheel', onWheel, { capture: true });
-    };
-    box._onlSetWheel(!!view.onlHand);
-    // 手形拖动：按住拖 → 直接改阅读区的滚动位置，浏览器把已经画好的页整块平移（页边框、页间分隔线、阴影都是原样）
-    //   每收到一次鼠标移动就改一次 scrollLeft、scrollTop，鼠标移多少页面就移多少
-    //   鼠标移动听的是 pointerrawupdate：鼠标一动马上送到；平常的 mousemove 要等到下一帧开始才送，会多慢一帧
-    //   （Obsidian 太老、没有 pointerrawupdate → 还是听 mousemove）
-    // 拖到新的一页时卡一下的原因不在这里，在 pdf.js 给新页铺文字层；见 deferPdfTextLayers
-    // 例：放大到 150%，按住往上拖 300 像素 → 页面跟着手往上走 300 像素
-    let grab = null;
-    const moveEvent = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'mousemove';
-    const grabBlocked = (node) => !!(node && node.closest && node.closest('a[href], input, textarea, button, button *, select, option'));
-    // 手正在动的时候，pdf.js 先别画新露出来的页：
-    //   pdf.js 画一页是一段一段画的，每画完一段（约 15 毫秒）问一次 renderTask.onContinue"要不要接着画"
-    //   这里把这个问题换成：手在 0.15 秒内动过吗？
-    //     动过 → 先等，每 50 毫秒再问一次；这一帧的时间都留给页面跟手
-    //     没动（手停住了）或者已经松手 → 接着画
-    //   为什么：密的页一段 15 毫秒，加上挪页面的时间，一帧放不下，页面就比手慢半拍、一顿一顿地追
-    //   例：按住往上拖过 3 页 → 拖的时候新露出来的页先空着，手停下 0.15 秒 → 这几页画出来
-    const holdRender = () => {
-      const pv2 = pdfViewerEl();
-      if (!pv2 || !pv2._pages) return;
-      for (const pg of pv2._pages) {
-        const rt = pg && pg.renderTask;
-        if (!rt || rt._onlHold) continue;
-        rt._onlHold = true;
-        const orig = rt.onContinue;
-        rt.onContinue = (cont) => {
-          const go = () => (orig ? orig(cont) : cont());
-          const wait = () => { if (grab && performance.now() - grab.movedAt < 150) setTimeout(wait, 50); else go(); };
-          wait();
-        };
-      }
-    };
-    const grabMove = (e) => {
-      if (!grab) return;
-      if (!(e.buttons & 1)) { grabEnd(); return; }
-      grab.movedAt = performance.now();
-      // 每一帧最多查一次有没有新开始画的页（拖动时一帧会收到好几次鼠标移动）
-      if (!grab.holdRaf) grab.holdRaf = requestAnimationFrame(() => { if (grab) grab.holdRaf = 0; holdRender(); });
-      // 锁定左右时只改上下：横向滚动条不动，宽页放大后也不会被拖到旁边
-      if (!view.onlLockV) box.scrollLeft = grab.left - (e.clientX - grab.x);
-      box.scrollTop = grab.top - (e.clientY - grab.y);
-      if (e.cancelable) e.preventDefault();
-      e.stopPropagation();
-    };
-    const grabUp = () => { grabEnd(); };
-    function grabEnd() {
-      if (!grab) return;
-      const g = grab;
-      grab = null;
-      window.removeEventListener(moveEvent, grabMove, true);
-      window.removeEventListener('mouseup', grabUp, true);
-      box.removeClass('onl-pdf-dragging');
-    }
-    box.addEventListener('mousedown', (e) => {
-      if (!view.onlHand || e.button !== 0) return;
-      if (grabBlocked(e.target)) return;
-      grab = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop, movedAt: 0, holdRaf: 0 };
-      box.addClass('onl-pdf-dragging');
-      window.addEventListener(moveEvent, grabMove, true);
-      window.addEventListener('mouseup', grabUp, true);
-      e.preventDefault();
-      e.stopPropagation();
-    }, true);
-
-    // ← → 翻上一页/下一页：保持现在的比例和"页里的位置"不变，只换到下一页
-    //   例：现在看到第 10 页的 40% 处、放大 150% → 按 → 变成第 11 页的 40% 处，还是 150%，不居中、不跳页顶
-    //   只在"当前就在这个 PDF 上"时管：在笔记里打字的左右键、别的窗口的左右键都不受影响
-    const pageEl = (n) => box.querySelector(`.page[data-page-number="${n}"]`);
-    // 页元素在 viewer 内容里的位置（offsetParent 就是放所有页的那一层）
-    const pageOff = (el) => ({ top: el.offsetTop, left: el.offsetLeft });
-    const flipPage = (dir) => {
-      const pv2 = pdfViewerEl();
-      if (!pv2 || !pv2.pdfDocument) return;
-      const cur = pv2.currentPageNumber || 1;
-      const total = pv2.pagesCount || cur;
-      const n = Math.min(total, Math.max(1, cur + dir));
-      if (n === cur) return;
-      const from = pageEl(cur), to = pageEl(n);
-      this.followTarget = n;
-      this.followLockUntil = Date.now() + 1500;
-      if (!from || !to) {
-        if (typeof pv2.scrollPageIntoView === 'function') pv2.scrollPageIntoView({ pageNumber: n });
-        else pv2.currentPageNumber = n;
-        return;
-      }
-      // 记下现在离这一页左上角多远（滚到哪儿就看页里的哪一块），下一页照这个距离摆
-      const dy = box.scrollTop - pageOff(from).top;
-      const dx = box.scrollLeft - pageOff(from).left;
-      const apply = () => {
-        const t = pageEl(n);
-        if (!t) return;
-        const o = pageOff(t);
-        box.scrollTop = Math.round(o.top + dy);
-        box.scrollLeft = Math.round(o.left + dx);
-        try { if (pv2.currentPageNumber !== n) pv2.currentPageNumber = n; } catch (err) { /* 忽略 */ }
-      };
-      apply();
-      // 下一页可能还在渲染：再补两次，位置以最后那次为准
-      requestAnimationFrame(apply);
-      setTimeout(apply, 120);
-    };
-    const onKey = (e) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (!box.isConnected) { window.removeEventListener('keydown', onKey, true); view._onlKeys = false; return; }
-      const t = e.target;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
-      let dir = 0;
-      if (e.key === 'ArrowRight') dir = 1;
-      else if (e.key === 'ArrowLeft') dir = -1;
-      else return;
-      const ws = this.app.workspace;
-      if (ws.activeLeaf !== view.leaf && ws.getMostRecentLeaf && ws.getMostRecentLeaf() !== view.leaf) return;
-      e.preventDefault();
-      e.stopPropagation();
-      flipPage(dir);
-    };
-    if (!view._onlKeys) {
-      view._onlKeys = true;
-      window.addEventListener('keydown', onKey, true);
-    }
-  }
-
   // 给一个打开的页加上：上方的小节标签栏、标题下的日期时间、右上角的按钮（搜索、全页视图、关闭这个窗口）
   // 这一页不在任何分区里（比如你原来的笔记）→ 把加过的东西拿掉，照常显示
   // 传进来的可以是笔记视图，也可以是 PDF 视图；PDF 视图没有页标题，所以不加日期
   decorateMarkdownView(view) {
     if (!view || !view.containerEl || !(view instanceof MarkdownView || this.isPdfView(view))) return;
-    if (view.getViewType() === 'pdf') this.pdfTools(view);
     // 桌面小窗口（拖到桌面、或右键"在桌面小窗口里打开"的那种单独窗口）里的笔记 → 和浮动窗口一样，照 Obsidian 原样显示：
     // 不加小节标签栏、右上角按钮、日期、头图；以前加过的拿掉
     const el0 = view.containerEl;
@@ -6070,10 +5824,6 @@ class OneNoteSettingTab extends PluginSettingTab {
     }
 
     new Setting(box).setName('读书').setHeading();
-    new Setting(box)
-      .setName('打开 PDF 时用新阅读器')
-      .setDesc('新阅读器拖动、缩放更顺；关掉就用 Obsidian 自带的阅读器。两个阅读器的工具栏上都有按钮可以临时换到另一个。')
-      .addToggle((t) => t.setValue(s.newPdfReader).onChange((v) => { s.newPdfReader = v; p.save(); p.applyPdfReader(); }));
     new Setting(box)
       .setName('左边 PDF 翻到下一节时，右边笔记跟着换')
       .setDesc('关着时，你自己在左边翻页，右边的笔记不动；点右栏的页才会一起换。')
@@ -10465,7 +10215,7 @@ class PdfiumView extends FileView {
     this.plugin.hookPdfViews();
   }
 
-  // 工具栏：页码框 / 总页数、选字、手形、缩小、比例、放大、适合宽度、（这本书有配套笔记本时）显示笔记本、（有中文/对照两份时）切换、换回原来的阅读器
+  // 工具栏：页码框 / 总页数、选字、手形、荧光笔、缩小、比例、放大、适合宽度、（这本书有配套笔记本时）显示笔记本、（有中文/对照两份时）切换
   buildBar() {
     const bar = this.contentEl.createDiv('onl-pv-bar');
     this.pageInput = bar.createEl('input', { cls: 'onl-pv-pagein', attr: { type: 'text', value: '1' } });
@@ -10510,10 +10260,6 @@ class PdfiumView extends FileView {
       nbBtn.toggleClass('is-active', !!this.plugin.settings.showBookNote);
       if (ol.dualPdf && ol.zhPdf) btn('refresh-cw', '切换：中文 / 中英对照（保持页码和比例）', () => this.plugin.togglePdfLang(this.leaf));
     }
-    bar.createDiv('onl-pv-space');
-    btn('file-text', '换回原来的 PDF 阅读器', () => {
-      if (this.file) this.leaf.setViewState({ type: 'pdf', state: { file: this.file.path } });
-    });
   }
 
   // 鼠标左键按下去做什么：settings.pvTool（'select' 选字 / 'hand' 拖动 / 'marker' 荧光笔，默认 'hand'），所有窗口共用

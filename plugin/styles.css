@@ -1440,8 +1440,6 @@ body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-gri
 .fo-pop-host:has(> .fo-root.is-popped:not(.is-away):not(.is-empty)) > .fo-pop-empty { display: none; }
 
 /* 流畅阅读：Edge 的 PDF 查看器盖在原来的阅读区上面，一样大 */
-.onl-pdf-fasthost { position: relative; }
-.onl-pdf-fast { position: absolute; inset: 0; width: 100%; height: 100%; border: none; z-index: 5; background: var(--background-secondary); }
 
 /* ---------- 新 PDF 阅读器（PdfiumView）----------
    上面一行工具栏，下面是能上下左右滚的阅读区；页是白底的方块，先铺一张模糊的小图（onl-pv-thumb），清楚的小块（onl-pv-tile）贴在上面 */
@@ -1451,7 +1449,6 @@ body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-gri
 .onl-pv-total { color: var(--text-muted); font-size: 13px; margin: 0 4px; }
 .onl-pv-zoom { min-width: 44px; text-align: center; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .onl-pv-sep { width: 1px; height: 18px; background: var(--background-modifier-border); margin: 0 6px; }
-.onl-pv-space { flex: 1; }
 /* scroll-behavior: auto：主题或 CSS 片段把滚动设成慢慢滑过去（smooth）时，这里不跟着滑，拖到哪就在哪 */
 .onl-pv-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--background-secondary); outline: none; scroll-behavior: auto !important; }
 /* 手形工具、或者选字工具按住空格：鼠标是手，文字层不接鼠标（按住拖是拖页面，不会选到字）；正在拖：抓紧的手 */

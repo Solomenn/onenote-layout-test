@@ -45,6 +45,17 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await run(`app.setting?.close(); app.vault.setConfig('nativeMenus', false); window.electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 1100, height: 800 }); return 1`);
   await sleep(1000);
 
+  // 0. 没有旧阅读器了：点开 PDF → 新阅读器；已经开着的旧阅读器窗口 → 换成新阅读器；工具栏上没有"换回原来的阅读器"
+  await run(`await app.workspace.openLinkText('资料/测试.pdf', '', false); return 1`);
+  await sleep(3000);
+  ok(await run(`return app.workspace.activeLeaf.view.getViewType()`) === 'onenote-pdfium', '点开 PDF：用新阅读器打开');
+  ok(await run(`return !document.querySelector('.onl-pv-bar [aria-label*="原来的"]')`), '工具栏上没有"换回原来的 PDF 阅读器"');
+  await run(`const l = app.workspace.getLeaf('tab'); await l.setViewState({ type: 'pdf', state: { file: '资料/测试.pdf' } }); app.plugins.plugins['onenote-layout'].applyPdfReader(); return 1`);
+  await sleep(2500);
+  ok(await run(`return app.workspace.getLeavesOfType('pdf').length`) === 0, '开着的旧阅读器窗口换成了新阅读器');
+  await run(`app.workspace.getLeavesOfType('onenote-pdfium').forEach((l) => l.detach()); return 1`);
+  await sleep(1000);
+
   // 1. 用新阅读器打开 PDF
   await run(`await app.workspace.getLeaf(false).setViewState({ type: 'onenote-pdfium', state: { file: '资料/测试.pdf' }, active: true }); return 1`);
   await sleep(4000);
