@@ -10739,24 +10739,9 @@ class PdfiumView extends FileView {
     }
     if (i < 0) return null;
     const pageEl = this.pageEls[i];
-    const layer = pageEl.querySelector(':scope > .textLayer');
-    if (!layer) return null;
     const pr = pageEl.getBoundingClientRect();
-    this.spanBoxes = this.spanBoxes || new WeakMap();
-    let boxes = this.spanBoxes.get(layer);
-    if (!boxes || boxes.w !== pr.width) {
-      const list = [];
-      for (const el of layer.querySelectorAll('.textLayerNode')) {
-        const t = el.firstChild;
-        if (!t || t.nodeType !== 3 || !t.length) continue;
-        const b = el.getBoundingClientRect();
-        if (b.width < 0.5 || b.height < 0.5) continue;
-        list.push({ el, t, l: b.left - pr.left, r: b.right - pr.left, top: b.top - pr.top, bot: b.bottom - pr.top });
-      }
-      boxes = { w: pr.width, list };
-      this.spanBoxes.set(layer, boxes);
-    }
-    if (!boxes.list.length) return null;
+    const boxes = this.spanBoxesOf(pageEl, pr);
+    if (!boxes || !boxes.list.length) return null;
     const px = cx - pr.left, py = cy - pr.top;
     let minDy = Infinity;
     for (const b of boxes.list) minDy = Math.min(minDy, Math.max(0, b.top - py, py - b.bot));
@@ -10774,6 +10759,31 @@ class PdfiumView extends FileView {
     if (cr && cr.startContainer === best.t) return { node: best.t, off: cr.startOffset };
     // 浏览器那里不是这段字（被别的东西盖住）→ 按横坐标在这段字里占的比例算第几个字
     return { node: best.t, off: Math.round(best.t.length * (qx - best.l) / (best.r - best.l)) };
+  }
+
+  // pageEl 这一页文字层里每段字的位置（相对这一页左上角，CSS 像素），量一次记下；比例变了（页宽变了）再量
+  // 返回 { w: 量的时候的页宽, list: [{ el: 这段字的 span, t: 它的文字节点, l, r, top, bot }]（按文字层里的顺序）, at: span → 在 list 里第几个 }；没有文字层 → null
+  // 例：翻译过的中文 PDF 常常一个字一段，一页一千多段；量一遍要好几毫秒，所以只量一次，拖选的每一帧都用记下的
+  spanBoxesOf(pageEl, pr) {
+    const layer = pageEl.querySelector(':scope > .textLayer');
+    if (!layer) return null;
+    pr = pr || pageEl.getBoundingClientRect();
+    this.spanBoxes = this.spanBoxes || new WeakMap();
+    let boxes = this.spanBoxes.get(layer);
+    if (!boxes || Math.abs(boxes.w - pr.width) > 0.5) {
+      const list = [], at = new Map();
+      for (const el of layer.querySelectorAll('.textLayerNode')) {
+        const t = el.firstChild;
+        if (!t || t.nodeType !== 3 || !t.length) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width < 0.5 || b.height < 0.5) continue;
+        at.set(el, list.length);
+        list.push({ el, t, l: b.left - pr.left, r: b.right - pr.left, top: b.top - pr.top, bot: b.bottom - pr.top });
+      }
+      boxes = { w: pr.width, list, at };
+      this.spanBoxes.set(layer, boxes);
+    }
+    return boxes;
   }
 
   drawSelSoon() {
@@ -10796,11 +10806,32 @@ class PdfiumView extends FileView {
     if (!here) return;
     this.selDrawn = true;
     const color = this.plugin.settings.pvTool === 'marker' ? (HL_COLORS[this.plugin.settings.hlColor] || HL_COLORS.yellow) : 'rgba(40, 110, 255, 0.28)';
+    // 选区开头、结尾所在的那段字（span）
+    const spanOf = (n) => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest ? e.closest('.textLayerNode') : null; };
+    const s0 = spanOf(range.startContainer), s1 = spanOf(range.endContainer);
     for (const pageEl of this.pageEls) {
       if (!range.intersectsNode(pageEl)) continue;
       const box = pageEl.getBoundingClientRect();
       const rects = [];
-      for (const span of pageEl.querySelectorAll('.textLayer .textLayerNode')) {
+      // 快的办法：用记下的每段字的位置（spanBoxesOf），选区开头到结尾之间整段选中的直接用；只有开头、结尾那两段（可能只选了一部分）现量
+      //   开头不在这一页 → 从这一页第一段算起；结尾不在这一页 → 算到最后一段
+      //   开头或结尾在这一页、但不在任何一段字上（例：按在文字层空白处）→ 用下面慢的办法
+      const boxes = this.spanBoxesOf(pageEl, box);
+      const in0 = s0 && pageEl.contains(s0), in1 = s1 && pageEl.contains(s1);
+      const fast = boxes && (!pageEl.contains(range.startContainer) || (in0 && boxes.at.has(s0))) && (!pageEl.contains(range.endContainer) || (in1 && boxes.at.has(s1)));
+      if (fast) {
+        const a = in0 ? boxes.at.get(s0) : 0, z = in1 ? boxes.at.get(s1) : boxes.list.length - 1;
+        for (let j = a; j <= z; j++) {
+          const b = boxes.list[j];
+          if (b.el !== s0 && b.el !== s1) { rects.push({ l: b.l, t: b.top, r: b.r, b: b.bot }); continue; }
+          const r = document.createRange();
+          r.selectNodeContents(b.el);
+          if (b.el === s0) r.setStart(range.startContainer, range.startOffset);
+          if (b.el === s1) r.setEnd(range.endContainer, range.endOffset);
+          for (const c of r.getClientRects()) if (c.width >= 1 && c.height >= 1) rects.push({ l: c.left - box.left, t: c.top - box.top, r: c.right - box.left, b: c.bottom - box.top });
+        }
+      }
+      if (!fast) for (const span of pageEl.querySelectorAll('.textLayer .textLayerNode')) {
         if (!range.intersectsNode(span)) continue;
         const r = document.createRange();
         r.selectNodeContents(span);
@@ -11453,14 +11484,15 @@ function pvResetLayer(layer, end) {
 //   2. 分行：和上一段在竖直方向上重叠超过一半 → 同一行；否则新的一行
 //   3. 同一行里两段之间：中间空出来超过字高的 15%，并且两边都不是中文 → 加一个空格；否则直接接上
 //   4. 行和行之间，是同一段话（折行）还是新的一段：
-//      这几种算新的一段，中间放一个换行：上一行比这一栏的右边短了 2 个字高以上（话说完了，行没写满）；两行之间空出来超过 0.8 个字高；
+//      这几种算新的一段，中间放一个换行：上一行比这一栏的右边短了 2 个字高以上、并且末尾是句号问号这类（话说完了，行没写满）；两行之间空出来超过 0.8 个字高；
 //        下一行比这一栏的左边往右缩进超过 1 个字高
-//      别的都是折行：上一行末尾是"字母-"、下一行开头是小写字母 → 去掉连字符直接接上（ex-\nample → example）；
-//        两边有一边是中文 → 直接接上；都是英文 → 中间加一个空格
+//      别的都是折行：上一行末尾是"字母-"、下一行开头是小写字母 → 去掉连字符直接接上（ex-\nample → example）；开头是大写字母、数字 → 留着连字符直接接上；
+//        汉字挨着英文字母、数字 → 中间一个空格；两边有一边是中文（汉字、中文标点）→ 直接接上；都是英文 → 中间加一个空格
 //      "这一栏的左边、右边"：选区里和这一行左边差不多（相差不到页宽的 30%）的那些行里最左、最右（第一行从选区开头算起，不算它的左边）
 // 例：选中"The model is trained on a large\ncorpus of text.\n\nWe then fine-"（PDF 里本来折成三行）→ "The model is trained on a large corpus of text.\nWe then fine-"
 function pvSelectedText(range, doc) {
   const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]/;
+  const HAN = /[\u3400-\u9FFF\uF900-\uFAFF]/;   // 汉字本身（不含中文标点）
   const out = [];
   for (const pageEl of doc.querySelectorAll('.onl-pv-page')) {
     if (!range.intersectsNode(pageEl)) continue;
@@ -11500,12 +11532,19 @@ function pvSelectedText(range, doc) {
       const colL = Math.min(...col.filter((x) => !x.first).map((x) => x.l).concat(col.length > 1 ? [] : [p.l]));
       const sameCol = prev.lines === lines;
       const h = Math.max(p.h, ln.h);
-      const para = p.r < colR - 2 * h || (sameCol && ln.top - p.bot > 0.8 * h) || (sameCol && Number.isFinite(colL) && ln.l - colL > 1 * h);
-      const a = res.slice(-1), c = ln.text[0] || '';
-      if (para) res += '\n' + ln.text.replace(/^\s+/, '');
-      else if (a === '-' && /[A-Za-z]/.test(res.slice(-2, -1)) && /[a-z]/.test(c)) res = res.slice(0, -1) + ln.text.replace(/^\s+/, '');
-      else if (CJK.test(a) || CJK.test(c)) res += ln.text.replace(/^\s+/, '');
-      else res += ' ' + ln.text.replace(/^\s+/, '');
+      // 上一行比这一栏短：话说完了（末尾是句号、问号这类）才算一段结束；中英混排时英文单词放不下会提前折行，行也会短，那不算
+      const ended = /[。！？.!?:：…"”」』]$/.test(p.text);
+      const para = (p.r < colR - 2 * h && ended) || (sameCol && ln.top - p.bot > 0.8 * h) || (sameCol && Number.isFinite(colL) && ln.l - colL > 1 * h);
+      const a = res.slice(-1), c = (ln.text.replace(/^\s+/, '')[0]) || '';
+      const body = ln.text.replace(/^\s+/, '');
+      if (para) res += '\n' + body;
+      // 行末"字母-"：下一行小写字母开头 → 断开的单词，去掉连字符接上（exam-ple → example）；大写字母开头 → 本来就带连字符的词，留着、不加空格（DeepSeek-Math）
+      else if (a === '-' && /[A-Za-z]/.test(res.slice(-2, -1)) && /[a-z]/.test(c)) res = res.slice(0, -1) + body;
+      else if (a === '-' && /[A-Za-z]/.test(res.slice(-2, -1)) && /[A-Z0-9]/.test(c)) res += body;
+      // 中文字和英文字母、数字挨着 → 中间一个空格（"创建了 DeepSeekMath"，和中文排版里的习惯一样）；中文和中文、中文标点 → 直接接上
+      else if ((HAN.test(a) && /[A-Za-z0-9]/.test(c)) || (/[A-Za-z0-9]/.test(a) && HAN.test(c))) res += ' ' + body;
+      else if (CJK.test(a) || CJK.test(c)) res += body;
+      else res += ' ' + body;
       prev = { ln, lines, pageW };
     });
   }
