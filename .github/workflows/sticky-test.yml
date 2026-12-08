@@ -12,6 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: mkdir -p "$RUNNER_TEMP/out"; sw_vers
+      - name: 装 Game Life 自带的 Python（python-mac，这个仓库里没放，现装）
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: cd game-life && bash mac/build_python.sh
       - name: Game Life：开好几张桌面便笺
         run: bash ci-mac/gl_sticky.sh "$RUNNER_TEMP/out"
       - name: 上传截图和日志
