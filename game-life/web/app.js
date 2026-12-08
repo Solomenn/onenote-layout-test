@@ -687,6 +687,7 @@ async function startCard(app, plugin) {
   // 这篇笔记找不到了（删了，或者改了名、窗口没跟上；程序重开时按旧记录开出来的也会这样）→ 窗口自己关掉，后台也不再记着它，下次不再开出来
   if (!file) {
     document.body.createDiv({ cls: 'gl-card-gone', text: '这篇笔记已经不在了' });
+    glApi('log', { msg: `card 窗口（${window.GL_WIN}）找不到笔记 ${GL_QS.get('path')}，${GL_QS.get('new') === '1' ? '是 + 新建的（等了 3 秒）' : '不是新建的'}，关掉` }).catch(() => {});
     setTimeout(() => (inApp ? self('close') : window.close()), 400);
     return;
   }

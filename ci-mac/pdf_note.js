@@ -263,6 +263,16 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await sleep(1500);
   const mdBack = await run(`return app.workspace.activeLeaf.view.getEphemeralState().scroll`);
   ok(mdAt.rec && Math.abs(mdBack - mdAt.scroll) < 3, '笔记关掉再打开：回到上次看的那一行', `${JSON.stringify(mdAt)} → ${mdBack}`);
+  // 同一个标签页里换到别的笔记、再换回来（左栏、右栏点页就是这样）
+  await run(`await app.vault.create('短笔记.md', '短短一行'); await app.workspace.activeLeaf.openFile(app.vault.getAbstractFileByPath('短笔记.md')); return 1`);
+  await sleep(2500);
+  await run(`await app.workspace.activeLeaf.openFile(app.vault.getAbstractFileByPath('长笔记.md')); return 1`);
+  await sleep(1500);
+  const mdBack2 = await run(`return app.workspace.activeLeaf.view.getEphemeralState().scroll`);
+  ok(Math.abs(mdBack2 - mdAt.scroll) < 3, '同一个标签页里换到别的笔记再换回来：回到上次看的那一行', `${mdAt.scroll} → ${mdBack2}`);
+  await run(`app.workspace.activeLeaf.view.setEphemeralState({ line: 10 }); return 1`);
+  await sleep(1500);
+  ok(await run(`return app.workspace.activeLeaf.view.getEphemeralState().scroll`) < 20, '跳到某一行（像点 [[笔记#标题]]）：不会被拉回上次的位置');
   await shot('记住位置-笔记');
 
   ok(errors.length === 0, '没有报错', errors.join(' | '));

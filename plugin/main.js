@@ -1572,10 +1572,20 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   还在最上面、记过位置 → 滚到上次那一行
   // 例：看"梯度策略定理_总结"看到第 80 行，关掉；明天再从笔记本点开它 → 停在第 80 行
   watchMdPos() {
+    // 有人让笔记跳到某一行、某个标题（点 [[笔记#标题]]、搜索结果、插件自己翻到某一行，都走 setEphemeralState 带 line / subpath / match）
+    //   → 给这个笔记窗口记下时间（_onlJumpAt）：刚跳过的，下面就不翻回上次的位置
+    const proto = MarkdownView.prototype, origSet = proto.setEphemeralState;
+    proto.setEphemeralState = function (st) {
+      if (st && !this._onlRestoring && (st.line != null || st.subpath || st.match)) this._onlJumpAt = Date.now();
+      return origSet.call(this, st);
+    };
+    this.register(() => { proto.setEphemeralState = origSet; });
+    const viewOf = (file) => { let v = null; this.app.workspace.iterateAllLeaves((leaf) => { if (!v && leaf.view instanceof MarkdownView && leaf.view.file === file) v = leaf.view; }); return v; };
     this.registerInterval(window.setInterval(() => {
       this.app.workspace.iterateAllLeaves((leaf) => {
         const v = leaf.view;
         if (!(v instanceof MarkdownView) || !v.file || v._onlRestoring) return;
+        if (v._onlOpenedPath !== v.file.path || Date.now() - (v._onlOpenedAt || 0) < 1500) return;   // 刚换了笔记、还没翻回去 → 先不记（这时的位置是新笔记的最上面）
         const st = v.getEphemeralState ? v.getEphemeralState() : null;
         if (!st || typeof st.scroll !== 'number') return;
         const old = (this.settings.readPos || {})[v.file.path];
@@ -1584,20 +1594,28 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         this.rememberPos(v.file.path, { scroll: Math.round(st.scroll * 10) / 10 });
       });
     }, 2000));
+    // 打开一篇笔记（file-open，同一个标签页里换笔记也算）：
+    //   0.2 秒和 0.7 秒各看一次：这 1 秒里有人让它跳过（_onlJumpAt）→ 不动；没有、记过位置、现在不在那里 → 滚到上次那一行
     this.registerEvent(this.app.workspace.on('file-open', (file) => {
       if (!(file instanceof TFile) || file.extension !== 'md') return;
+      const t0 = Date.now();
+      const v0 = viewOf(file);
+      if (v0) { v0._onlOpenedPath = file.path; v0._onlOpenedAt = t0; }
       const rec = (this.settings.readPos || {})[file.path];
       if (!rec || !(rec.scroll > 0)) return;
-      window.setTimeout(() => {
-        let v = null;
-        this.app.workspace.iterateAllLeaves((leaf) => { if (!v && leaf.view instanceof MarkdownView && leaf.view.file === file) v = leaf.view; });
+      const apply = () => {
+        const v = viewOf(file);
         if (!v || !v.getEphemeralState) return;
+        v._onlOpenedPath = file.path;
+        if ((v._onlJumpAt || 0) >= t0 - 300) return;
         const st = v.getEphemeralState();
-        if (st && st.scroll > 0.5) return;
+        if (st && Math.abs((st.scroll || 0) - rec.scroll) < 1) return;
         v._onlRestoring = true;
         v.setEphemeralState({ scroll: rec.scroll });
-        window.setTimeout(() => { v._onlRestoring = false; }, 500);
-      }, 150);
+        window.setTimeout(() => { v._onlRestoring = false; }, 300);
+      };
+      window.setTimeout(apply, 200);
+      window.setTimeout(apply, 700);
     }));
     // 改名、移动 → 记的位置跟着换路径；删掉 → 不再记
     this.registerEvent(this.app.vault.on('rename', (f, oldPath) => {
@@ -3129,7 +3147,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.syncing = true;
     this._pdfZoomLockUntil = Date.now() + 2000; // 换书打开 PDF 时 Obsidian 会把比例重置成"适合宽度"，这段时间不记它
     try {
-      if (!pdfLeaf.view || pdfLeaf.view.file !== info.pdf) await pdfLeaf.openFile(info.pdf, { active: false, eState: { subpath } });
+      // 点的是书页本身（没指定章节）、这份 PDF 记过看到哪里 → 不带页码打开，新阅读器自己翻回上次的位置（PdfiumView.restorePos）
+      const back = this._jumpTo == null && this.isBookPage(file) && (this.settings.readPos || {})[info.pdf.path];
+      if (!pdfLeaf.view || pdfLeaf.view.file !== info.pdf) await pdfLeaf.openFile(info.pdf, back ? { active: false } : { active: false, eState: { subpath } });
       else this.pdfGoto(pdfLeaf, subpath);
     } finally { this.syncing = false; }
     this.setPair(pdfLeaf, noteLeaf); // 新分出来的窗口这时才打开了 PDF，再按这本书清一次重复的窗口
@@ -3305,7 +3325,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   restorePdfPlace(leaf, delay = 400) {
     const file = leaf && leaf.view && leaf.view.file;
     if (!(file instanceof TFile)) return;
-    if (leaf.view.getViewType() === PDFIUM_VIEW && (this.settings.readPos || {})[file.path]) return;
+    if (leaf.view.getViewType() === PDFIUM_VIEW && (this.settings.readPos || {})[file.path]) {
+      if (Date.now() >= (this.pdfPlaceSkipUntil || 0)) setTimeout(() => leaf.view.restorePos && leaf.view.restorePos(), delay);
+      return;
+    }
     if (Date.now() < (this.pdfPlaceSkipUntil || 0)) return;
     if (this.pairValid() && this.pair.pdfLeaf !== leaf) return;
     const nb = this.notebookOf(file.parent);

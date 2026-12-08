@@ -98,7 +98,22 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   await sleep(4000);
   const files6b = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^未命名/.test(f)).length;
   ok(winsOpened().length === b6 + 1, `在真便笺窗口 ${realId} 上点 +：开出了新窗口`, `点击：${clickRes}；新建了 ${files6b - files6} 篇；窗口 ${winsOpened().slice(b6).join(',')}`);
+  const newW = winsOpened().slice(b6)[0];
+  const drew = await waitLog(new RegExp(`card 窗口画好了（${newW}）`), 8000);
+  ok(drew >= 0 && !new RegExp(`card 窗口（${newW}）找不到笔记`).test(log()), `新窗口 ${newW} 画出了新便笺（不是"笔记不在了"）`, (log().match(new RegExp(`card 窗口（${newW}）[^\n]*`)) || [''])[0]);
   shotScreen('便笺-真窗口上点加号');
+
+  // 4e. 项目看板里的便笺（项目/项目一.md，有 status）真窗口上点 + → 新便笺在项目文件夹里、开出新窗口、画出来
+  const projId = winsOpened()[3];
+  const b7 = winsOpened().length;
+  const pf = () => fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/项目')).filter((f) => /^未命名/.test(f));
+  const pf0 = pf().length;
+  const click2 = await run(`return (await glApi('win', { id: ${JSON.stringify(projId)}, m: 'eval', a: [${JSON.stringify(clickCode)}] })).r`);
+  await sleep(4000);
+  const newP = winsOpened().slice(b7)[0];
+  const drewP = await waitLog(new RegExp(`card 窗口画好了（${newP}）`), 8000);
+  ok(!!newP && drewP >= 0 && pf().length === pf0 + 1 && !new RegExp(`card 窗口（${newP}）找不到笔记`).test(log()), `项目便笺 ${projId} 上点 +：项目文件夹里多一篇、开出 ${newP} 并画出来`, `点击 ${click2}；项目里 ${pf().join(',')}`);
+  shotScreen('便笺-项目便笺上点加号');
   fs.writeFileSync(`${out}/日志尾巴.txt`, log().split('\n').slice(-60).join('\n'));
 
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久
