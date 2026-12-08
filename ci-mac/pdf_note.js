@@ -89,8 +89,8 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await run(`const it = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '大'); if (it) it.click(); return !!it`);
   await sleep(500);
   const tb2 = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { h: r.height }`);
-  ns = await notes();
-  ok(ns[0].fs === 13 && tb2.h > tb.h, '字号 → 大：字变大、框跟着变高', `fs ${ns[0].fs}，高 ${Math.round(tb.h)} → ${Math.round(tb2.h)}`);
+  const nsF = await notes();
+  ok(nsF[0].fs === 13 && nsF[0].color === 1 && tb2.h > tb.h, '字号 → 大：字变大、框跟着变高（颜色记成绿色）', `fs ${nsF[0].fs}，color ${nsF[0].color}，高 ${Math.round(tb.h)} → ${Math.round(tb2.h)}`);
   await run(`document.activeElement?.blur?.(); return 1`);
   await shot('pdf注释-1b-绿色大字');
   let ns = await notes();
