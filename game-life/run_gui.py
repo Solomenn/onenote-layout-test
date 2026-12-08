@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import sys
+import re
 import threading
 import time
 from pathlib import Path
@@ -88,8 +89,10 @@ class Windows:
             else:
                 # 便笺、单看一天：一个普通的网页，地址里写着要看哪篇笔记、哪一天，例 /?win=card&path=随记/甲.md
                 # 地址后面加上窗口号，那个网页据此知道"我是哪个窗口"
+                # bg：窗口一开出来的底色（网页加载完之前看到的颜色），便笺传它自己的纸色，例 "#FFF7D1"；没传、格式不对 → 白色
+                bg = b.get("bg") if re.match(r"^#[0-9A-Fa-f]{6}$", str(b.get("bg") or "")) else "#FFFFFF"
                 w = webview.create_window(b.get("title") or "Game Life", self.base + url + "&wid=" + wid + ("&new=1" if b.get("new") else ""), frameless=bool(b.get("frameless")),
-                                          easy_drag=False, text_select=True, min_size=(160, 120), **common)
+                                          easy_drag=False, text_select=True, min_size=(160, 120), background_color=bg, **common)
                 # 记进 数据/桌面小窗口.json：程序关掉、下次打开时照原来的位置、大小再开出来
                 with self.lock:
                     if x is not None and wid in self.pops:

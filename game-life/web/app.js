@@ -500,6 +500,8 @@ class GameLifeApp extends GameLifePlugin {
     const size = this.settings.stickySizes[file.path] || { width: 222, height: 482 };
     const opts = { kind: 'card', url: '/?win=card&path=' + encodeURIComponent(file.path), w: size.width, h: size.height, top: this.settings.stickyTops[file.path] !== false, title: file.basename, frameless: true };
     if (focusTitle) opts.new = true;
+    // 窗口一开出来就是这张便笺的纸色（网页还没加载完时，后台用它当窗口底色；不传就是白的，看着像"还没弹出来"）
+    opts.bg = (STICKY_COLORS[this.settings.stickyColors[file.path] || 0] || STICKY_COLORS[0]).paper;
     if (typeof x === 'number' && typeof y === 'number') { opts.x = Math.max(0, Math.round(x)); opts.y = Math.max(0, Math.round(y)); }
     const sc = window.screen;
     opts.scr = [sc.availLeft || 0, sc.availTop || 0, sc.availWidth, sc.availHeight];   // 这块屏幕能放窗口的范围，后台据此把窗口拉回屏幕里
@@ -531,34 +533,39 @@ class GameLifeApp extends GameLifePlugin {
   applyStickyTop() { this.updateStickyBars(); }
   fitStickyToScreen() {}
 
-  // 主窗口左栏（照 Obsidian 左栏的 Game Life 那一栏）：最上面一行"Game Life 笔记本"，下面计时卡片、随记
+  // 主窗口左栏：只有 Game Life 笔记本（计时器、随记不放在这里了：计时用别的程序，空间都给主页的项目看板）
+  //   收起（默认；settings.glNbOpen 不是 true）：左栏缩成一条 40 像素宽的窄边，上面一个书架图标；点它 → 展开
+  //   展开：左栏 260 像素宽，最上面一行"Game Life 笔记本"（点它 → 收起），下面是笔记本里的文件夹和笔记（drawNotebooks）
+  //   收起、展开都记在 settings.glNbOpen（和插件里同一项），下次打开照旧
   drawSide() {
     const side = document.getElementById('gl-side');
-    if (!side || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.onl-murmur-form'))) return;
+    if (!side) return;
     const scroll = side.scrollTop;
     side.empty();
-    this.drawNotebooks(side);
-    const focusBox = side.createDiv('onl-nav-focus');
-    try { this.drawNavFocus(focusBox); } catch (e) { console.error(e); }
-    const murmurBox = side.createDiv('onl-nav-murmur');
-    const ctx = { plugin: this, app: this.app, contentEl: murmurBox };
-    ctx.render = () => drawMurmur(ctx, murmurBox);
-    murmurBox.onlCtx = ctx;
-    drawMurmur(ctx, murmurBox).catch((e) => console.error(e)).then(() => { side.scrollTop = scroll; });
+    const open = !!this.settings.glNbOpen;
+    document.body.toggleClass('gl-side-closed', !open);
+    const toggle = () => { this.settings.glNbOpen = !open; this.sound.play(!open ? 'coverOpen' : 'coverClose', { vol: 0.6 }); this.save(); this.drawSide(); };
+    if (!open) {
+      const btn = side.createDiv({ cls: 'gl-side-open clickable-icon', attr: { 'aria-label': 'Game Life 笔记本' } });
+      setIcon(btn, 'library');
+      btn.onclick = toggle;
+      return;
+    }
+    this.drawNotebooks(side, toggle);
+    side.scrollTop = scroll;
   }
 
-  // "Game Life 笔记本"：点这一行展开、收起（记在 settings.glNbOpen，和插件里同一项）
-  //   展开后：数据/笔记/ 里每个文件夹一行（日程、随记、项目、项目归档……）；点文件夹 → 展开它里面的笔记（记在 settings.glNbFolders）；点笔记 → 在笔记窗口里打开
+  // Game Life 笔记本（左栏展开时）：最上面一行"Game Life 笔记本"，点它 → 收起左栏（toggle）
+  //   下面：数据/笔记/ 里每个文件夹一行（日程、随记、项目、项目归档……）；点文件夹 → 展开它里面的笔记（记在 settings.glNbFolders）；点笔记 → 在笔记窗口里打开
   // 例：展开"日程" → 11.19完成事项、11.22今日事项……，按文件名排
-  drawNotebooks(side) {
+  drawNotebooks(side, toggle) {
     const p = this;
     const box = side.createDiv('gl-nbs');
-    const head = box.createDiv({ cls: 'onl-nb onl-gl-head' + (p.settings.glNbOpen ? '' : ' is-collapsed') });
-    setIcon(head.createDiv('onl-chev'), 'chevron-down');
+    const head = box.createDiv({ cls: 'onl-nb onl-gl-head', attr: { 'aria-label': '收起' } });
+    setIcon(head.createDiv('onl-chev'), 'chevron-left');
     setIcon(head.createSpan('onl-nb-icon'), 'library');
     head.createSpan({ cls: 'onl-name', text: 'Game Life 笔记本' });
-    head.onclick = () => { p.settings.glNbOpen = !p.settings.glNbOpen; p.sound.play(p.settings.glNbOpen ? 'coverOpen' : 'coverClose', { vol: 0.6 }); p.save(); p.drawSide(); };
-    if (!p.settings.glNbOpen) return;
+    head.onclick = toggle;
     const open = p.settings.glNbFolders = p.settings.glNbFolders || {};
     const folders = p.app.vault.getRoot().children.filter((f) => f instanceof TFolder).sort((a, b) => a.name.localeCompare(b.name, 'zh'));
     for (const fd of folders) {
@@ -638,7 +645,13 @@ function glImageMenu() {
 // ---------- 便笺窗口：/?win=card&path=随记/甲.md ----------
 // 照插件里的便笺：一张纸（颜色见 STICKY_COLORS），最上面一条细条（左边 + 新建、右边 ⋯ 菜单和 × 关闭，空白处按住能拖窗口），下面是笔记
 async function startCard(app, plugin) {
-  const file = app.vault.getFileByPath(GL_QS.get('path') || '');
+  let file = app.vault.getFileByPath(GL_QS.get('path') || '');
+  // 便笺上点 + 新建的（地址里有 new=1）：窗口和笔记是同时开始建的，网页加载好时笔记可能还没写完 → 每 0.15 秒再问一次后台，最多等 3 秒
+  for (let i = 0; !file && GL_QS.get('new') === '1' && i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 150));
+    await app.vault.resync();
+    file = app.vault.getFileByPath(GL_QS.get('path') || '');
+  }
   document.body.addClass('is-popout-window', 'onl-sticky', 'gl-card');
   if (!file) { document.body.createDiv({ cls: 'gl-card-gone', text: '这篇笔记已经不在了' }); return; }
   document.title = file.basename;
@@ -800,7 +813,6 @@ async function startMain(app, plugin) {
   setInterval(() => plugin.focusTick(), 1000);
   try { const v = (await glApi('vaults')).vaults; if (v.length) new MigrateModal(app, v).open(); } catch (e) { console.error(e); }
   // 上次关程序时计时卡片在桌面上 → 在上次的位置重新开（插件里是 Obsidian 布局好了 1.5 秒后）
-  setTimeout(() => { const fw = plugin.settings.focusWin; if (fw && fw.out) plugin.openFocusWindow(); }, 1500);
   // 笔记变了 → 桌面计时窗口下拉框里的方框任务跟着更新
   app.metadataCache.on('changed', () => {
     if (!plugin._fwin) return;

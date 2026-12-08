@@ -5047,7 +5047,7 @@ class GameLifePlugin {
   //   项目（项目文件夹里）：项目标签、状态属性（默认 status），也就是看板上的同一列；日期属性写成现在
   //   日程（日程文件夹里）：日程标签、日期属性，也就是日历上的同一天
   //   别的文件夹里的笔记：只放进同一个文件夹，tags 照抄
-  // 名字先叫"未命名"（重名的后面加编号："未命名 2"），在 win 这张卡片右下 24 像素的地方开出新的小窗；
+  // 名字先叫"未命名"（重名的后面加编号："未命名 2"），马上在 win 这张卡片右下 24 像素的地方开出新的小窗（和写笔记同时进行，不等笔记写好）；
   // 新小窗里标题框是空的（灰字提示"标题"），光标在里面，自己写标题，停手 0.8 秒笔记就改成这个名字；按回车到正文
   // 例：便笺是"项目/写论文.md"，状态是 DOING → 新建"项目/未命名.md"，tags 和 status: DOING 照抄，在看板的 DOING 那一列
   async newStickyNote(win) {
@@ -5056,26 +5056,29 @@ class GameLifePlugin {
     window.setTimeout(() => { this._newingSticky = false; }, 800);
     const cfg = this.gameConfig();
     const src = this.app.vault.getAbstractFileByPath(this.stickyPath(win) || '');
-    let file;
-    if (!src) file = await this.newMurmur('未命名', '', '');
+    const fm = src ? (gameFm(this.app, src) || {}) : {};
+    const srcDir = src && src.parent && src.parent.path !== '/' ? src.parent.path : '/';
+    const inFolder = (f) => !!src && !!f && (srcDir === f || srcDir.startsWith(f + '/'));
+    const m = cfg.murmur, bd = cfg.board, cal = cfg.cal;
+    // 新笔记放在哪个文件夹：原来这张在随记里（或者找不到原来这张）→ 随记文件夹；否则和原来这张同一个文件夹
+    const murmur = !src || inFolder(m.folder);
+    const dir = normalizePath(murmur ? (m.folder || '随记') : srcDir);
+    // 先定好名字（"未命名"，重名加编号），马上开窗口（不等笔记写好：窗口开出来、网页加载要零点几秒，这段时间里笔记就写好了）
+    const name = this.freeName(dir, '未命名', '.md');
+    const path = normalizePath((dir === '/' ? '' : dir + '/') + name + '.md');
+    const opening = this.openDesktopCard({ path, basename: name }, win.screenX + 24, win.screenY + 24, true);   // true：新窗口里光标在标题框，自己填标题
+    if (murmur) await this.newMurmur(name, '', fm[m.prop] == null ? '' : String(fm[m.prop]));
     else {
-      const fm = gameFm(this.app, src) || {};
-      const dir = src.parent && src.parent.path !== '/' ? src.parent.path : '/';
-      const inFolder = (f) => !!f && (dir === f || dir.startsWith(f + '/'));
-      const m = cfg.murmur, bd = cfg.board, cal = cfg.cal;
-      if (inFolder(m.folder)) file = await this.newMurmur('未命名', '', fm[m.prop] == null ? '' : String(fm[m.prop]));
-      else {
-        const keep = {};
-        if (fm.tags != null) keep.tags = fm.tags;
-        if (inFolder(bd.folder)) {
-          if (fm[bd.prop] != null) keep[bd.prop] = fm[bd.prop];
-          keep[bd.dateProp] = moment().format('YYYY-MM-DDTHH:mm:ss');
-        } else if (inFolder(cal.folder) && fm[cal.dateProp] != null) keep[cal.dateProp] = fm[cal.dateProp];
-        const head = Object.keys(keep).length ? '---\n' + window.jsyaml.dump(keep, { lineWidth: -1, noRefs: true, schema: window.jsyaml.CORE_SCHEMA }).trimEnd() + '\n---\n' : '';
-        file = await this.createGameNote(dir, '未命名', head);
-      }
+      const keep = {};
+      if (fm.tags != null) keep.tags = fm.tags;
+      if (inFolder(bd.folder)) {
+        if (fm[bd.prop] != null) keep[bd.prop] = fm[bd.prop];
+        keep[bd.dateProp] = moment().format('YYYY-MM-DDTHH:mm:ss');
+      } else if (inFolder(cal.folder) && fm[cal.dateProp] != null) keep[cal.dateProp] = fm[cal.dateProp];
+      const head = Object.keys(keep).length ? '---\n' + window.jsyaml.dump(keep, { lineWidth: -1, noRefs: true, schema: window.jsyaml.CORE_SCHEMA }).trimEnd() + '\n---\n' : '';
+      await this.createGameNote(dir, name, head);
     }
-    await this.openDesktopCard(file, win.screenX + 24, win.screenY + 24, true);   // true：新窗口里光标在标题框，自己填标题
+    await opening;
   }
 
   // （不再用）在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题

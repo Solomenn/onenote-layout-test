@@ -86,7 +86,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--interactive-acce
 
 /* 新程序的两栏：左栏（计时、随记）、中间（主页） */
 #gl-app { display: flex; height: 100vh; }
-#gl-side { width: 300px; flex: none; overflow-y: auto; background: var(--background-secondary); border-right: 1px solid var(--background-modifier-border); padding: 8px; }
+#gl-side { width: 260px; flex: none; overflow-y: auto; background: var(--background-secondary); border-right: 1px solid var(--background-modifier-border); padding: 8px; box-sizing: border-box; transition: width .18s ease; }
+/* 左栏收起（默认）：一条 40 像素宽的窄边，只有一个书架图标（.gl-side-open），点它展开 */
+body.gl-side-closed #gl-side { width: 40px; padding: 8px 4px; overflow: hidden; }
+.gl-side-open { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--text-muted); cursor: pointer; }
+.gl-side-open:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 #gl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #gl-main > .workspace-leaf-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .view-header { display: flex; justify-content: flex-end; align-items: center; height: var(--header-height); padding: 0 8px; flex: none; }
@@ -168,7 +172,10 @@ body.gl-day > .workspace-leaf-content > .view-header { display: none; }
 .gl-note-cm .cm-list-bullet { visibility: visible !important; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); font-size: 0; vertical-align: middle; margin: 0 9px 2px 3px; }
 /* 方框（笔记里的 - [ ]）：用下面"所有方框"那一条，这里只管位置；勾了的那一行字变成 #5C5C5C、划掉 */
 /* 位置照 Obsidian 便笺里量的：方框左边比字多空 7 像素，方框右边到字 8 像素（含一个空格） */
-.gl-note-cm .cm-task-marker-checkbox { display: inline-flex; align-items: center; margin: 0 4px 0 7px; vertical-align: -3px; }
+/* 待办的框：左边和别的行的字对齐（不往里缩），和字之间隔 9 像素；没勾的框边用淡一点的灰（便笺里原来是墨色粗边，太重） */
+.gl-note-cm .cm-task-marker-checkbox { display: inline-flex; align-items: center; margin: 0 9px 0 0; vertical-align: -3px; }
+.gl-note-cm .cm-task-marker-checkbox input:not(:checked) { border-color: rgba(0, 0, 0, 0.3); }
+.gl-note-cm .cm-task-marker-checkbox input:not(:checked):hover { border-color: rgba(0, 0, 0, 0.5); }
 .gl-note-cm .cm-task-marker-checkbox input { margin: 0; }
 .gl-note-cm .cm-task-checked { color: var(--text-muted); text-decoration: line-through; }
 /* ==高亮==：Obsidian 里的黄底 */
