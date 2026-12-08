@@ -92,23 +92,25 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
     await sleep(800);
     const b = await run(`const r = document.querySelector('.onl-pv-note.is-image').getBoundingClientRect(); return { r: r.right, b: r.bottom, l: r.left, t: r.top, w: r.width, h: r.height }`);
     await mouse('mouseMoved', b.l + 10, b.t + 10);
-    await dragBy(b.r - 4, b.b - 4, 80, 0);
+    await dragBy(b.r - 4, b.b - 4, -80, 0);
     await sleep(400);
     const b2 = await run(`const r = document.querySelector('.onl-pv-note.is-image').getBoundingClientRect(); return { w: r.width, h: r.height }`);
-    ok(Math.abs(b2.w - b.w - 80) < 6 && Math.abs(b2.w / b2.h - b.w / b.h) < 0.03, '拖右下角：宽 +80，高按比例变', `${Math.round(b.w)}×${Math.round(b.h)} → ${Math.round(b2.w)}×${Math.round(b2.h)}`);
+    ok(Math.abs(b2.w - b.w + 80) < 6 && Math.abs(b2.w / b2.h - b.w / b.h) < 0.03, '拖右下角往左 80：宽 −80，高按比例变', `${Math.round(b.w)}×${Math.round(b.h)} → ${Math.round(b2.w)}×${Math.round(b2.h)}`);
     await dragBy(b.l + 20, b.t + 20, -40, 30);
     await sleep(400);
     const b3 = await run(`const r = document.querySelector('.onl-pv-note.is-image').getBoundingClientRect(); return { l: r.left, t: r.top }`);
     ok(Math.abs(b3.l - (b.l - 40)) < 4 && Math.abs(b3.t - (b.t + 30)) < 4, '按住图片拖：位置跟着挪', JSON.stringify(b3));
   }
-  // 文字框：鼠标移上去出现 ⠿，按住拖
+  // 文字框：鼠标移上去出现 ⠿，按住往下拖 50
+  await run(`${V} v.scroller.scrollTop = 0; return 1`);
+  await sleep(600);
   const t = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { r: r.right, t: r.top, l: r.left, w: r.width }`);
   await mouse('mouseMoved', t.l + 20, t.t + 8);
   await sleep(200);
-  await dragBy(t.r - 7, t.t + 10, 0, -50);
+  await dragBy(t.r - 7, t.t + 10, 0, 50);
   await sleep(300);
   const t2 = await run(`const r = document.querySelector('.onl-pv-note.is-text').getBoundingClientRect(); return { t: r.top }`);
-  ok(Math.abs(t2.t - (t.t - 50)) < 4, '按住文字框右上角的 ⠿ 拖：位置跟着挪', `${Math.round(t.t)} → ${Math.round(t2.t)}`);
+  ok(Math.abs(t2.t - (t.t + 50)) < 4, '按住文字框右上角的 ⠿ 拖：位置跟着挪', `${Math.round(t.t)} → ${Math.round(t2.t)}`);
   await shot('pdf注释-3-改大小和挪');
 
   // 5. 放大到 1.5 倍：注释跟着页面一起变大，还在页面上同一处
