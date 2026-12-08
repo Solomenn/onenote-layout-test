@@ -1,0 +1,22 @@
+name: sticky-test
+# 只测 Game Life 的桌面便笺：在 GitHub 的 Mac 测试机（macos-26）上双击 GameLife.app，开好几张便笺、点 +，记下每张开了多久
+# 什么时候跑：推到 sticky- 开头的分支，或手动点 Run workflow；不提交任何东西回仓库
+on:
+  workflow_dispatch:
+  push:
+    branches: ['sticky-*']
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p "$RUNNER_TEMP/out"; sw_vers
+      - name: Game Life：开好几张桌面便笺
+        run: bash ci-mac/gl_sticky.sh "$RUNNER_TEMP/out"
+      - name: 上传截图和日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sticky-test
+          path: ${{ runner.temp }}/out

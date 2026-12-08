@@ -9,6 +9,7 @@ import logging
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -35,46 +36,121 @@ class Windows:
         self.wins = {}
         self.pops = {}   # 便笺、单看一天的窗口：窗口号 → 怎么开它（种类、地址、位置、大小），见 save_pops
         self.n = 0
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.todo = {}     # 挪窗口、改大小时每秒会来几十次：同一个窗口同一种事只留最新一次，隔 0.15 秒送一回（见 note_move）
+        self.save_timer = None
 
     def open(self, b):
+        """开一个小窗口，返回窗口号
+        便笺、单看一天：同一个地址（同一篇笔记、同一天）的窗口已经开着、或者正在开 → 不再开第二个，把那个窗口拉回屏幕里、放到最前面，返回它的窗口号
+        例：连点两下"在桌面小窗口里打开"、拖出去的卡片已经有一张开着 → 只有一张
+        注意：self.lock 只在改 self.pops 这些记录的那一瞬间拿着；问窗口、挪窗口、开窗口这些要等系统回话的事，都在锁外面做
+        （窗口"挪了"的通知是系统的主线程调进来的，也要拿这把锁：拿着锁去等主线程，两边互相等，整个程序就卡死了）"""
         import webview
+        t0 = time.time()
+        kind, url = b.get("kind"), b.get("url")
         with self.lock:
-            self.n += 1
-            wid = "w%d" % self.n
-        common = dict(width=int(b.get("w") or 330), height=int(b.get("h") or 250), on_top=bool(b.get("top")),
-                      x=None if b.get("x") is None else int(b["x"]), y=None if b.get("y") is None else int(b["y"]))
-        if b.get("kind") == "focus":
-            # 专注计时卡片：没有边框、背景透明（卡片外面的阴影能透出桌面）；拖动由页面自己算（见插件 focusDesktopCmd 的 drag）
-            # 要能成为当前窗口（focus=True）：在别的程序里点这张卡片时，Mac 把当前窗口给它，只有它浮上来；
-            #   不能成为当前窗口的话，Mac 会把 Game Life 主窗口当成当前窗口拉到最前面
-            w = webview.create_window("专注", html=b["html"], js_api=FocusApi(self, wid), frameless=True, transparent=True,
-                                      easy_drag=False, resizable=False, shadow=False, focus=True, min_size=(100, 80), **common)
-        else:
-            # 便笺、单看一天：一个普通的网页，地址里写着要看哪篇笔记、哪一天，例 /?win=card&path=随记/甲.md
-            # 地址后面加上窗口号，那个网页据此知道"我是哪个窗口"
-            w = webview.create_window(b.get("title") or "Game Life", self.base + b["url"] + "&wid=" + wid, frameless=bool(b.get("frameless")),
-                                      easy_drag=False, text_select=True, min_size=(160, 120), **common)
-            # 记进 数据/桌面小窗口.json：程序关掉、下次打开时照原来的位置、大小再开出来
-            self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h")}
-            self.save_pops()
-        self.wins[wid] = w
+            same = None
+            if kind != "focus":
+                same = next((w0 for w0, pop in self.pops.items() if pop.get("url") == url), None)
+            if same is None:
+                self.n += 1
+                wid = "w%d" % self.n
+                if kind != "focus":
+                    # 先把这个窗口记进去（还没开好也算"正在开"），再去开：另一个同样的请求这时进来，就找到它，不会再开一个
+                    self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h")}
+        if same is not None:
+            w0 = self.wins.get(same)
+            if w0 is not None:
+                try:
+                    pop = self.pops.get(same) or {}
+                    if pop.get("x") is not None:
+                        x, y = self.on_screen(pop["x"], pop["y"], pop.get("w") or 222, pop.get("h") or 482, b.get("scr"), True)
+                        if (x, y) != (pop["x"], pop["y"]):
+                            w0.move(x, y)
+                    w0.show()
+                except Exception as e:  # noqa: BLE001
+                    log.debug("拉回已经开着的小窗口：%s", e)
+            return same
+        width, height = int(b.get("w") or 330), int(b.get("h") or 250)
+        x = None if b.get("x") is None else int(b["x"])
+        y = None if b.get("y") is None else int(b["y"])
+        if x is not None and y is not None:
+            x, y = self.on_screen(x, y, width, height, b.get("scr"))
+        common = dict(width=width, height=height, on_top=bool(b.get("top")), x=x, y=y)
+        try:
+            if kind == "focus":
+                # 专注计时卡片：没有边框、背景透明（卡片外面的阴影能透出桌面）；拖动由页面自己算（见插件 focusDesktopCmd 的 drag）
+                # 要能成为当前窗口（focus=True）：在别的程序里点这张卡片时，Mac 把当前窗口给它，只有它浮上来；
+                #   不能成为当前窗口的话，Mac 会把 Game Life 主窗口当成当前窗口拉到最前面
+                w = webview.create_window("专注", html=b["html"], js_api=FocusApi(self, wid), frameless=True, transparent=True,
+                                          easy_drag=False, resizable=False, shadow=False, focus=True, min_size=(100, 80), **common)
+            else:
+                # 便笺、单看一天：一个普通的网页，地址里写着要看哪篇笔记、哪一天，例 /?win=card&path=随记/甲.md
+                # 地址后面加上窗口号，那个网页据此知道"我是哪个窗口"
+                w = webview.create_window(b.get("title") or "Game Life", self.base + url + "&wid=" + wid + ("&new=1" if b.get("new") else ""), frameless=bool(b.get("frameless")),
+                                          easy_drag=False, text_select=True, min_size=(160, 120), **common)
+                # 记进 数据/桌面小窗口.json：程序关掉、下次打开时照原来的位置、大小再开出来
+                with self.lock:
+                    if x is not None and wid in self.pops:
+                        self.pops[wid].update(x=x, y=y)
+                self.save_pops()
+        except Exception:
+            with self.lock:
+                self.pops.pop(wid, None)   # 没开成 → 不再算"正在开"，下次还能再开
+            raise
+        with self.lock:
+            self.wins[wid] = w
+        log.info("开小窗口 %s（%s）：系统创建窗口用了 %d 毫秒", wid, kind, (time.time() - t0) * 1000)
         w.events.closed += lambda: self.closed(wid)
+        w.events.loaded += lambda: log.info("小窗口 %s 网页加载完：从开始开窗口算起 %d 毫秒", wid, (time.time() - t0) * 1000)
         w.events.moved += lambda x, y: self.moved(wid, x, y)
         w.events.resized += lambda width, height: self.resized(wid, width, height)
         return wid
+
+    @staticmethod
+    def on_screen(x, y, width, height, scr=None, force=False):
+        """窗口左上角 (x, y)、大小 width×height：整个窗口放在屏幕里；挪出屏幕的部分拉回来
+        scr 是网页告诉过来的、它所在那块屏幕能放窗口的范围 [左, 上, 宽, 高]（window.screen.availLeft 这几个）；没给 → 原样返回
+        force 为假（新开窗口）：只在窗口左上角本来就在这块屏幕范围里（左右、上下都算）时才拉，在另一块屏幕上的不动
+        force 为真（你再点"在桌面小窗口里打开"，那张便笺已经开着）：不管它跑到哪里，都拉回这块屏幕里——找不到的便笺这样就能找回来
+        例：屏幕 [0, 25, 1512, 957]、便笺宽 222、左上角在 x=1425 → 拉到 x=1290，整张便笺看得见
+        这里不去问系统有哪些屏幕：那要等系统的主线程回话"""
+        try:
+            sl, st, sw, sh = [int(v) for v in scr]
+            if force or (sl - 40 <= x <= sl + sw + 40 and st - 40 <= y <= st + sh + 40):
+                x = max(sl, min(x, sl + sw - width))
+                y = max(st, min(y, st + sh - height))
+        except Exception:  # noqa: BLE001
+            pass
+        return int(x), int(y)
 
     def moved(self, wid, x, y):
         if wid in self.pops:
             self.pops[wid].update(x=int(x), y=int(y))
             self.save_pops()
-        self.emit(wid, "moved", [int(x), int(y)])
+        self.note_move(wid, "moved", [int(x), int(y)])
 
     def resized(self, wid, width, height):
         if wid in self.pops:
             self.pops[wid].update(w=int(width), h=int(height))
             self.save_pops()
-        self.emit(wid, "resized", [int(width), int(height)])
+        self.note_move(wid, "resized", [int(width), int(height)])
+
+    def note_move(self, wid, ev, data):
+        """窗口挪动、改大小时系统每秒送来几十次：同一个窗口同一种事只记最新一次，0.15 秒后送给每个窗口一次
+        （以前每次都往每个窗口各开一个线程跑 JS，拖一下窗口几十个线程，整个程序变卡）"""
+        with self.lock:
+            fresh = (wid, ev) not in self.todo
+            self.todo[(wid, ev)] = data
+        if fresh:
+            threading.Timer(0.15, self.flush_move, args=(wid, ev)).start()
+
+    def flush_move(self, wid, ev):
+        with self.lock:
+            data = self.todo.pop((wid, ev), None)
+        if data is not None:
+            self.emit(wid, ev, data)
 
     def closed(self, wid):
         """你关掉了一个小窗口（不是整个程序退出）→ 不再记着它，下次打开不再开出来"""
@@ -84,8 +160,19 @@ class Windows:
         self.emit(wid, "closed", None)
 
     def save_pops(self):
+        """把开着的小窗口记进 数据/桌面小窗口.json：挪窗口时每秒来几十次，隔 0.5 秒才真的写一次"""
+        with self.lock:
+            if self.save_timer is not None:
+                return
+            self.save_timer = threading.Timer(0.5, self.write_pops)
+            self.save_timer.start()
+
+    def write_pops(self):
         import server
-        server.write_atomic(server.DATA_DIR / "桌面小窗口.json", json.dumps(list(self.pops.values()), ensure_ascii=False, indent=1).encode("utf-8"))
+        with self.lock:
+            self.save_timer = None
+            data = json.dumps(list(self.pops.values()), ensure_ascii=False, indent=1).encode("utf-8")
+        server.write_atomic(server.DATA_DIR / "桌面小窗口.json", data)
 
     def restore(self):
         """程序打开时：上次关程序时还开着的便笺、单看一天的窗口，照原来的位置、大小开出来"""
@@ -210,6 +297,12 @@ class Windows:
             w.on_top = bool(a[0])
         elif m == "show":
             w.show()
+        elif m == "url":
+            # 便笺改了名：记下它现在是哪篇笔记（a = [新地址, 新标题]），再点"在桌面小窗口里打开"这一篇时认得出这个窗口
+            with self.lock:
+                if wid in self.pops:
+                    self.pops[wid].update(url=a[0], title=a[1])
+            self.save_pops()
         elif m == "hide":
             w.hide()
         elif m == "close":

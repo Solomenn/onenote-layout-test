@@ -1,0 +1,86 @@
+// 在 Chrome（无界面）里打开 Game Life 主页，像人点"在桌面小窗口里打开"一样调 openDesktopCard；窗口是 GameLife.app 真的开出来的 Mac 窗口
+// 用法：node gl_sticky.js 输出文件夹 后台网址 日志.txt 的路径
+const { execSync } = require('child_process');
+const fs = require('fs');
+const WebSocket = require('ws');
+const [out, base, logPath] = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通过'} ${what}${detail !== undefined ? '：' + detail : ''}`); console.log(results[results.length - 1]); };
+const log = () => { try { return fs.readFileSync(logPath, 'utf8'); } catch (e) { return ''; } };
+const winsOpened = () => [...log().matchAll(/开小窗口 (w\d+)（card）/g)].map((m) => m[1]);
+// 等日志里出现 re，最多 ms 毫秒；返回等了多久（毫秒），没等到 → -1
+const waitLog = async (re, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (re.test(log())) return Date.now() - t; await sleep(100); } return -1; };
+const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.png"`); } catch (e) { /* 截不了就算了 */ } };
+
+(async () => {
+  const tabs = await (await fetch('http://127.0.0.1:9334/json')).json();
+  const page = tabs.find((p) => p.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => ws.on('open', r));
+  let n = 0; const wait = {}; const errors = [];
+  ws.on('message', (m) => {
+    const d = JSON.parse(m);
+    if (d.id && wait[d.id]) { wait[d.id](d); delete wait[d.id]; }
+    if (d.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
+  });
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; wait[id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (expr) => { const r = await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) errors.push(JSON.stringify(r.result.exceptionDetails.exception?.description)); return r.result?.result?.value; };
+  await send('Runtime.enable'); await send('Page.enable');
+  await send('Page.navigate', { url: base });
+  await sleep(6000);
+  ok(await run(`return !!document.querySelector('#gl-main .onl-game')`), '主页画出来了');
+
+  // 1. 连着开 4 张不同的便笺（每张之间隔 0.3 秒，像人连着点）
+  const notes = ['随记/甲.md', '随记/乙.md', '随记/丙.md', '项目/项目一.md'];
+  for (const [i, p] of notes.entries()) {
+    const before = winsOpened().length;
+    const t = Date.now();
+    await run(`await glPlugin.openDesktopCard(app.vault.getFileByPath(${JSON.stringify(p)}), ${80 + i * 240}, 120); return 1`);
+    ok(true, `点"在桌面小窗口里打开" ${p}，openDesktopCard 返回用了`, `${Date.now() - t} 毫秒`);
+    await sleep(300);
+    ok(winsOpened().length === before + 1, `${p} 后台开了一个新窗口`, winsOpened().slice(-1)[0]);
+  }
+  // 每张都画好了吗、各用了多久
+  for (const wid of winsOpened()) {
+    const ms = await waitLog(new RegExp(`card 窗口画好了（${wid}）`), 30000);
+    const m = new RegExp(`小窗口 ${wid} 网页加载完：从开始开窗口算起 (\\d+) 毫秒`).exec(log());
+    const d = new RegExp(`card 窗口画好了（${wid}）：页面从开始加载到现在 (\\d+) 毫秒`).exec(log());
+    ok(ms >= 0, `便笺窗口 ${wid} 画好了`, `网页加载完 ${m ? m[1] : '?'} 毫秒；页面自己算的画好用了 ${d ? d[1] : '?'} 毫秒`);
+  }
+  shotScreen('便笺-开了4张');
+
+  // 2. 再开一次已经开着的"甲"（放在屏幕外面的位置）→ 不该多开，应该拉回来
+  const before = winsOpened().length;
+  await run(`await glPlugin.openDesktopCard(app.vault.getFileByPath('随记/甲.md'), 5000, 120); return 1`);
+  await sleep(1500);
+  ok(winsOpened().length === before, '再开一次已经开着的"甲"，没有多开一张', winsOpened().join(','));
+
+  // 3. 每个窗口现在在哪（后台问系统）
+  for (const wid of winsOpened()) {
+    const t = Date.now();
+    const r = await run(`return (await glApi('win', { id: ${JSON.stringify(wid)}, m: 'rect' })).r`);
+    ok(!!r, `问 ${wid} 在哪`, `${JSON.stringify(r)}，问了 ${Date.now() - t} 毫秒`);
+  }
+
+  // 4. 在一张便笺（这里用 Chrome 开的便笺页）上点 + → 后台开一个新窗口，新窗口里光标在标题框
+  await send('Page.navigate', { url: base + '?win=card&wid=pop-test&path=' + encodeURIComponent('随记/甲.md') });
+  await sleep(4000);
+  const b4 = winsOpened().length;
+  await run(`document.querySelector(".onl-sticky-btn[aria-label='新建']").click(); return 1`);
+  const msNew = await waitLog(new RegExp(`card 窗口画好了（w${b4 + 1 + (log().match(/开小窗口 w\d+（focus）/g) || []).length}）`), 20000);
+  ok(winsOpened().length === b4 + 1, '点 + 开出了一个新便笺窗口', `${winsOpened().slice(-1)[0]}，画好用了 ${msNew} 毫秒`);
+  const fresh = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^\d{4}-\d\d-\d\d \d{4}/.test(f));
+  ok(fresh.length === 1, '+ 新建的笔记在随记里、分类照抄', fresh.join(','));
+  shotScreen('便笺-点了加号');
+
+  // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久
+  const times = [];
+  for (let i = 0; i < 5; i++) { const t = Date.now(); await run(`await glApi('settings'); return 1`); times.push(Date.now() - t); }
+  ok(Math.max(...times) < 1000, '开完窗口后后台照常回话', times.join(',') + ' 毫秒');
+
+  ok(errors.length === 0, '网页没有报错', errors.join(' | '));
+  fs.writeFileSync(`${out}/便笺测试结果.txt`, results.join('\n') + '\n');
+  ws.close();
+  process.exit(results.some((r) => r.startsWith('没通过')) ? 1 : 0);
+})();

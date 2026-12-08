@@ -386,8 +386,14 @@
       if (f.parent) f.parent.children = f.parent.children.filter((c) => c !== f);
       this.files.delete(f.path); this.text.delete(f.path);
     }
+    // 便笺窗口只看一篇笔记：lean = { keep: 这篇的路径 } → 后台只把这篇的全文送来（见 server.py 的 api_list），别的笔记用到时再读
+    listArgs() {
+      if (!this.lean) return undefined;
+      const t = this.text.get(this.lean.keep);
+      return { keep: this.lean.keep, size: t == null ? null : new TextEncoder().encode(t).length };
+    }
     async load() {
-      const j = await api('list');
+      const j = await api('list', this.listArgs());
       j.folders.forEach((p) => this._add(p, null, null, true));
       j.files.forEach((x) => this._add(x.path, { ctime: x.ctime, mtime: x.mtime, size: x.size }, x.text));
     }
@@ -396,7 +402,7 @@
     //   一个没了、一个多出来、两个内容一样 → 当作改名（rename），这样开着这篇笔记的便笺、专注记录跟着走
     // 例：主窗口把 随记/甲.md 改名成 随记/乙.md → 便笺窗口里 甲 变成 乙，便笺不关
     async resync() {
-      const j = await api('list');
+      const j = await api('list', this.listArgs());
       const md = this.app.metadataCache;
       const seen = new Set(['/']);
       const added = [];

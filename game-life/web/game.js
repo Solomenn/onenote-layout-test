@@ -2660,6 +2660,15 @@ class GameView extends ItemView {
   // 日历里一天那一格的内容：右上角"＋"（新建这一天的日程）和日期 numText；这一天的日程卡片（files）按时间排；
   // 空白处右键新建、在桌面小窗口里看这一天；卡片拖进来 → 改成这一天
   // 日历（drawWeek）和桌面上单独看一天的小窗口（GameDayView）都用它
+  dayMenu(ev, day) {
+    ev.preventDefault(); ev.stopPropagation();
+    const m = new Menu();
+    m.addItem((it) => it.setTitle(`新建 ${day.format('M/D')} 的日程`).setIcon('plus').onClick(() => this.plugin.newGameEvent(day)));
+    m.addItem((it) => it.setTitle('在桌面小窗口里看这一天').setIcon('picture-in-picture-2').onClick(() => this.plugin.openDesktopDay(day)));
+    if (this.getViewType() !== GAME_DAY_VIEW) { m.addSeparator(); this.addBlockSub(m, ev, 'cal'); }
+    m.showAtMouseEvent(ev);
+  }
+
   async fillDay(cell, day, files, numText) {
     const cal = this.g.cal;
     const top = cell.createDiv('onl-game-daytop');
@@ -2668,14 +2677,9 @@ class GameView extends ItemView {
     add.onclick = (ev) => { ev.stopPropagation(); this.plugin.newGameEvent(day); };
     if (numText) top.createDiv({ cls: 'onl-game-daynum', text: numText });
     // 某一天的空白处右键：新建这一天的日程，然后是日程日历这一块的选项
-    cell.addEventListener('contextmenu', (ev) => {
-      ev.preventDefault(); ev.stopPropagation();
-      const m = new Menu();
-      m.addItem((it) => it.setTitle(`新建 ${day.format('M/D')} 的日程`).setIcon('plus').onClick(() => this.plugin.newGameEvent(day)));
-      m.addItem((it) => it.setTitle('在桌面小窗口里看这一天').setIcon('picture-in-picture-2').onClick(() => this.plugin.openDesktopDay(day)));
-      if (this.getViewType() !== GAME_DAY_VIEW) { m.addSeparator(); this.addBlockSub(m, ev, 'cal'); }
-      m.showAtMouseEvent(ev);
-    });
+    // 右键的地方是这一天的整栏（日期那一行、日程卡片下面空着的地方都算），不只是放卡片的那一格；单独看一天的窗口里是整个窗口
+    const area = cell.closest('.onl-game-day') || cell.closest('.onl-game-dayview') || cell;
+    area.addEventListener('contextmenu', (ev) => this.dayMenu(ev, day));
     files = files.slice().sort((a, b) => gameDate(this.app, a, cal.dateProp) - gameDate(this.app, b, cal.dateProp));
     for (const f of files) {
       // 和项目看板的卡片一个样子（日程没有状态标签）：标题、日期、进度条、未完成 / 已完成两组方框、完成几个
@@ -2737,7 +2741,8 @@ class GameView extends ItemView {
       const chip = ch.createSpan({ cls: 'onl-game-chip', text: gname === null ? '未分组' : gname });
       chip.style.background = gameAlpha(color, 0.16); chip.style.color = color;
       ch.createSpan({ cls: 'onl-game-colcount', text: String(files.length) });
-      ch.oncontextmenu = (e) => this.plugin.gameGroupMenu(e, gname, files, this);
+      // 这一列任何空着的地方右键（列标题、卡片下面空着的地方）→ 这一列的菜单，第一项"在这一列新建"；卡片上右键是卡片自己的菜单
+      col.addEventListener('contextmenu', (e) => this.plugin.gameGroupMenu(e, gname, files, this));
       // "完成"那一列的标题右边有个归档按钮：把这一列的项目按完成的月份搬进归档笔记本
       if (gname === b.doneValue && files.length) {
         const ar = ch.createSpan({ cls: 'onl-game-archive', attr: { 'aria-label': `归档到"${b.archive}"（按年、月）` } });
@@ -4986,7 +4991,7 @@ class GameLifePlugin {
 
   // 在 win 这个桌面小窗口的最上面放一条便笺样子的细条：左边 +，右边 ⋯ 和 ×，空白处按住能拖动窗口
   // 鼠标不在窗口里时细条透明、按钮藏起来，位置不变；什么时候显示由 watchTopBar 决定；要不要用细条由 updateStickyBars 决定
-  // + ：先写标题（askStickyTitle），再新建一条随记，在旁边开一张卡片
+  // + ：马上新建一篇空白便笺（newStickyNote），不先问标题，在这张便笺旁边开出来
   // ⋯ ：便笺菜单（openStickyMenu）
   // × ：关掉这个桌面小窗口
   addStickyBar(win) {
@@ -5002,7 +5007,7 @@ class GameLifePlugin {
       bar.appendChild(b);
       return b;
     };
-    addButton('plus', '新建', () => this.askStickyTitle(win));
+    addButton('plus', '新建', () => this.newStickyNote(win));
     const space = doc.createElement('div');
     space.className = 'onl-sticky-space';
     bar.appendChild(space);
@@ -5036,7 +5041,43 @@ class GameLifePlugin {
     this.register(() => { bar.remove(); if (!win.closed) doc.body.removeClass('onl-sticky'); });
   }
 
-  // 点 + 时调用：在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题
+  // 点 + 时调用：照 Windows 便笺，马上新建一篇空白笔记，不问标题；新笔记和原来这张便笺放在同一个组里
+  // 同一个组 = 同一个文件夹，加上这些属性和原来的一样：
+  //   随记（随记文件夹里）：分类属性（默认"分类"）；排在这一类的最前面
+  //   项目（项目文件夹里）：项目标签、状态属性（默认 status），也就是看板上的同一列；日期属性写成现在
+  //   日程（日程文件夹里）：日程标签、日期属性，也就是日历上的同一天
+  //   别的文件夹里的笔记：只放进同一个文件夹，tags 照抄
+  // 先用现在的时间当名字（例："2026-12-08 0930"，重名的后面加编号），在 win 这张卡片右下 24 像素的地方开出新的小窗，光标在标题框里、标题全选，直接打字就是这篇的名字，按回车到正文
+  // 例：便笺是"项目/写论文.md"，状态是 DOING → 新建"项目/2026-12-08 0930.md"，tags 和 status: DOING 照抄，在看板的 DOING 那一列
+  async newStickyNote(win) {
+    if (this._newingSticky) return;   // 连点两下只新建一张
+    this._newingSticky = true;
+    window.setTimeout(() => { this._newingSticky = false; }, 800);
+    const cfg = this.gameConfig();
+    const src = this.app.vault.getAbstractFileByPath(this.stickyPath(win) || '');
+    let file;
+    if (!src) file = await this.newMurmur('', '', '');
+    else {
+      const fm = gameFm(this.app, src) || {};
+      const dir = src.parent && src.parent.path !== '/' ? src.parent.path : '/';
+      const inFolder = (f) => !!f && (dir === f || dir.startsWith(f + '/'));
+      const m = cfg.murmur, bd = cfg.board, cal = cfg.cal;
+      if (inFolder(m.folder)) file = await this.newMurmur('', '', fm[m.prop] == null ? '' : String(fm[m.prop]));
+      else {
+        const keep = {};
+        if (fm.tags != null) keep.tags = fm.tags;
+        if (inFolder(bd.folder)) {
+          if (fm[bd.prop] != null) keep[bd.prop] = fm[bd.prop];
+          keep[bd.dateProp] = moment().format('YYYY-MM-DDTHH:mm:ss');
+        } else if (inFolder(cal.folder) && fm[cal.dateProp] != null) keep[cal.dateProp] = fm[cal.dateProp];
+        const head = Object.keys(keep).length ? '---\n' + window.jsyaml.dump(keep, { lineWidth: -1, noRefs: true, schema: window.jsyaml.CORE_SCHEMA }).trimEnd() + '\n---\n' : '';
+        file = await this.createGameNote(dir, moment().format('YYYY-MM-DD HHmm'), head);
+      }
+    }
+    await this.openDesktopCard(file, win.screenX + 24, win.screenY + 24, true);   // true：新窗口里光标在标题框，自己填标题
+  }
+
+  // （不再用）在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题
   // 按回车，框里写了字吗？
   //   写了 → 用这个标题新建一条随记，在这张卡片右下 24 像素的地方开新卡片，输入框关掉
   //   没写 → 什么都不做，继续等你写

@@ -279,8 +279,44 @@ function glFocusPage(css) {
       if(window.opener&&window.opener.glWinEvent){window.opener.glWinEvent('__GLID__','console',m);return true;}return false;};
     console.log=function(m){if(typeof m==='string'&&m.startsWith('ONL:')){if(!fire(m))q.push(m);}else log.apply(null,arguments);};
     window.addEventListener('pywebviewready',()=>{while(q.length)fire(q.shift());});})();</script>`;
-  const html = FOCUS_DESKTOP_PAGE(css);
-  return html.includes('<head>') ? html.replace('<head>', '<head>' + pre) : pre + html;
+  // 右键菜单：插件里用 Electron 的菜单（Game Life 没有）→ 这里在小窗口自己的页面里画一个
+  //   右键 → 记下点的位置，问主窗口要菜单里的勾选状态（ONL:{cmd:'glMenu'}）→ 主窗口调 glFocusMenu(状态) 把菜单画出来
+  //   菜单和插件里的一样：一直在最上面（打勾）、5 分钟到了之后（自动接着走 / 停下来问）、关掉桌面小窗
+  //   点菜单外面、按 Esc → 收起
+  const post = `<style>
+    .gl-fmenu{position:fixed;z-index:99999;min-width:190px;padding:4px;background:#fff;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.22),0 0 0 1px rgba(0,0,0,.08);font:13px -apple-system,"PingFang SC",sans-serif;color:#222}
+    .gl-fmenu div{padding:5px 10px 5px 26px;border-radius:5px;cursor:default;position:relative;white-space:nowrap}
+    .gl-fmenu div:hover{background:#7c6cf0;color:#fff}
+    .gl-fmenu div.on::before{content:"✓";position:absolute;left:9px}
+    .gl-fmenu hr{border:0;border-top:1px solid rgba(0,0,0,.1);margin:4px 6px}
+    .gl-fmenu .head{padding:5px 10px 2px 10px;color:#888;font-size:11.5px}
+    .gl-fmenu .head:hover{background:none;color:#888}
+  </style><script>(function(){
+    let at={x:0,y:0},box=null;
+    const send=(o)=>console.log('ONL:'+JSON.stringify(o));
+    const hide=()=>{if(box){box.remove();box=null;}};
+    window.addEventListener('contextmenu',(e)=>{e.preventDefault();e.stopImmediatePropagation();at={x:e.clientX,y:e.clientY};send({cmd:'glMenu'});},true);
+    window.addEventListener('mousedown',(e)=>{if(box&&!box.contains(e.target))hide();},true);
+    window.addEventListener('keydown',(e)=>{if(e.key==='Escape')hide();},true);
+    window.glFocusMenu=(st)=>{
+      hide();
+      box=document.createElement('div');box.className='gl-fmenu';
+      const item=(text,on,cmd)=>{const d=document.createElement('div');d.textContent=text;if(on)d.className='on';d.onclick=()=>{hide();send(cmd);};box.appendChild(d);};
+      item('一直在最上面',st.top,{cmd:'glTop'});
+      box.appendChild(document.createElement('hr'));
+      const h=document.createElement('div');h.className='head';h.textContent='5 分钟到了之后';box.appendChild(h);
+      item('自动接着走',st.afterRamp==='auto',{cmd:'glAfterRamp',v:'auto'});
+      item('停下来，问"再来几分钟"',st.afterRamp==='ask',{cmd:'glAfterRamp',v:'ask'});
+      box.appendChild(document.createElement('hr'));
+      item('关掉桌面小窗',false,{cmd:'glClose'});
+      document.body.appendChild(box);
+      const r=box.getBoundingClientRect();
+      box.style.left=Math.max(4,Math.min(at.x,innerWidth-r.width-4))+'px';
+      box.style.top=Math.max(4,Math.min(at.y,innerHeight-r.height-4))+'px';
+    };})();</script>`;
+  let html = FOCUS_DESKTOP_PAGE(css);
+  html = html.includes('<head>') ? html.replace('<head>', '<head>' + pre) : pre + html;
+  return html.includes('</body>') ? html.replace('</body>', post + '</body>') : html + post;
 }
 
 // ---------- 假的"标签页"（leaf）：主页代码里拿它找视图、打开文件 ----------
@@ -433,12 +469,32 @@ class GameLifeApp extends GameLifePlugin {
     this.renderGameSoon();
   }
 
+  // ---- 专注计时小窗口里点了什么：右键菜单那几项在这里做，别的照插件（focusDesktopCmd）----
+  //   glMenu：小窗口里右键了 → 把"一直在最上面""5 分钟到了之后"现在的选择送过去，小窗口画菜单
+  //   glTop：一直在最上面 开 ↔ 关；glAfterRamp：5 分钟到了之后 选 v（auto 自动接着走 / ask 停下来问）
+  //   glClose：关掉桌面小窗（和插件里的"关掉桌面小窗"一样：计时放回主页，记下"不在桌面上"）
+  async focusDesktopCmd(c) {
+    const fw = this.settings.focusWin || {}, g = this.gameConfig().focus, win = this._fwin;
+    if (c.cmd === 'glMenu') {
+      if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`window.glFocusMenu && window.glFocusMenu(${JSON.stringify({ top: fw.top !== false, afterRamp: g.afterRamp || 'auto' })})`).catch(() => {});
+      return;
+    }
+    if (c.cmd === 'glTop') { fw.top = fw.top === false; if (win && !win.isDestroyed()) win.setAlwaysOnTop(fw.top); this.save(); return; }
+    if (c.cmd === 'glAfterRamp') { g.afterRamp = c.v; this.save(); return; }
+    if (c.cmd === 'glClose') { this.sound.play('tab', { vol: 0.7 }); this.closeFocusWindow(); return; }
+    return super.focusDesktopCmd(c);
+  }
+
   // ---- 便笺：在一个单独的小窗口里打开 file（默认 222×482，调过大小的用记下的大小），像一张便利贴 ----
   // x、y 是小窗口左上角在屏幕上的位置（从主页把卡片拖出窗口时，就是松手的地方）；不给 → 让系统自己放
-  async openDesktopCard(file, x, y) {
+  // focusTitle 为真（便笺上的 + 新建出来的）→ 新窗口打开后光标在标题框里、标题全选，直接打字就是这篇的名字
+  async openDesktopCard(file, x, y, focusTitle) {
     const size = this.settings.stickySizes[file.path] || { width: 222, height: 482 };
     const opts = { kind: 'card', url: '/?win=card&path=' + encodeURIComponent(file.path), w: size.width, h: size.height, top: this.settings.stickyTops[file.path] !== false, title: file.basename, frameless: true };
+    if (focusTitle) opts.new = true;
     if (typeof x === 'number' && typeof y === 'number') { opts.x = Math.max(0, Math.round(x)); opts.y = Math.max(0, Math.round(y)); }
+    const sc = window.screen;
+    opts.scr = [sc.availLeft || 0, sc.availTop || 0, sc.availWidth, sc.availHeight];   // 这块屏幕能放窗口的范围，后台据此把窗口拉回屏幕里
     try { await GLWin.open(opts); } catch (e) { new Notice('开不了桌面小窗口：' + e.message); }
   }
 
@@ -593,6 +649,8 @@ async function startCard(app, plugin) {
   const content = document.body.createDiv('workspace-leaf-content').createDiv('view-content');
   const scroll = content.createDiv('gl-card-scroll');
   const ed = glEditor(plugin, file, scroll.createDiv('gl-card-title'), scroll, false);
+  // 新建出来的便笺（地址里有 new=1）：光标放进标题框、标题全选，直接打字就是名字，按回车到正文
+  if (GL_QS.get('new') === '1') { const nm = document.querySelector('.gl-note-title'); if (nm) setTimeout(() => { nm.focus(); nm.select(); }, 60); }
   plugin.addStickyBar(window);
   // 细条上的空白处按住能拖动窗口（pywebview 认 pywebview-drag-region 这个 class）
   const space = document.querySelector('.onl-sticky-space');
@@ -604,7 +662,12 @@ async function startCard(app, plugin) {
   window.addEventListener('beforeunload', () => { ed.flush(); });
   // 笔记删了 → 便笺关掉；改了名 → 窗口标题跟着变
   app.vault.on('delete', (f) => { if (f === file) window.electronWindow.close(); });
-  app.vault.on('rename', (f) => { if (f === file) { document.title = file.basename; plugin.updateStickyBars(); } });
+  app.vault.on('rename', (f) => {
+    if (f !== file) return;
+    document.title = file.basename; plugin.updateStickyBars();
+    // 改了名 → 告诉后台这个窗口现在是哪篇笔记：以后在主页再点"在桌面小窗口里打开"这一篇，找到的是这个窗口，不会再开一个
+    if (inApp) self('url', '/?win=card&path=' + encodeURIComponent(file.path), file.basename);
+  });
 }
 
 // ---------- 单看一天的窗口：/?win=day&date=2026-12-05 ----------
@@ -744,6 +807,7 @@ async function startMain(app, plugin) {
     await glLoadIcons();
     const app = new App();
     window.app = app;
+    if (GL_MODE === 'card') app.vault.lean = { keep: GL_QS.get('path') || '' };   // 便笺窗口：只读自己这一篇的全文，开得快
     await app.load();
     // 没有的项用默认值补上（和插件里的 DEFAULT_SETTINGS 一样）：第一次打开、数据/设置.json 还是空的时候也能用
     const GL_DEFAULTS = { soundOn: true, typeSound: false, soundVol: {}, gameLifeV: 0, skin: {}, tyl: {}, game: {}, focusWin: { out: false, x: null, y: null }, focusGiveups: [], focusDone: null, focusRun: null, focusLog: [], stickySizes: {}, stickyColors: {}, stickyTops: {} };
@@ -798,6 +862,8 @@ async function startMain(app, plugin) {
       }, 300);
     }
     document.body.addClass('gl-ready');
+    // 便笺、单看一天的窗口画好了 → 日志里记一句：页面从开始加载到现在用了多久（和 run_gui.py 记的"系统创建窗口用了多久"合起来，就知道慢在哪）
+    if (GL_MODE !== 'main') glApi('log', { msg: `${GL_MODE} 窗口画好了（${window.GL_WIN}）：页面从开始加载到现在 ${Math.round(performance.now())} 毫秒` }).catch(() => {});
   } catch (e) {
     console.error(e);
     document.body.createDiv({ cls: 'gl-fatal', text: '打开出错：' + (e && e.stack || e) });

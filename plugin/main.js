@@ -687,7 +687,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 在 win 这个桌面小窗口的最上面放一条便笺样子的细条：左边 +，右边 ⋯ 和 ×，空白处按住能拖动窗口
   // 鼠标不在窗口里时细条透明、按钮藏起来，位置不变；什么时候显示由 watchTopBar 决定；要不要用细条由 updateStickyBars 决定
-  // + ：先写标题（askStickyTitle），在这张便笺的笔记所在的文件夹里新建一篇，在旁边开一张卡片
+  // + ：马上新建一篇空白笔记（newStickyNote），不问标题，在这张便笺旁边开一张卡片
   // ⋯ ：便笺菜单（openStickyMenu）
   // × ：关掉这个桌面小窗口
   addStickyBar(win) {
@@ -703,7 +703,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       bar.appendChild(b);
       return b;
     };
-    addButton('plus', '新建', () => this.askStickyTitle(win));
+    addButton('plus', '新建', () => this.newStickyNote(win));
     const space = doc.createElement('div');
     space.className = 'onl-sticky-space';
     bar.appendChild(space);
@@ -737,7 +737,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.register(() => { bar.remove(); if (!win.closed) doc.body.removeClass('onl-sticky'); });
   }
 
-  // 点 + 时调用：在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题
+  // 点 + 时调用：照 Windows 便笺，马上新建一篇空白笔记，不问标题
+  // 笔记放在 win 这张便笺的笔记所在的文件夹里，名字是现在的时间（例："2026-12-08 0930.md"，重名的后面加编号）
+  // 在 win 这张卡片右下 24 像素的地方开出新卡片
+  async newStickyNote(win) {
+    if (this._newingSticky) return;
+    this._newingSticky = true;
+    window.setTimeout(() => { this._newingSticky = false; }, 800);
+    const cur = this.stickyPath(win) || '';
+    const dir = cur.includes('/') ? cur.slice(0, cur.lastIndexOf('/')) : '';
+    const name = this.freeName(dir || '/', moment().format('YYYY-MM-DD HHmm'), '.md');
+    const file = await this.app.vault.create(normalizePath((dir ? dir + '/' : '') + name + '.md'), '');
+    await this.openDesktopCard(file, win.screenX + 24, win.screenY + 24);
+  }
+
+  // （不再用）在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题
   // 按回车，框里写了字吗？
   //   写了 → 在这张便笺的笔记所在的文件夹里，用这个标题新建一篇笔记（重名的后面加编号），在这张卡片右下 24 像素的地方开新卡片，输入框关掉
   //   没写 → 什么都不做，继续等你写
@@ -907,6 +921,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   applyDerivedWindow(win, derived) {
     const ew = win && !win.closed && win.electronWindow;
     if (!ew || typeof ew.setMaximizable !== 'function') return;
+    // 布局每变一次就会调到这里：和上次一样就不再问系统（每问一次都要等一个来回）
+    // WindowTabs 之后又把它收进组了 → 最多 5 秒后的下一次再放出来
+    if (win.onlDerivedSet === derived && Date.now() - (win.onlDerivedAt || 0) < 5000) return;
+    win.onlDerivedSet = derived; win.onlDerivedAt = Date.now();
     try {
       if (ew.isMinimizable() === derived) ew.setMinimizable(!derived);
       if (ew.isMaximizable() === derived) ew.setMaximizable(!derived);
@@ -925,6 +943,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   fitStickyToScreen(win, path) {
     const ew = win && !win.closed && win.electronWindow;
     if (!ew) return;
+    // 布局每变一次就会调到这里，每次要问系统好几个来回 → 每个窗口 3 秒内最多量一次
+    if (Date.now() - (win.onlFitAt || 0) < 3000) return;
+    win.onlFitAt = Date.now();
     try {
       const remote = win.electron.remote;
       const disp = remote.screen.getDisplayMatching(ew.getBounds());
@@ -1154,6 +1175,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (isPopout) {
       this.registerDomEvent(doc, 'mousedown', () => { if (active() && sticky()) { window.clearTimeout(hideTimer); doc.body.addClass(peekClass); } }, true);
       this.registerDomEvent(win, 'blur', () => { if (sticky()) hide(); });
+      // 鼠标移到便笺最上面一条（32 个屏幕像素）上 → 细条就出来：能拖动窗口的区域是细条，细条在才能一按就拖
+      // （以前要先按一下细条才出来，第一下按下去拖不动，要松开再按一次；窗口一半在屏幕外面时更难拖回来）
+      this.registerDomEvent(doc, 'mousemove', (e) => { if (sticky() && e.clientY <= 36 && !doc.body.hasClass(peekClass)) show(); }, true);
     }
     this.registerDomEvent(doc, 'mouseover', (e) => {
       if (!active() || sticky()) return;
@@ -2826,6 +2850,23 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 这台电脑上开不了单独窗口（手机、平板）→ 在新标签页打开
   async openDesktopCard(file, x, y) {
     if (!Platform.isDesktopApp || !this.app.workspace.openPopoutLeaf) { await this.app.workspace.getLeaf('tab').openFile(file); return; }
+    // 这篇笔记的卡片已经开着 → 不再开第二张：把它拉回屏幕里、放到最前面
+    // 正在开（上一次点还没开好）→ 什么都不做
+    this._cardOpening = this._cardOpening || new Set();
+    if (this._cardOpening.has(file.path)) return;
+    for (const l of this.app.workspace.getLeavesOfType('markdown')) {
+      const w = l.getContainer().win;
+      if (w === window || w.closed || !l.view.file || l.view.file.path !== file.path || this.leavesOfWindow(w).length !== 1) continue;
+      try {
+        const ew = w.electronWindow, b = ew.getBounds();
+        const area = w.electron.remote.screen.getDisplayMatching(b).workArea;
+        ew.setPosition(Math.max(area.x, Math.min(b.x, area.x + area.width - b.width)), Math.max(area.y, Math.min(b.y, area.y + area.height - b.height)));
+        ew.show(); ew.focus();
+      } catch (e) { /* 拉不回来就算了 */ }
+      return;
+    }
+    this._cardOpening.add(file.path);
+    window.setTimeout(() => this._cardOpening.delete(file.path), 3000);
     // 这篇笔记的卡片以前调过大小 → 用记下的大小
     // 没调过 → Windows：屏幕上 222×482 像素；Electron 的窗口大小不是屏幕像素，要除以这块屏幕的缩放（Windows 缩放 125% → 178×386）
     //          Mac：222×482（Mac 的窗口大小本来就按"点"算，Retina 屏也不除以 2，和 Game Life 拖出来的便笺一样大）
@@ -2840,7 +2881,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       this.saveSoon();
     }
     const data = { size };
-    if (typeof x === 'number' && typeof y === 'number') { data.x = Math.max(0, Math.round(x)); data.y = Math.max(0, Math.round(y)); }
+    // 位置整个放在它所在的那块屏幕里：松手松在屏幕边上，也不会有一半窗口在屏幕外面
+    if (typeof x === 'number' && typeof y === 'number') { data.x = Math.max(area.x, Math.min(Math.round(x), area.x + area.width - size.width)); data.y = Math.max(area.y, Math.min(Math.round(y), area.y + area.height - size.height)); }
     const leaf = this.app.workspace.openPopoutLeaf(data);
     // Obsidian 开窗口时不一定用传进去的大小，宽度小于 300、高度小于 200 还会改大 → 窗口显示出来之前再设一次
     // openSize 记下这个大小：窗口因此变大变小时不算你调的，不写进 settings.stickySizes

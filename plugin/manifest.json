@@ -1,7 +1,7 @@
 {
   "id": "onenote-layout",
   "name": "OneNote 布局",
-  "version": "1.30.53",
+  "version": "1.30.54",
   "minAppVersion": "1.5.0",
   "description": "把文件夹显示成 OneNote 的笔记本、分区和页：左边列笔记本和分区，正文上方是分区标签，右边是页列表；每个笔记右上方有悬浮目录。PDF 在 PDF 工作台（pdf2zh.exe）里翻译、切分，点\"导入 Obsidian\"后变成这里的笔记本。",
   "author": "Solomenn",

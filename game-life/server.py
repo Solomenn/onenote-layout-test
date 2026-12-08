@@ -76,7 +76,12 @@ def write_atomic(p, data):
     os.replace(tmp, p)
 
 
-def api_list(_):
+def api_list(b):
+    """所有文件夹和文件（路径、大小、时间）；文本文件带上全文
+    b 里有 keep（便笺窗口）→ 只给 keep 这一篇、和大小等于 size 的（它在别的窗口被改了名，要靠内容认出来）带全文，别的不读：
+      便笺窗口只看一篇笔记，把整个笔记库读一遍再解析，开一张便笺要等好几秒"""
+    b = b or {}
+    keep, keep_size = b.get("keep"), b.get("size")
     folders, files = [], []
     NOTES_DIR.mkdir(parents=True, exist_ok=True)
     for root, dirs, names in os.walk(NOTES_DIR):
@@ -89,7 +94,7 @@ def api_list(_):
                 continue
             p = r / n
             item = {"path": rel_of(p), **stat_of(p)}
-            if p.suffix.lower() in TEXT_EXTS:
+            if p.suffix.lower() in TEXT_EXTS and (keep is None or item["path"] == keep or item["size"] == keep_size):
                 item["text"] = p.read_text("utf-8", errors="replace")
             files.append(item)
     return {"folders": folders, "files": files}
