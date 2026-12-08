@@ -236,6 +236,29 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await sleep(300);
   ok(await run(`return window.getSelection().toString().trim()`) === 'Large', '双击一个词：选中这个词', await run(`return window.getSelection().toString()`));
 
+  // 9. 量 Obsidian 自己画的待办框（编辑状态、实时预览）：给 Game Life 对照用
+  await run(`await app.vault.create('待办对照.md', '待办测试\\n- [ ] 手写下数学公式\\n- [ ] 手写代码\\n- [x] 已经做完的一件\\n\\n普通一行字\\n'); return 1`);
+  await run(`const l = app.workspace.getLeaf('tab'); await l.openFile(app.vault.getAbstractFileByPath('待办对照.md'), { state: { mode: 'source', source: false } }); return 1`);
+  await sleep(2500);
+  const obsTask = await run(`const v = app.workspace.activeLeaf.view; v.editor.setCursor({ line: 1, ch: 9 }); await new Promise((r) => setTimeout(r, 500));
+    const lines = [...v.contentEl.querySelectorAll('.cm-line')];
+    const plain = lines.find((l) => l.textContent.trim() === '普通一行字');
+    const pr = document.createRange(); pr.selectNodeContents(plain); const p0 = pr.getClientRects()[0];
+    return { fontSize: getComputedStyle(v.contentEl.querySelector('.cm-content')).fontSize, plainTextLeft: Math.round(p0.left * 10) / 10,
+      tasks: lines.filter((l) => l.querySelector('input.task-list-item-checkbox')).map((l) => {
+        const b = l.querySelector('input.task-list-item-checkbox').getBoundingClientRect();
+        const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); let t, first = null;
+        while ((t = w.nextNode())) { if (t.textContent.trim() && !t.parentElement.closest('.cm-formatting-list, .task-list-label')) { first = t; break; } }
+        const r = document.createRange(); const i = first.textContent.search(/\\S/); r.setStart(first, i); r.setEnd(first, i + 1); const c = r.getBoundingClientRect();
+        const cs = getComputedStyle(l.querySelector('input.task-list-item-checkbox'));
+        return { text: l.textContent.trim(), active: l.classList.contains('cm-active'), boxLeftFromPlainText: Math.round((b.left - p0.left) * 10) / 10, boxSize: Math.round(b.width * 10) / 10,
+          gapBoxToText: Math.round((c.left - b.right) * 10) / 10, boxMidMinusTextMid: Math.round(((b.top + b.bottom) / 2 - (c.top + c.bottom) / 2) * 10) / 10,
+          border: cs.borderColor, radius: cs.borderRadius, html: l.outerHTML.slice(0, 900) };
+      }) };`);
+  fs.writeFileSync(`${out}/obsidian待办框.json`, JSON.stringify(obsTask, null, 1));
+  ok(!!obsTask && Array.isArray(obsTask.tasks), 'Obsidian 的待办框量好了（结果在 obsidian待办框.json）', obsTask && JSON.stringify(obsTask.tasks.map((x) => [x.text, x.active, x.boxLeftFromPlainText, x.boxSize, x.gapBoxToText, x.boxMidMinusTextMid])));
+  await shot('obsidian待办框');
+
   ok(errors.length === 0, '没有报错', errors.join(' | '));
   fs.writeFileSync(`${out}/pdf注释结果.txt`, results.join('\n') + '\n');
   ws.close();
