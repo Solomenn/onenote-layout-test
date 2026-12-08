@@ -89,6 +89,17 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   await sleep(2500);
   ok(newId !== oldId && winsOpened().length === b5 + 1, '+ 新建时同一个地址的旧窗口不顶替，开了新的', `旧 ${oldId}，新 ${newId}`);
 
+  // 4d. 在 GameLife.app 真开出来的便笺窗口（不是 Chrome 里的页）上点 + → 要开出新窗口
+  const realId = winsOpened()[0];
+  const b6 = winsOpened().length;
+  const files6 = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^未命名/.test(f)).length;
+  const clickRes = await run(`return (await glApi('win', { id: ${JSON.stringify(realId)}, m: 'eval', a: ["(function(){try{var b=document.querySelector(\".onl-sticky-btn[aria-label='新建']\");if(!b)return 'no button: '+document.body.className;b.click();return 'clicked';}catch(e){return 'err '+e.message}})()"] })).r`);
+  await sleep(4000);
+  const files6b = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^未命名/.test(f)).length;
+  ok(winsOpened().length === b6 + 1, `在真便笺窗口 ${realId} 上点 +：开出了新窗口`, `点击：${clickRes}；新建了 ${files6b - files6} 篇；窗口 ${winsOpened().slice(b6).join(',')}`);
+  shotScreen('便笺-真窗口上点加号');
+  fs.writeFileSync(`${out}/日志尾巴.txt`, log().split('\n').slice(-60).join('\n'));
+
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久
   const times = [];
   for (let i = 0; i < 5; i++) { const t = Date.now(); await run(`await glApi('settings'); return 1`); times.push(Date.now() - t); }
