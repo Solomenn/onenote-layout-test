@@ -93,7 +93,8 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   const realId = winsOpened()[0];
   const b6 = winsOpened().length;
   const files6 = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^未命名/.test(f)).length;
-  const clickRes = await run(`return (await glApi('win', { id: ${JSON.stringify(realId)}, m: 'eval', a: ["(function(){try{var b=document.querySelector(\".onl-sticky-btn[aria-label='新建']\");if(!b)return 'no button: '+document.body.className;b.click();return 'clicked';}catch(e){return 'err '+e.message}})()"] })).r`);
+  const clickCode = `(function(){try{var b=document.querySelector(".onl-sticky-btn[aria-label='新建']");if(!b)return 'no button: '+document.body.className;b.click();return 'clicked';}catch(e){return 'err '+e.message}})()`;
+  const clickRes = await run(`return (await glApi('win', { id: ${JSON.stringify(realId)}, m: 'eval', a: [${JSON.stringify(clickCode)}] })).r`);
   await sleep(4000);
   const files6b = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^未命名/.test(f)).length;
   ok(winsOpened().length === b6 + 1, `在真便笺窗口 ${realId} 上点 +：开出了新窗口`, `点击：${clickRes}；新建了 ${files6b - files6} 篇；窗口 ${winsOpened().slice(b6).join(',')}`);
