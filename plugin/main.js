@@ -7906,7 +7906,9 @@ Object.assign(module.exports.prototype, {
     const range = child.getTextSelectionRangeStr(pageEl);
     if (!range) return null;
     const page = Number(pageEl.dataset.pageNumber);
-    const text = sel.toString().replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+    // 新阅读器：按字在页面上的位置拼（中文之间不加空格，折行的一句话接回去）；原来的阅读器：换行都换成空格
+    const doc = pageEl.closest('.onl-pv-doc');
+    const text = doc ? pvSelectedText(sel.getRangeAt(0), doc).replace(/\s*\n+\s*/g, ' ').trim() : sel.toString().replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
     const link = child.getMarkdownLink(`#page=${page}&selection=${range}`, child.getPageLinkAlias(page));
     return { view: leaf.view, page, text, link, range };
   },
@@ -10618,12 +10620,24 @@ class PdfiumView extends FileView {
     // 荧光笔：选字松开鼠标 → 选中了字就按现在的颜色加成单独的高亮（见 plugin.addHighlight），选区清掉
     sc.addEventListener('mouseup', (e) => {
       if (e.button !== 0 || this.plugin.settings.pvTool !== 'marker' || space) return;
+      if (performance.now() - (this.pickDoneAt || 0) < 500) return; // 刚用自己算的选区选完（bindPick 松手时已经加了高亮）
       setTimeout(() => {
         const info = this.plugin.pdfSelection();
         if (info && info.view === this) this.plugin.addHighlight(info, this.plugin.settings.hlColor || 'yellow');
       }, 0);
     });
     sc.addEventListener('pointercancel', end);
+    this.bindPick(() => space);
+    // ⌘C：选中的是 PDF 里的字 → 按字在页面上的位置拼回原来的句子（一句话折到下一行不再断开），见 pvSelectedText
+    sc.addEventListener('copy', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
+      const sel = document.getSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed || !sel.getRangeAt(0).intersectsNode(this.docEl)) return;
+      const text = pvSelectedText(sel.getRangeAt(0), this.docEl);
+      if (!text) return;
+      e.clipboardData.setData('text/plain', text);
+      e.preventDefault();
+    });
     // 按住时鼠标被别的东西抢走（例：拖动中弹出了窗口）→ 也算松手，免得一直当成在拖、该做的事一直不做
     sc.addEventListener('lostpointercapture', end);
     // 滚轮：手形工具时 → 以鼠标为中心放大缩小（往上滚放大），滚轮转一格（滚动量约 100）约 10%；选字工具时 → 照常上下滚
@@ -10650,6 +10664,109 @@ class PdfiumView extends FileView {
     if (this.ro) this.ro.disconnect(); // 换了文件会重搭阅读区：旧阅读区的监听先停掉
     this.ro = new ResizeObserver(() => { if (this.fit && this.pages.length) this.setK(this.fitK()); else this.updateSoon(); });
     this.ro.observe(sc);
+  }
+
+  // 选字、荧光笔时按住左键拖：不用浏览器自己的拖选，自己算选区
+  //   浏览器自己的：只有按在字上才开始选；按在两行中间、页边空白处 → 选不上，或者一下子选到页尾
+  //   这里：按下去的地方 → 离它最近的那个字（先找同一行，再找上下最近的一行）；拖的时候每一帧把选区的另一头放到鼠标最近的那个字
+  //   鼠标拖到阅读区上下边 40 像素以内 → 自动往那边滚，越靠边滚得越快
+  //   双击选词、三击选一行：照常交给浏览器
+  //   这一页的文字层还没铺好 → 马上开始铺，这一次照常交给浏览器
+  // 松开：荧光笔 → 选中的字加成高亮；选字 → 出"摘录"按钮（和浏览器自己选完一样）
+  bindPick(spaceDown) {
+    const sc = this.scroller;
+    let pick = null, raf = 0;
+    const step = () => {
+      raf = 0;
+      if (!pick) return;
+      // 靠近上下边：自动滚
+      const r = sc.getBoundingClientRect();
+      let dy = 0;
+      if (pick.y < r.top + 40) dy = -Math.ceil((r.top + 40 - pick.y) / 3);
+      else if (pick.y > r.bottom - 40) dy = Math.ceil((pick.y - (r.bottom - 40)) / 3);
+      if (dy) sc.scrollTop += dy;
+      const c = this.caretAt(pick.x, Math.max(r.top + 1, Math.min(r.bottom - 1, pick.y)));
+      if (c) document.getSelection().setBaseAndExtent(pick.a.node, pick.a.off, c.node, c.off);
+      if (dy) raf = requestAnimationFrame(step);
+    };
+    sc.addEventListener('pointerdown', (e) => {
+      const tool = this.plugin.settings.pvTool || 'hand';
+      if (e.button !== 0 || tool === 'hand' || spaceDown() || e.detail >= 2) return;
+      if (e.target.closest && (e.target.closest('.onl-pv-note') || !e.target.closest('.onl-pv-page'))) return;
+      const a = this.caretAt(e.clientX, e.clientY);
+      if (!a) { this.busyRelease(); this.textSoon(0); return; }
+      e.preventDefault();
+      sc.focus({ preventScroll: true });
+      this.plugin.hideExcerptButton();
+      pick = { id: e.pointerId, a, x: e.clientX, y: e.clientY };
+      sc.setPointerCapture(e.pointerId);
+      document.getSelection().setBaseAndExtent(a.node, a.off, a.node, a.off);
+    });
+    sc.addEventListener('pointermove', (e) => {
+      if (!pick || e.pointerId !== pick.id) return;
+      pick.x = e.clientX; pick.y = e.clientY;
+      if (!raf) raf = requestAnimationFrame(step);
+    });
+    const done = (e) => {
+      if (!pick || e.pointerId !== pick.id) return;
+      pick = null;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      this.pickDoneAt = performance.now();
+      if (this.plugin.settings.pvTool === 'marker') {
+        const info = this.plugin.pdfSelection();
+        if (info && info.view === this) this.plugin.addHighlight(info, this.plugin.settings.hlColor || 'yellow');
+      } else this.plugin.onPdfMouseUp(e);
+    };
+    sc.addEventListener('pointerup', done);
+    sc.addEventListener('pointercancel', done);
+  }
+
+  // 屏幕上 (cx, cy) 离得最近的那个字：返回 { node: 字所在的文字节点, off: 第几个字前面 }；那一页文字层还没铺好、这一页没有字 → null
+  // 每页文字层里每段字的位置量一次记下（相对这一页左上角），比例变了再量；之后每次只算距离，不再问浏览器
+  // 怎么算"最近"：先看竖直方向离这段字多远（在这段字的上下之间就是 0），再看水平方向；竖直方向的距离算 4 倍（优先同一行）
+  // 落在哪个字前面：把鼠标的横坐标夹到这段字左右之间、纵坐标放到这段字中间，问浏览器那里是第几个字（caretRangeFromPoint）
+  caretAt(cx, cy) {
+    let i = -1;
+    for (let j = 0; j < this.pageEls.length; j++) {
+      const r = this.pageEls[j].getBoundingClientRect();
+      if (cy >= r.top - PV_GAP / 2 && cy <= r.bottom + PV_GAP / 2) { i = j; break; }
+    }
+    if (i < 0) return null;
+    const pageEl = this.pageEls[i];
+    const layer = pageEl.querySelector(':scope > .textLayer');
+    if (!layer) return null;
+    const pr = pageEl.getBoundingClientRect();
+    this.spanBoxes = this.spanBoxes || new WeakMap();
+    let boxes = this.spanBoxes.get(layer);
+    if (!boxes || boxes.w !== pr.width) {
+      const list = [];
+      for (const el of layer.querySelectorAll('.textLayerNode')) {
+        const t = el.firstChild;
+        if (!t || t.nodeType !== 3 || !t.length) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width < 0.5 || b.height < 0.5) continue;
+        list.push({ el, t, l: b.left - pr.left, r: b.right - pr.left, top: b.top - pr.top, bot: b.bottom - pr.top });
+      }
+      boxes = { w: pr.width, list };
+      this.spanBoxes.set(layer, boxes);
+    }
+    if (!boxes.list.length) return null;
+    const px = cx - pr.left, py = cy - pr.top;
+    let best = null, bestD = Infinity;
+    for (const b of boxes.list) {
+      const dy = Math.max(0, b.top - py, py - b.bot), dx = Math.max(0, b.l - px, px - b.r);
+      const d = dy * 4 + dx;
+      if (d < bestD) { bestD = d; best = b; }
+      if (d === 0) break;
+    }
+    const qx = Math.max(best.l + 0.5, Math.min(best.r - 0.5, px)), qy = (best.top + best.bot) / 2;
+    // 落在这段字最左边以左 → 第 0 个字前面；最右边以右 → 最后一个字后面
+    if (px <= best.l) return { node: best.t, off: 0 };
+    if (px >= best.r) return { node: best.t, off: best.t.length };
+    const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(pr.left + qx, pr.top + qy) : null;
+    if (cr && cr.startContainer === best.t) return { node: best.t, off: cr.startOffset };
+    // 浏览器那里不是这段字（被别的东西盖住）→ 按横坐标在这段字里占的比例算第几个字
+    return { node: best.t, off: Math.round(best.t.length * (qx - best.l) / (best.r - best.l)) };
   }
 
   drawSelSoon() {
@@ -11214,8 +11331,10 @@ class PdfiumView extends FileView {
 
   async buildText() {
     if (!this.pdfDoc || !this.pages.length || this.textBusy) return;
-    // 拖动、放大、滚动停下还没满 5 秒（pvGrabbing 还是 true）→ 等；满了，或者被提前放行（busyRelease）→ 铺
-    if (performance.now() - this.scrollAt < 240 || this.plugin.pvGrabbing) { this.textSoon(); return; }
+    // 手形工具：拖动、放大、滚动停下还没满 5 秒（pvGrabbing 还是 true）→ 等；满了，或者被提前放行（busyRelease）→ 铺
+    // 选字、荧光笔：滚动停下 0.24 秒就铺（要马上能选字，不等 5 秒）
+    const selTool = (this.plugin.settings.pvTool || 'hand') !== 'hand';
+    if (performance.now() - this.scrollAt < 240 || (this.plugin.pvGrabbing && !selTool)) { this.textSoon(); return; }
     const sc = this.scroller;
     const vTop = sc.scrollTop, vBot = vTop + sc.clientHeight;
     const first = this.pageAt(vTop), last = this.pageAt(vBot);
@@ -11322,6 +11441,70 @@ function pvResetLayer(layer, end) {
   end.style.userSelect = '';
   layer.classList.remove('selecting');
 }
+// 选区 range 在新阅读器（doc 是 .onl-pv-doc）里选中的字，按字在页面上的位置拼成文字：
+//   1. 一页一页、一段一段（文字层里的 span）取选中的那部分字，同时记下它在屏幕上的位置
+//   2. 分行：和上一段在竖直方向上重叠超过一半 → 同一行；否则新的一行
+//   3. 同一行里两段之间：中间空出来超过字高的 15%，并且两边都不是中文 → 加一个空格；否则直接接上
+//   4. 行和行之间，是同一段话（折行）还是新的一段：
+//      这几种算新的一段，中间放一个换行：上一行比这一栏的右边短了 2 个字高以上（话说完了，行没写满）；两行之间空出来超过 0.8 个字高；
+//        下一行比这一栏的左边往右缩进超过 1 个字高
+//      别的都是折行：上一行末尾是"字母-"、下一行开头是小写字母 → 去掉连字符直接接上（ex-\nample → example）；
+//        两边有一边是中文 → 直接接上；都是英文 → 中间加一个空格
+//      "这一栏的左边、右边"：选区里和这一行左边差不多（相差不到页宽的 30%）的那些行里最左、最右（第一行从选区开头算起，不算它的左边）
+// 例：选中"The model is trained on a large\ncorpus of text.\n\nWe then fine-"（PDF 里本来折成三行）→ "The model is trained on a large corpus of text.\nWe then fine-"
+function pvSelectedText(range, doc) {
+  const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]/;
+  const out = [];
+  for (const pageEl of doc.querySelectorAll('.onl-pv-page')) {
+    if (!range.intersectsNode(pageEl)) continue;
+    const lines = [];
+    for (const span of pageEl.querySelectorAll(':scope > .textLayer .textLayerNode')) {
+      if (!range.intersectsNode(span)) continue;
+      const r = document.createRange();
+      r.selectNodeContents(span);
+      if (span.contains(range.startContainer)) r.setStart(range.startContainer, range.startOffset);
+      if (span.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
+      const text = r.toString();
+      if (!text) continue;
+      const b = span.getBoundingClientRect();
+      const h = b.height || 1;
+      const ln = lines[lines.length - 1];
+      const overlap = ln ? Math.min(ln.bot, b.bottom) - Math.max(ln.top, b.top) : -1;
+      if (ln && overlap > 0.5 * Math.min(h, ln.bot - ln.top)) {
+        const gap = b.left - ln.r;
+        const a = ln.text.slice(-1), c = text[0];
+        if (gap > 0.15 * h && !/\s/.test(a) && !/\s/.test(c) && !CJK.test(a) && !CJK.test(c)) ln.text += ' ';
+        ln.text += text;
+        ln.r = Math.max(ln.r, b.right); ln.l = Math.min(ln.l, b.left);
+        ln.top = Math.min(ln.top, b.top); ln.bot = Math.max(ln.bot, b.bottom); ln.h = Math.max(ln.h, h);
+      } else lines.push({ text, l: b.left, r: b.right, top: b.top, bot: b.bottom, h, first: !lines.length && !out.length });
+    }
+    if (lines.length) out.push({ lines, pageW: pageEl.getBoundingClientRect().width });
+  }
+  let res = '';
+  let prev = null;
+  for (const { lines, pageW } of out) {
+    lines.forEach((ln) => {
+      ln.text = ln.text.replace(/\s+$/, '');
+      if (!prev) { res = ln.text; prev = { ln, lines, pageW }; return; }
+      const p = prev.ln;
+      const col = prev.lines.filter((x) => Math.abs(x.l - p.l) < prev.pageW * 0.3 || x === p);
+      const colR = Math.max(...col.map((x) => x.r));
+      const colL = Math.min(...col.filter((x) => !x.first).map((x) => x.l).concat(col.length > 1 ? [] : [p.l]));
+      const sameCol = prev.lines === lines;
+      const h = Math.max(p.h, ln.h);
+      const para = p.r < colR - 2 * h || (sameCol && ln.top - p.bot > 0.8 * h) || (sameCol && Number.isFinite(colL) && ln.l - colL > 1 * h);
+      const a = res.slice(-1), c = ln.text[0] || '';
+      if (para) res += '\n' + ln.text.replace(/^\s+/, '');
+      else if (a === '-' && /[A-Za-z]/.test(res.slice(-2, -1)) && /[a-z]/.test(c)) res = res.slice(0, -1) + ln.text.replace(/^\s+/, '');
+      else if (CJK.test(a) || CJK.test(c)) res += ln.text.replace(/^\s+/, '');
+      else res += ' ' + ln.text.replace(/^\s+/, '');
+      prev = { ln, lines, pageW };
+    });
+  }
+  return res;
+}
+
 function pvTrackTextLayer(layer) {
   const end = layer.createDiv('endOfContent');
   layer.addEventListener('mousedown', () => layer.classList.add('selecting'));

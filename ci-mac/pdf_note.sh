@@ -21,7 +21,22 @@ contents, kids = [], []
 for n in (1, 2):
     text = "BT /F1 14 Tf 60 760 Td (Page %d: a short paragraph on the left side.) Tj 0 -22 Td (The right margin is empty for notes.) Tj ET" % n
     contents.append(add("<< /Length %d >>\nstream\n%s\nendstream" % (len(text), text)))
-pages_id = len(objs) + 3
+# 第 3 页：一段折成三行的英文（第二行末尾是断开的单词 exam-），空一点再缩进开始第二段；量"复制以后一句话不断开"、选字用
+para = ["Large language models are trained on a very large corpus",
+        "of text collected from the web, and every training exam-",
+        "ple is a sequence of tokens.",
+        None,
+        "    A new paragraph starts here after a gap and an indent."]
+ops, y = ["BT /F1 12 Tf"], 760
+for ln in para:
+    if ln is None:
+        y -= 12; continue
+    ops.append("1 0 0 1 60 %d Tm (%s) Tj" % (y, ln.replace("(", "\\(").replace(")", "\\)")))
+    y -= 16
+ops.append("ET")
+text = " ".join(ops)
+contents.append(add("<< /Length %d >>\nstream\n%s\nendstream" % (len(text), text)))
+pages_id = len(objs) + len(contents) + 1  # 每份内容一个页对象，接着就是页目录
 for c in contents:
     kids.append(add("<< /Type /Page /Parent %d 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>" % (pages_id, font, c)))
 assert add("<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join("%d 0 R" % k for k in kids), len(kids))) == pages_id

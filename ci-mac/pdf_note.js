@@ -48,7 +48,7 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   // 1. 用新阅读器打开 PDF
   await run(`await app.workspace.getLeaf(false).setViewState({ type: 'onenote-pdfium', state: { file: '资料/测试.pdf' }, active: true }); return 1`);
   await sleep(4000);
-  ok(await run(`${V} return !!v && v.pages.length === 2`), '新阅读器打开了两页的 PDF');
+  ok(await run(`${V} return !!v && v.pages.length === 3`), '新阅读器打开了三页的 PDF');
   await run(`${V} v.fit = false; v.setK(1.333); v.scroller.scrollTop = 0; return 1`);
   await sleep(1500);
   const p1 = await run(`${V} const r = v.pageEls[0].getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }`);
@@ -177,6 +177,51 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await run(`const it = [...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.includes('删除这张便笺')); if (it) it.click(); return !!it`);
   await sleep(500);
   ok((await notes()).filter((x) => x.kind === 'text').length === 0, '右键 → 删除这张便笺：文字框没了，图片还在');
+
+  // 8. 选字、荧光笔（第 3 页：一段折成三行的英文，第二段缩进）
+  const PARA = 'Large language models are trained on a very large corpus of text collected from the web, and every training example is a sequence of tokens.\nA new paragraph starts here after a gap and an indent.';
+  await run(`${V} v.setK(1.333); return 1`);
+  await sleep(800);
+  // 刚滚到第 3 页、0.4 秒后就开始拖（以前文字层要等滚动停下 5 秒才铺）
+  await run(`${V} v.setTool('marker'); v.pageEls[2].scrollIntoView(); return 1`);
+  await sleep(400);
+  const p3 = await run(`${V} const r = v.pageEls[2].getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, k: v.k }`);
+  const yOf = (pdfY) => p3.t + (842 - pdfY) * p3.k;   // PDF 的纵坐标（从下往上）→ 屏幕
+  await run(`window.__lt = []; try { new PerformanceObserver((l) => l.getEntries().forEach((x) => window.__lt.push(Math.round(x.duration)))).observe({ type: 'longtask' }); } catch (e) {} return 1`);
+  // 从左边页边空白处（第 1 行的高度）按下，拖到第 3 行的最后（右边空白处）；中间 30 步
+  const sx = p3.l + 20, sy = yOf(760) - 4, ex = p3.l + p3.w * 0.9, ey = yOf(728) - 4;
+  await mouse('mouseMoved', sx, sy); await mouse('mousePressed', sx, sy, 'left', 1, 1);
+  for (let i = 1; i <= 30; i++) { await mouse('mouseMoved', sx + (ex - sx) * i / 30, sy + (ey - sy) * i / 30, 'left', 1); await sleep(16); }
+  await mouse('mouseReleased', ex, ey, 'left', 0, 1);
+  await sleep(800);
+  const hl = await run(`return ((app.plugins.plugins['onenote-layout'].settings.pdfHighlights || {})['资料/测试.pdf'] || []).map((h) => h.text)`);
+  ok(Array.isArray(hl) && hl.length === 1 && hl[0] === PARA.split('\n')[0], '荧光笔：从页边空白处按下、拖过三行 → 整句高亮（滚到这页 0.4 秒后就能选）', JSON.stringify(hl));
+  const lt = await run(`return window.__lt`);
+  ok(Array.isArray(lt) && !lt.some((x) => x > 100), '拖选时没有卡顿（没有超过 100 毫秒的长任务）', JSON.stringify(lt));
+  await shot('pdf选字-1-荧光笔');
+  // 选字工具：从第 1、2 行中间的空隙按下，拖到第二段末尾 → ⌘C
+  await run(`${V} v.setTool('select'); return 1`);
+  const gx = p3.l + 60 * p3.k - 2, gy = (yOf(760) + yOf(744)) / 2 - 3;
+  await mouse('mouseMoved', gx, gy); await mouse('mousePressed', gx, gy, 'left', 1, 1);
+  const fx = p3.l + p3.w * 0.95, fy = yOf(702) - 4;
+  for (let i = 1; i <= 20; i++) { await mouse('mouseMoved', gx + (fx - gx) * i / 20, gy + (fy - gy) * i / 20, 'left', 1); await sleep(16); }
+  await mouse('mouseReleased', fx, fy, 'left', 0, 1);
+  await sleep(400);
+  await shot('pdf选字-2-选字');
+  execSync(`osascript -e 'set the clipboard to "空"'`);
+  await run(`${V} v.scroller.focus(); return 1`);
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 4, commands: ['copy'] });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 4 });
+  await sleep(500);
+  const copied = execSync(`osascript -e 'the clipboard as text'`).toString().replace(/\r/g, '\n').replace(/\n$/, '');
+  ok(copied === PARA, '从两行中间的空隙开始选、⌘C：折行的句子接回去，exam-ple → example，第二段前面换行', JSON.stringify(copied));
+  // 双击一个词：照常选中这个词
+  await run(`window.getSelection().removeAllRanges(); return 1`);
+  const wx = p3.l + 75 * p3.k, wy = yOf(760) - 4;
+  await mouse('mousePressed', wx, wy, 'left', 1, 1); await mouse('mouseReleased', wx, wy, 'left', 0, 1);
+  await mouse('mousePressed', wx, wy, 'left', 1, 2); await mouse('mouseReleased', wx, wy, 'left', 0, 2);
+  await sleep(300);
+  ok(await run(`return window.getSelection().toString().trim()`) === 'Large', '双击一个词：选中这个词', await run(`return window.getSelection().toString()`));
 
   ok(errors.length === 0, '没有报错', errors.join(' | '));
   fs.writeFileSync(`${out}/pdf注释结果.txt`, results.join('\n') + '\n');
