@@ -11037,9 +11037,11 @@ class PdfiumView extends FileView {
         if (img) { this.addImageNote(img.getAsFile(), { page: n.page, x: n.x, y: n.y + el.offsetHeight / this.k + 6 }); return; }
         document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
       });
-    } else {
+    }
+    let img = null;
+    if (n.kind === 'image') {
       const f = this.app.vault.getAbstractFileByPath(n.src);
-      const img = el.createEl('img', { attr: { draggable: 'false' } });
+      img = el.createEl('img', { attr: { draggable: 'false' } });
       if (f) img.src = this.app.vault.getResourcePath(f);
       el.setAttr('tabindex', '0');
       el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); } });
@@ -11107,8 +11109,8 @@ class PdfiumView extends FileView {
     return n;
   }
 
-  // 把 blob（贴进来的图片）存进附件文件夹，在 at 那里放一张图（宽最多是这一页宽度的一半，按原图比例）
-  // 例：截图 1200×800 像素贴在第 2 页 → 附件里多一个"Pasted image 20261208093000.png"，第 2 页上一张宽约 300 点的图
+  // 把 blob（贴进来的图片）存进附件文件夹，在 at 那里放一张图（宽最多是这一页宽度的三分之一，按原图比例；放在页边空白处不挡正文，要大再拖右下角）
+  // 例：截图 1200×800 像素贴在 A4 的第 2 页 → 附件里多一个"Pasted image 20261208093000.png"，第 2 页上一张宽约 198 点的图
   async addImageNote(blob, at) {
     if (!blob || !this.file) return;
     try {
@@ -11120,9 +11122,9 @@ class PdfiumView extends FileView {
       let iw = 400, ih = 300;
       try { const bmp = await createImageBitmap(blob); iw = bmp.width; ih = bmp.height; bmp.close(); } catch (e) { /* 量不出大小就用 4:3 */ }
       const pg = this.pages[at.page - 1];
-      // 图片原来的像素按 100% 缩放时的大小算（1 点 = 96/72 像素），太宽就缩到这一页宽度的一半
+      // 图片原来的像素按 100% 缩放时的大小算（1 点 = 96/72 像素），太宽就缩到这一页宽度的三分之一
       let w = iw * 72 / 96 / (window.devicePixelRatio > 1 ? window.devicePixelRatio : 1);
-      w = Math.min(w, pg.w / 2);
+      w = Math.min(w, pg.w / 3);
       const h = w * ih / iw;
       const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: at.page, kind: 'image',
         x: Math.max(0, Math.min(at.x, pg.w - w)), y: Math.max(0, Math.min(at.y, pg.h - h)), w, h, src: path };

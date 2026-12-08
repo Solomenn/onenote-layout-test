@@ -61,7 +61,7 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   ok(await run(`return !!document.activeElement?.closest('.onl-pv-note.is-text')`), '注释工具点空白处 → 出现文字框，光标在里面');
   await send('Input.insertText', { text: '这里是我的注释 note' });
   await sleep(300);
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await send('Input.insertText', { text: '第二行 空格 ← →' });
   await sleep(300);
@@ -88,6 +88,8 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
 
   // 4. 拖右下角改大小（图片按比例），拖图片挪位置
   if (im) {
+    await run(`document.querySelector('.onl-pv-note.is-image').scrollIntoView({ block: 'center' }); return 1`);
+    await sleep(800);
     const b = await run(`const r = document.querySelector('.onl-pv-note.is-image').getBoundingClientRect(); return { r: r.right, b: r.bottom, l: r.left, t: r.top, w: r.width, h: r.height }`);
     await mouse('mouseMoved', b.l + 10, b.t + 10);
     await dragBy(b.r - 4, b.b - 4, 80, 0);
