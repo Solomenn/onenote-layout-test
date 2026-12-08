@@ -70,8 +70,8 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   await run(`document.querySelector(".onl-sticky-btn[aria-label='新建']").click(); return 1`);
   const msNew = await waitLog(new RegExp(`card 窗口画好了（w${b4 + 1 + (log().match(/开小窗口 w\d+（focus）/g) || []).length}）`), 20000);
   ok(winsOpened().length === b4 + 1, '点 + 开出了一个新便笺窗口', `${winsOpened().slice(-1)[0]}，画好用了 ${msNew} 毫秒`);
-  const fresh = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^\d{4}-\d\d-\d\d \d{4}/.test(f));
-  ok(fresh.length === 1, '+ 新建的笔记在随记里、分类照抄', fresh.join(','));
+  const fresh = fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/随记')).filter((f) => /^未命名/.test(f));
+  ok(fresh.length === 1, '+ 新建的笔记在随记里，叫"未命名"', fresh.join(','));
   shotScreen('便笺-点了加号');
 
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久

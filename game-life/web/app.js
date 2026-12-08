@@ -57,8 +57,10 @@ function glEditor(plugin, file, titleBox, bodyBox, showProps) {
   const app = plugin.app;
   // 标题框：一个只有一行高、字多了自动换行变高的文本框（便笺很窄，长标题要能折行看全）
   // 照 Obsidian 的标题：按回车 → 标题写完了，光标到正文第一行最前面；光标在标题最后一行按 ↓ → 也到正文；正文第一行按 ↑ → 回到标题
-  const name = titleBox.createEl('textarea', { cls: 'gl-note-title', attr: { rows: 1, spellcheck: 'false' } });
-  name.value = file.basename;
+  const name = titleBox.createEl('textarea', { cls: 'gl-note-title', attr: { rows: 1, spellcheck: 'false', placeholder: '标题' } });
+  // 还没起名的笔记（叫"未命名""未命名 2"……，便笺上点 + 新建的就是）：标题框空着，灰字提示"标题"，等你自己写
+  const unnamed = (b) => /^未命名( \d+)?$/.test(b);
+  name.value = unnamed(file.basename) ? '' : file.basename;
   const fit = () => { name.style.height = 'auto'; name.style.height = name.scrollHeight + 'px'; };
   name.addEventListener('input', fit);
   name.addEventListener('keydown', (e) => {
@@ -68,11 +70,17 @@ function glEditor(plugin, file, titleBox, bodyBox, showProps) {
   });
   requestAnimationFrame(fit);
   window.addEventListener('resize', fit);
-  name.addEventListener('change', async () => {
-    const v = name.value.trim();
+  // 改名：标题框里写了字、停手 0.8 秒，或者点到别处 → 笔记改成这个名字（写的和现在的名字一样、或者没写字 → 不改）
+  // 例：新便笺叫"未命名"，写"周末计划" → 停手 0.8 秒后变成"周末计划.md"
+  let renameT = 0;
+  const rename = async () => {
+    clearTimeout(renameT);
+    const v = name.value.trim().replace(/[\\/:*?"<>|#^[\]]/g, ' ').trim();
     if (!v || v === file.basename) return;
-    try { await app.fileManager.renameFile(file, (file.parent && file.parent.path !== '/' ? file.parent.path + '/' : '') + v + '.md'); } catch (e) { new Notice(e.message); name.value = file.basename; }
-  });
+    try { await app.fileManager.renameFile(file, (file.parent && file.parent.path !== '/' ? file.parent.path + '/' : '') + v + '.md'); } catch (e) { new Notice(e.message); name.value = unnamed(file.basename) ? '' : file.basename; }
+  };
+  name.addEventListener('input', () => { clearTimeout(renameT); renameT = setTimeout(rename, 800); });
+  name.addEventListener('change', rename);
 
   // 把文件内容拆成属性和正文；例 "---\ntags:\n  - project\n---\n\n你好" → ["---\ntags:\n  - project\n---\n", "\n你好"]
   const split = (text) => {
@@ -218,7 +226,7 @@ class GLWin {
     // 浏览器里：弹出窗口
     const id = 'd' + (++GLWin.n);
     const feat = `popup,width=${opts.w},height=${opts.h}` + (typeof opts.x === 'number' ? `,left=${opts.x},top=${opts.y}` : '');
-    const w = window.open(opts.url ? opts.url + '&wid=' + id : '', id, feat);
+    const w = window.open(opts.url ? opts.url + '&wid=' + id + (opts.new ? '&new=1' : '') : '', id, feat);
     if (!w) throw new Error('浏览器不让开弹出窗口');
     if (opts.html) { w.document.open(); w.document.write(opts.html.split('__GLID__').join(id)); w.document.close(); }
     const win = new GLWin(id, w, opts);
@@ -649,8 +657,8 @@ async function startCard(app, plugin) {
   const content = document.body.createDiv('workspace-leaf-content').createDiv('view-content');
   const scroll = content.createDiv('gl-card-scroll');
   const ed = glEditor(plugin, file, scroll.createDiv('gl-card-title'), scroll, false);
-  // 新建出来的便笺（地址里有 new=1）：光标放进标题框、标题全选，直接打字就是名字，按回车到正文
-  if (GL_QS.get('new') === '1') { const nm = document.querySelector('.gl-note-title'); if (nm) setTimeout(() => { nm.focus(); nm.select(); }, 60); }
+  // 新建出来的便笺（地址里有 new=1）：光标放进标题框（空的，灰字提示"标题"），直接打字就是名字，按回车到正文
+  if (GL_QS.get('new') === '1') { const nm = document.querySelector('.gl-note-title'); if (nm) setTimeout(() => nm.focus(), 60); }
   plugin.addStickyBar(window);
   // 细条上的空白处按住能拖动窗口（pywebview 认 pywebview-drag-region 这个 class）
   const space = document.querySelector('.onl-sticky-space');

@@ -739,17 +739,25 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 点 + 时调用：照 Windows 便笺，马上新建一篇空白笔记，不问标题
-  // 笔记放在 win 这张便笺的笔记所在的文件夹里，名字是现在的时间（例："2026-12-08 0930.md"，重名的后面加编号）
-  // 在 win 这张卡片右下 24 像素的地方开出新卡片
+  // 笔记放在 win 这张便笺的笔记所在的文件夹里，名字先叫"未命名"（重名的后面加编号："未命名 2"）
+  // 在 win 这张卡片右下 24 像素的地方开出新卡片，光标放进笔记的标题里、"未命名"全选：直接打字就换成你写的标题
   async newStickyNote(win) {
     if (this._newingSticky) return;
     this._newingSticky = true;
     window.setTimeout(() => { this._newingSticky = false; }, 800);
     const cur = this.stickyPath(win) || '';
     const dir = cur.includes('/') ? cur.slice(0, cur.lastIndexOf('/')) : '';
-    const name = this.freeName(dir || '/', moment().format('YYYY-MM-DD HHmm'), '.md');
+    const name = this.freeName(dir || '/', '未命名', '.md');
     const file = await this.app.vault.create(normalizePath((dir ? dir + '/' : '') + name + '.md'), '');
-    await this.openDesktopCard(file, win.screenX + 24, win.screenY + 24);
+    const leaf = await this.openDesktopCard(file, win.screenX + 24, win.screenY + 24);
+    // 新窗口里的笔记标题（Obsidian 的 inlineTitleEl）：放光标、全选
+    window.setTimeout(() => {
+      const t = leaf && leaf.view && leaf.view.inlineTitleEl;
+      if (!t) return;
+      t.focus();
+      const sel = t.ownerDocument.getSelection(), r = t.ownerDocument.createRange();
+      r.selectNodeContents(t); sel.removeAllRanges(); sel.addRange(r);
+    }, 400);
   }
 
   // （不再用）在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题
@@ -2897,6 +2905,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     win.onlOpenSize = size;
     win.electronWindow.setSize(size.width, size.height);
     await leaf.openFile(file);
+    return leaf;
   }
 
   // 右键横幅或笔记头图"另存这张图"：把 src（https 开头的图片地址）下载下来，存进横幅设置里的 saveFolder（默认"头图收藏"，没有就新建）

@@ -115,6 +115,8 @@ body.gl-card .gl-note-title, body.gl-card .gl-note-cm .cm-content {
   font: 14.3px/1.25 var(--font-interface); padding: 0;
 }
 body.gl-card .gl-note-title { font-weight: 700; }
+/* 还没起名时标题框里的灰字"标题"：淡一点，一看就知道是空的 */
+.gl-note-title::placeholder { color: rgba(0, 0, 0, 0.28); font-weight: 700; }
 body.gl-card .gl-note-cm { flex: 1 0 auto; }
 body.gl-card .gl-note-cm .cm-editor { min-height: 100%; }
 body.gl-card .gl-note-cm .cm-scroller { overflow: visible; }
@@ -272,6 +274,13 @@ input[type=checkbox]:checked::after {
    光标在公式上露出的原文：灰底、正体、不加粗（公式里的 _ * 不当成斜体、加粗） */
 .cm-math-inline { padding: 0 1px; cursor: pointer; }
 .cm-math-block { display: block; margin: 0.4em 0; overflow-x: auto; overflow-y: hidden; text-align: center; cursor: pointer; }
+/* 正文一律按窗口（编辑区）的宽度折行：编辑区不许被里面最宽的东西撑开
+   （CodeMirror 的 .cm-content 默认不缩小：笔记里有一条很宽的公式，整块正文就按公式的宽度排，窗口拉窄以后字跑到窗口外面，要横着拉才看得到）
+   宽公式只在它自己那一块里横着滚（上面 .cm-math-block 的 overflow-x） */
+.gl-note-cm .cm-scroller { min-width: 0; }
+.gl-note-cm .cm-content { flex-shrink: 1; min-width: 0; max-width: 100%; }
+.gl-note-cm .cm-math-block { max-width: 100%; }
+body.gl-card .gl-card-scroll, body.gl-card .gl-card-scroll > * { min-width: 0; }
 .cm-math .katex { font-size: 1.08em; }
 .cm-math-src { font-family: var(--font-monospace, Menlo, monospace); font-size: 0.9em; background: var(--code-background, rgba(0, 0, 0, 0.05)); border-radius: 3px; }
 .cm-math-src, .cm-math-src * { font-style: normal !important; font-weight: normal !important; text-decoration: none !important; color: var(--text-normal) !important; }
