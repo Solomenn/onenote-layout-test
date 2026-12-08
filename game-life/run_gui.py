@@ -91,6 +91,12 @@ class Windows:
         width, height = int(b.get("w") or 330), int(b.get("h") or 250)
         x = None if b.get("x") is None else int(b["x"])
         y = None if b.get("y") is None else int(b["y"])
+        # near：开在哪个小窗口旁边（便笺上点 + 时传的是那张便笺的窗口号）→ 那个窗口记着的位置往右、往下各错开 24
+        #   记着的位置是开窗口时给的、你挪窗口时系统告诉的（和 create_window 用的是同一套坐标）；没记着 → 让系统自己放
+        # 例：便笺 w1 在 (80, 118)，在它上面点 + → 新便笺开在 (104, 142)
+        near = self.pops.get(b.get("near") or "") if b.get("near") else None
+        if near and near.get("x") is not None and near.get("y") is not None:
+            x, y = int(near["x"]) + 24, int(near["y"]) + 24
         if x is not None and y is not None:
             x, y = self.on_screen(x, y, width, height, b.get("scr"))
         common = dict(width=width, height=height, on_top=bool(b.get("top")), x=x, y=y)
@@ -199,6 +205,31 @@ class Windows:
             saved = json.loads((server.DATA_DIR / "桌面小窗口.json").read_text("utf-8"))
         except (OSError, ValueError):
             return
+        # 记着的位置完全在所有屏幕外面（以前的版本在便笺上点 + 时，会把新便笺开到屏幕下面）→ 拉回主屏幕里，不然开出来也看不见
+        #   系统给的屏幕范围在多块屏幕时，上下可能是倒过来算的：正着、倒着都不在任何一块屏幕里，才算在外面
+        # 例：主屏幕 1512×982，便笺记着 (24, 1000) → 拉到 (24, 500)
+        try:
+            import webview
+            scrs = [(s.x, s.y, s.width, s.height) for s in webview.screens]
+        except Exception:  # noqa: BLE001
+            scrs = []
+        if scrs:
+            ph = scrs[0][3]
+            def inside(x, y, w, h):
+                for sx, sy, sw, sh in scrs:
+                    for yy in (y, ph - y - h):
+                        if x + w > sx + 20 and x < sx + sw - 20 and yy + h > sy + 20 and yy < sy + sh - 20:
+                            return True
+                return False
+            for b in saved:
+                if b.get("x") is None or b.get("y") is None:
+                    continue
+                w, h = int(b.get("w") or 222), int(b.get("h") or 482)
+                if not inside(int(b["x"]), int(b["y"]), w, h):
+                    sx, sy, sw, sh = scrs[0]
+                    b["x"] = max(sx, min(int(b["x"]), sx + sw - w))
+                    b["y"] = max(sy + 30, min(int(b["y"]), sy + sh - h))
+                    log.info("上次的小窗口 %s 在屏幕外面，拉回到 (%s, %s)", b.get("title"), b["x"], b["y"])
         for b in saved:
             try:
                 self.open(b)

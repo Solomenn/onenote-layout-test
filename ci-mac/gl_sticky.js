@@ -114,17 +114,12 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   const drewP = await waitLog(new RegExp(`card 窗口画好了（${newP}）`), 8000);
   ok(!!newP && drewP >= 0 && pf().length === pf0 + 1 && !new RegExp(`card 窗口（${newP}）找不到笔记`).test(log()), `项目便笺 ${projId} 上点 +：项目文件夹里多一篇、开出 ${newP} 并画出来`, `点击 ${click2}；项目里 ${pf().join(',')}`);
   shotScreen('便笺-项目便笺上点加号');
-  // 查原因：新窗口在不在、在哪、网页在哪个地址；同样的位置从 Chrome 这边开一个能不能加载
-  for (const id of [newW, newP]) {
-    const rect = await run(`try { return (await glApi('win', { id: ${JSON.stringify(id)}, m: 'rect' })).r; } catch (e) { return 'err ' + e.message; }`);
-    const href = await run(`try { return (await glApi('win', { id: ${JSON.stringify(id)}, m: 'eval', a: ['location.href + " " + document.readyState'] })).r; } catch (e) { return 'err ' + e.message; }`);
-    ok(true, `查 ${id}`, `rect ${JSON.stringify(rect)}；网页 ${JSON.stringify(href)}`);
+  // 新便笺开在原来那张的右下方 24（在屏幕里看得见），不是屏幕外面
+  for (const [id, src] of [[newW, realId], [newP, projId]]) {
+    const r1 = await run(`return (await glApi('win', { id: ${JSON.stringify(src)}, m: 'rect' })).r`);
+    const r2 = await run(`return (await glApi('win', { id: ${JSON.stringify(id)}, m: 'rect' })).r`);
+    ok(!!r1 && !!r2 && r2.x === r1.x + 24 && r2.y === r1.y + 24, `新便笺 ${id} 开在 ${src} 的右下方 24`, `${JSON.stringify(r1)} → ${JSON.stringify(r2)}`);
   }
-  const scr1 = await run(`return (await glApi('win', { id: ${JSON.stringify(realId)}, m: 'eval', a: ['JSON.stringify([screenX, screenY, screen.availLeft, screen.availTop, screen.availWidth, screen.availHeight])'] })).r`);
-  ok(true, '真便笺窗口里的 screenX/screenY/屏幕范围', scr1);
-  const same = await run(`return (await glApi('winOpen', { kind: 'card', url: '/?win=card&path=' + encodeURIComponent('随记/丙.md') + '&x=1', w: 222, h: 482, x: 0, y: 286, top: true, frameless: true, new: 1 })).id`);
-  const drewS = await waitLog(new RegExp(`小窗口 ${same} 网页加载完`), 8000);
-  ok(true, `Chrome 这边在 (0, 286) 开 ${same}`, `加载完 ${drewS}`);
   fs.writeFileSync(`${out}/日志尾巴.txt`, log().split('\n').slice(-60).join('\n'));
 
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久

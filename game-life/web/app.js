@@ -533,6 +533,9 @@ class GameLifeApp extends GameLifePlugin {
     if (typeof x === 'number' && typeof y === 'number') { opts.x = Math.max(0, Math.round(x)); opts.y = Math.max(0, Math.round(y)); }
     const sc = window.screen;
     opts.scr = [sc.availLeft || 0, sc.availTop || 0, sc.availWidth, sc.availHeight];   // 这块屏幕能放窗口的范围，后台据此把窗口拉回屏幕里
+    // 在便笺窗口里开（便笺上点 +）：便笺窗口里网页拿到的 window.screenX、screenY 不对（Mac 上测到的是 0 和屏幕高度，新窗口会开到屏幕下面、看不见）
+    //   → 不用网页算的位置，告诉后台"开在哪个窗口旁边"（near：这个便笺窗口的窗口号），后台按它记着的那个窗口的位置往右下错开 24
+    if (GL_MODE === 'card' && window.GL_WIN && window.GL_WIN.startsWith('w')) { opts.near = window.GL_WIN; delete opts.x; delete opts.y; delete opts.scr; }
     try { await GLWin.open(opts); } catch (e) { new Notice('开不了桌面小窗口：' + e.message); }
   }
 
