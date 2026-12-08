@@ -121,6 +121,34 @@ function glEditor(plugin, file, titleBox, bodyBox, showProps) {
   });
   const later = () => { clearTimeout(t); t = setTimeout(flush, 800); };
 
+  // 右键正文或标题 → 菜单：剪切、复制、粘贴、全选，然后是"在访达中显示"（打开访达、选中这篇笔记的 .md 文件）
+  //   网页自己没法往系统右键菜单里加东西，所以整个菜单换成自己的；剪贴板交给后台（pbcopy、pbpaste），不用弹"允许粘贴"
+  //   右键的是图片 → 不管（glImageMenu 给图片自己的菜单：复制原图）
+  // 例：便笺"周末计划"正文里右键 → 在访达中显示 → 访达打开 数据/笔记/随记，选中"周末计划.md"
+  const textMenu = (e) => {
+    if (e.target instanceof HTMLImageElement) return;
+    e.preventDefault(); e.stopPropagation();
+    const inTitle = e.target === name;
+    const v = ed.view;
+    const selText = () => (inTitle ? name.value.slice(name.selectionStart, name.selectionEnd) : v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to));
+    const put = (text) => {
+      if (inTitle) { name.setRangeText(text, name.selectionStart, name.selectionEnd, 'end'); name.dispatchEvent(new Event('input', { bubbles: true })); name.focus(); }
+      else { v.dispatch(v.state.replaceSelection(text)); v.focus(); }
+    };
+    const m = new Menu();
+    m.addItem((i) => i.setTitle('剪切').setIcon('scissors').onClick(async () => { const t0 = selText(); if (!t0) return; await glApi('clip', { text: t0 }); put(''); }));
+    m.addItem((i) => i.setTitle('复制').setIcon('copy').onClick(() => { const t0 = selText(); if (t0) glApi('clip', { text: t0 }); }));
+    m.addItem((i) => i.setTitle('粘贴').setIcon('clipboard').onClick(async () => { const r = await glApi('clip', {}); if (r && r.text) put(r.text); }));
+    m.addItem((i) => i.setTitle('全选').setIcon('text-select').onClick(() => {
+      if (inTitle) { name.focus(); name.select(); } else { v.dispatch({ selection: { anchor: 0, head: v.state.doc.length } }); v.focus(); }
+    }));
+    m.addSeparator();
+    m.addItem((i) => i.setTitle('在访达中显示').setIcon('folder-open').onClick(async () => { await flush(); glApi('reveal', { path: file.path }); }));
+    m.showAtMouseEvent(e);
+  };
+  ed.view.dom.addEventListener('contextmenu', textMenu);
+  name.addEventListener('contextmenu', textMenu);
+
   // 属性表：每个属性一行；值是列表 → 用逗号连起来显示，改完按逗号拆回列表
   // 例：tags: [project] → 一行"tags | project"；status: TO DO → 一行"status | TO DO"
   const drawProps = () => {
@@ -653,11 +681,16 @@ async function startCard(app, plugin) {
     file = app.vault.getFileByPath(GL_QS.get('path') || '');
   }
   document.body.addClass('is-popout-window', 'onl-sticky', 'gl-card');
-  if (!file) { document.body.createDiv({ cls: 'gl-card-gone', text: '这篇笔记已经不在了' }); return; }
-  document.title = file.basename;
   // 插件代码里拿 win.electronWindow 关窗口、问大小、置顶：换成请后台对这个窗口做（浏览器里测试时直接关弹出窗口）
   const inApp = window.GL_WIN.startsWith('w');
   const self = (wm, ...a) => (inApp ? glApi('win', { id: window.GL_WIN, m: wm, a }) : null);
+  // 这篇笔记找不到了（删了，或者改了名、窗口没跟上；程序重开时按旧记录开出来的也会这样）→ 窗口自己关掉，后台也不再记着它，下次不再开出来
+  if (!file) {
+    document.body.createDiv({ cls: 'gl-card-gone', text: '这篇笔记已经不在了' });
+    setTimeout(() => (inApp ? self('close') : window.close()), 400);
+    return;
+  }
+  document.title = file.basename;
   window.electronWindow = {
     close: () => (inApp ? self('close') : window.close()),
     getSize: () => [window.innerWidth, window.innerHeight],

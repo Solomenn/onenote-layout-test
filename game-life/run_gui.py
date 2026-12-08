@@ -50,9 +50,17 @@ class Windows:
         import webview
         t0 = time.time()
         kind, url = b.get("kind"), b.get("url")
+        stale = []
         with self.lock:
             same = None
-            if kind != "focus":
+            if kind != "focus" and b.get("new"):
+                # 便笺上点 + 新建的（new 为真）：这篇笔记是刚起名的，同一个地址的旧窗口只可能是以前一张同名、后来改名或删掉的笔记留下的
+                #   （窗口里写着"这篇笔记已经不在了"）→ 不拿旧窗口顶替，把它关掉，照常开一个新的
+                # 例：以前 + 出来的"项目/未命名.md"改了名但旧窗口没跟上，这次 + 又是"项目/未命名.md" → 关掉旧的，开新的
+                stale = [w0 for w0, pop in self.pops.items() if pop.get("url") == url]
+                for w0 in stale:
+                    self.pops.pop(w0, None)
+            elif kind != "focus":
                 same = next((w0 for w0, pop in self.pops.items() if pop.get("url") == url), None)
             if same is None:
                 self.n += 1
@@ -60,6 +68,13 @@ class Windows:
                 if kind != "focus":
                     # 先把这个窗口记进去（还没开好也算"正在开"），再去开：另一个同样的请求这时进来，就找到它，不会再开一个
                     self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h")}
+        for w0 in stale:
+            old_win = self.wins.pop(w0, None)
+            if old_win is not None:
+                try:
+                    old_win.destroy()
+                except Exception as e:  # noqa: BLE001
+                    log.debug("关掉同名的旧小窗口：%s", e)
         if same is not None:
             w0 = self.wins.get(same)
             if w0 is not None:

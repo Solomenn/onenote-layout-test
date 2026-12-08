@@ -378,6 +378,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     });
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
+      // 笔记正文里右键（主窗口、便笺都是）→ 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这篇笔记所在的文件夹、选中它的 .md 文件
+      if (view && view.file && Platform.isDesktopApp) {
+        menu.addItem((i) => i.setTitle(Platform.isMacOS ? '在访达中显示' : '在资源管理器中显示').setIcon('folder-open').onClick(() => this.showInSystem(view.file)));
+      }
     }));
     this.addCommand({
       id: 'global-search',
@@ -11104,6 +11108,11 @@ class PdfiumView extends FileView {
         } catch (err) { /* 读不了剪贴板 → 当作没有图片 */ }
         new Notice('剪贴板里没有图片');
       }));
+      // 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这个 PDF 所在的文件夹、选中它
+      if (this.file && Platform.isDesktopApp) {
+        m.addSeparator();
+        m.addItem((i) => i.setTitle(Platform.isMacOS ? '在访达中显示' : '在资源管理器中显示').setIcon('folder-open').onClick(() => this.plugin.showInSystem(this.file)));
+      }
       m.showAtMouseEvent(e);
     });
     sc.addEventListener('paste', (e) => {

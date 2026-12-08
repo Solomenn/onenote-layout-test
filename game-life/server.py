@@ -275,6 +275,18 @@ def api_copy_path(b):
     return {"full": full, "copied": copied}
 
 
+def api_clip(b):
+    """剪贴板里的字：给了 text → 放进剪贴板（Mac 用 pbcopy）；没给 → 返回剪贴板里现在的字 {text}（Mac 用 pbpaste）
+    便笺、笔记窗口里右键菜单的剪切、复制、粘贴用它"""
+    if sys.platform != "darwin":
+        return {"text": ""}
+    if "text" in b:
+        subprocess.run(["pbcopy"], input=str(b["text"]).encode("utf-8"), check=False, timeout=5)
+        return {}
+    r = subprocess.run(["pbpaste"], capture_output=True, check=False, timeout=5)
+    return {"text": r.stdout.decode("utf-8", "replace")}
+
+
 def api_copy_image(b):
     """把 数据/笔记/ 里的图片 b["path"] 原样（原来的大小）放进剪贴板，能贴进微信、Word、预览：{path} → {ok, width, height}
     Mac：用系统的 NSPasteboard，同时放图片（TIFF）和原文件的格式（png → public.png，jpg → public.jpeg）
@@ -500,7 +512,7 @@ def api_log(b):
 
 
 API = {"exportMd": api_export_md, "exportPdf": api_export_pdf, "openUrl": api_open_url, "log": api_log, "vaults": api_vaults, "migrate": api_migrate, "changes": api_changes, "winOpen": api_win_open, "win": api_win, "reveal": api_reveal, "list": api_list, "read": api_read, "write": api_write, "writeBinary": api_write_binary, "mkdir": api_mkdir,
-       "rename": api_rename, "delete": api_delete, "trash": api_trash, "untrash": api_untrash, "trashList": api_trash_list, "trashRestore": api_trash_restore, "trashDelete": api_trash_delete, "copyPath": api_copy_path, "copyImage": api_copy_image, "settings": api_settings, "saveSettings": api_save_settings,
+       "rename": api_rename, "delete": api_delete, "trash": api_trash, "untrash": api_untrash, "trashList": api_trash_list, "trashRestore": api_trash_restore, "trashDelete": api_trash_delete, "copyPath": api_copy_path, "copyImage": api_copy_image, "clip": api_clip, "settings": api_settings, "saveSettings": api_save_settings,
        "fetch": api_fetch}
 
 

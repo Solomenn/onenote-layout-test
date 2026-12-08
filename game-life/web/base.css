@@ -118,7 +118,8 @@ body.gl-card .gl-note-title, body.gl-card .gl-note-cm .cm-content {
   background: transparent; border: 0; outline: none; box-shadow: none !important; color: var(--onl-ink, #333);
   font: 14.3px/1.25 var(--font-interface); padding: 0;
 }
-body.gl-card .gl-note-title { font-weight: 700; }
+/* 标题和正文之间照 Obsidian 的笔记空出 0.5 倍字号（app.css 里的 --inline-title-margin-bottom） */
+body.gl-card .gl-note-title { font-weight: 700; margin-bottom: 0.5em; }
 /* 还没起名时标题框里的灰字"标题"：淡一点，一看就知道是空的 */
 .gl-note-title::placeholder { color: rgba(0, 0, 0, 0.28); font-weight: 700; }
 body.gl-card .gl-note-cm { flex: 1 0 auto; }
@@ -170,13 +171,23 @@ body.gl-day > .workspace-leaf-content > .view-header { display: none; }
 .gl-note-cm .cm-heading-5, .gl-note-cm .cm-heading-6 { font-size: 1em !important; }
 /* 列表：- 换成圆点 */
 .gl-note-cm .cm-list-bullet { visibility: visible !important; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); font-size: 0; vertical-align: middle; margin: 0 9px 2px 3px; }
-/* 方框（笔记里的 - [ ]）：用下面"所有方框"那一条，这里只管位置；勾了的那一行字变成 #5C5C5C、划掉 */
-/* 位置照 Obsidian 便笺里量的：方框左边比字多空 7 像素，方框右边到字 8 像素（含一个空格） */
-/* 待办的框：左边和别的行的字对齐（不往里缩），和字之间隔 9 像素；没勾的框边用淡一点的灰（便笺里原来是墨色粗边，太重） */
-.gl-note-cm .cm-task-marker-checkbox { display: inline-flex; align-items: center; margin: 0 9px 0 0; vertical-align: -3px; }
-.gl-note-cm .cm-task-marker-checkbox input:not(:checked) { border-color: rgba(0, 0, 0, 0.3); }
-.gl-note-cm .cm-task-marker-checkbox input:not(:checked):hover { border-color: rgba(0, 0, 0, 0.5); }
-.gl-note-cm .cm-task-marker-checkbox input { margin: 0; }
+/* 方框（笔记里的 - [ ]）：照 Obsidian 1.15.1（app.css 的规则，加上在 Mac 上打开真的 Obsidian 量出来的位置，正文 16 像素时）：
+     框的边长 = 正文字号（--checkbox-size = --font-preferred-size；这里写 1em，input 的字号跟着这一行）
+     框的左边比不带框的行的字往右 7.3 像素 = 0.456 倍字号；框的右边到字 7.5 像素 = 0.469 倍字号（含原文里 "] " 的那个空格，所以框后面只再空 --gl-task-gap）
+     竖直方向：vertical-align: middle（Obsidian 的 app.css 还写了 top: -.1em，但它那里量出来框的中线比字低 0.5 像素；Game Life 照写会比字高 0.8 像素，所以这里不往上提，量出来低 0.6 像素）
+     光标在不在这一行，位置都一样（"- " 一直藏着，见 editor-src/editor.js 的 bullets）
+     边 1 像素，颜色 #ababab（浅色主题的 --text-faint），鼠标移上去 #5c5c5c（--text-muted），圆角 4 像素（--radius-s）
+   勾了的那一行：字变成 #5c5c5c、划掉（--checklist-done-color、--checklist-done-decoration） */
+/* 待办和待办之间的行距照 Obsidian 的笔记：一行 1.5 倍字号（--line-height-normal），上下再各加 0.075 倍字号（--list-spacing），合起来 1.65 倍字号；
+   普通文字的行还是 1.25 倍字号（照 Windows 便笺量的） */
+.gl-note-cm .HyperMD-list-line.cm-line, .gl-note-cm .cm-line:has(.cm-task-marker-checkbox) { line-height: 1.5; padding-top: 0.075em; padding-bottom: 0.075em; }
+.gl-note-cm .cm-task-marker-checkbox { display: inline; margin: 0; }
+.gl-note-cm .cm-task-marker-checkbox input {
+  font-size: inherit; width: 1em; height: 1em; margin: 0 var(--gl-task-gap, 0.186em) 0 0.456em;
+  vertical-align: middle; position: relative; top: 0;
+  border: 1px solid #ababab; border-radius: 4px;
+}
+.gl-note-cm .cm-task-marker-checkbox input:not(:checked):hover { border-color: #5c5c5c; }
 .gl-note-cm .cm-task-checked { color: var(--text-muted); text-decoration: line-through; }
 /* ==高亮==：Obsidian 里的黄底 */
 .gl-note-cm .cm-highlight { background: #F5E6B2; color: inherit; border-radius: 2px; }

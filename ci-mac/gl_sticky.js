@@ -74,6 +74,21 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   ok(fresh.length === 1, '+ 新建的笔记在随记里，叫"未命名"', fresh.join(','));
   shotScreen('便笺-点了加号');
 
+  // 4b. 笔记已经不在了的便笺窗口（程序重开时照旧记录开出来的那种）：窗口自己关掉，桌面小窗口.json 里也不再记着它
+  const gone = await run(`return (await glApi('winOpen', { kind: 'card', url: '/?win=card&path=' + encodeURIComponent('随记/没有这篇.md'), w: 222, h: 300, x: 300, y: 300 })).id`);
+  await sleep(2500);
+  const goneRect = await run(`try { return (await glApi('win', { id: ${JSON.stringify(gone)}, m: 'rect' })).r || null; } catch (e) { return 'err ' + e.message; }`);
+  const saved = (() => { try { return fs.readFileSync(logPath.replace(/日志\.txt$/, '数据/桌面小窗口.json'), 'utf8'); } catch (e) { return ''; } })();
+  ok(!saved.includes('没有这篇'), `笔记不在了的窗口 ${gone} 自己关了，不再记着它`, `问它在哪：${JSON.stringify(goneRect)}`);
+  shotScreen('便笺-不在了的窗口关了');
+
+  // 4c. 同一个地址开着一个旧窗口，这时 + 新建（new: 1）的又是这个地址 → 关掉旧的、开一个新的（以前是把旧的拉到前面，看起来就像 + 没反应）
+  const oldId = winsOpened()[1];
+  const b5 = winsOpened().length;
+  const newId = await run(`return (await glApi('winOpen', { kind: 'card', url: '/?win=card&path=' + encodeURIComponent('随记/乙.md'), w: 222, h: 300, x: 400, y: 200, new: 1 })).id`);
+  await sleep(2500);
+  ok(newId !== oldId && winsOpened().length === b5 + 1, '+ 新建时同一个地址的旧窗口不顶替，开了新的', `旧 ${oldId}，新 ${newId}`);
+
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久
   const times = [];
   for (let i = 0; i < 5; i++) { const t = Date.now(); await run(`await glApi('settings'); return 1`); times.push(Date.now() - t); }
