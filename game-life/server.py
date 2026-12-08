@@ -82,6 +82,8 @@ def api_list(b):
       便笺窗口只看一篇笔记，把整个笔记库读一遍再解析，开一张便笺要等好几秒"""
     b = b or {}
     keep, keep_size = b.get("keep"), b.get("size")
+    # have：网页已经有的文件 → 那时的修改时间；修改时间没变的就不再带全文（主窗口每次别的窗口改了一篇笔记，只取改了的那几篇）
+    have = b.get("have") or {}
     folders, files = [], []
     NOTES_DIR.mkdir(parents=True, exist_ok=True)
     for root, dirs, names in os.walk(NOTES_DIR):
@@ -94,7 +96,8 @@ def api_list(b):
                 continue
             p = r / n
             item = {"path": rel_of(p), **stat_of(p)}
-            if p.suffix.lower() in TEXT_EXTS and (keep is None or item["path"] == keep or item["size"] == keep_size):
+            if p.suffix.lower() in TEXT_EXTS and (keep is None or item["path"] == keep or item["size"] == keep_size) \
+                    and have.get(item["path"]) != item["mtime"]:
                 item["text"] = p.read_text("utf-8", errors="replace")
             files.append(item)
     return {"folders": folders, "files": files}
@@ -508,11 +511,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, data, ctype):
+    def send(self, code, data, ctype, etag=None):
+        """etag 是 None（接口的回话）→ 不许网页留着用；有 etag（程序自己的网页文件：js、css、图标）→ 网页可以留着，每次用之前问一下变没变
+        没变 → 回 304（不带内容），网页直接用留着的那份，不用重新下载、重新编译（每开一个便笺窗口都要用到 2 MB 多的这些文件）"""
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        if etag:
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+        else:
+            self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
 
@@ -540,6 +549,15 @@ class Handler(BaseHTTPRequestHandler):
                 p = (WEB_DIR / (path.lstrip("/") or "index.html")).resolve()
                 if WEB_DIR.resolve() not in p.parents:
                     raise ValueError("bad path")
+            st = p.stat()
+            # 程序自己的文件（web/ 里的，不是笔记库里的 /file/…）：用修改时间和大小当版本号；网页留着的版本号一样 → 回 304，不重新送
+            etag = None if path.startswith("/file/") else '"%x-%x"' % (st.st_mtime_ns, st.st_size)
+            if etag and self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                return
             data = p.read_bytes()
         except Exception:  # noqa: BLE001
             self.send(404, b"not found", "text/plain")
@@ -547,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
-        self.send(200, data, ctype)
+        self.send(200, data, ctype, etag)
 
 
 def start(port=0):

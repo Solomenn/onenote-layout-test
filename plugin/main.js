@@ -112,10 +112,11 @@ const DEFAULT_SETTINGS = {
   outlineWidth: null,   // 悬浮目录面板多宽（像素）：null 表示默认 280；拖面板的左右边或四个角时改
   pdfOutlinePos: null,  // PDF 窗口的悬浮目录放在哪里：和 outlinePos 一样，只是 PDF 窗口单独记一个（读书时左 PDF、右笔记两个目录可以各放各的）
   pdfHighlights: {},    // PDF 里单独的高亮（不写进笔记）：PDF 文件路径 → [{ id, page: 第几页, sel: [起始段号, 段内第几个字, 结束段号, 段内第几个字], color: 'yellow' 等, text: 那段字 }]
+  pdfNotes: {},        // PDF 页面上的注释（文字框、贴进来的图片）：PDF 文件路径 → [{ id, page: 第几页（从 1 数）, kind: 'text' 或 'image', x, y: 左上角离这一页左上角多远（PDF 点）, w: 宽（点）, h: 图片的高（点；文字框的高跟着字走，不记）, text: 文字框里的字, src: 图片在笔记库里的路径 }]
   hlColor: 'yellow',
   lastExcerptPath: '',  // 上次"链接到笔记"写进的是哪篇笔记（路径）：PDF 旁边没开着笔记、又不是导入的书时，写进这一篇的最后    // 右键"高亮"用的颜色：上次在"高亮颜色"里选的那个
   newPdfReader: true,   // 打开 PDF 时用新阅读器（PdfiumView）；false = 用 Obsidian 自带的阅读器（pdf.js）
-  pvTool: 'hand',       // 新阅读器里左键按下去：'hand' 拖动页面（默认），'select' 选字
+  pvTool: 'hand',       // 新阅读器里左键按下去：'hand' 拖动页面（默认），'select' 选字，'marker' 荧光笔，'note' 注释（点空白处放一个文字框）
   outlineWinPinned: true, // 目录小窗口的图钉：true（默认）= 一直在所有窗口最前面、不会自动隐藏；false = 和 Obsidian 同一层，焦点离开 Obsidian 时隐藏
   outlinePdfWinSize: null, // PDF 目录单独小窗口的大小，和 outlineWinSize 一样，只是 PDF 的目录小窗口单独记
   outlineLastPath: '',  // 笔记目录小窗口上次显示的是哪篇笔记（路径）：Obsidian 刚启动、看得见的窗口里没有笔记时，显示这一篇的目录
@@ -2600,6 +2601,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const next = {};
       for (const [k, v] of Object.entries(this.settings.pdfHighlights)) next[swap(k)] = v;
       this.settings.pdfHighlights = next;
+    }
+    // PDF 改名、移走 → 它上面的注释也跟着换到新路径
+    if (this.settings.pdfNotes) {
+      const next = {};
+      for (const [k, v] of Object.entries(this.settings.pdfNotes)) next[swap(k)] = v;
+      this.settings.pdfNotes = next;
     }
     // 置顶的东西改名或移走了 → 置顶区里记的路径跟着换成新路径，还留在置顶区原来的位置
     this.settings.pinned = this.settings.pinned.map((x) => ({ kind: x.kind, path: swap(x.path) }));
@@ -10448,6 +10455,7 @@ class PdfiumView extends FileView {
       return el;
     });
     this.layout(this.fitK());
+    this.drawNotes();
     if (this.pending) { const p = this.pending; this.pending = null; this.applySubpath(p); }
     this.plugin.watchPdfPages(this.leaf);
     this.plugin.hookPdfViews();
@@ -10484,6 +10492,7 @@ class PdfiumView extends FileView {
       });
       m.showAtMouseEvent(e);
     });
+    this.noteBtn = btn('message-square-plus', '注释：点页面空白处放一个文字框，打字；⌘V 贴图片（手形工具时双击空白处也行）', () => this.setTool('note'));
     bar.createDiv('onl-pv-sep');
     btn('minus', '缩小', () => this.zoomTo(this.targetK() / 1.15));
     this.zoomLabel = bar.createSpan({ cls: 'onl-pv-zoom', text: '' });
@@ -10518,11 +10527,13 @@ class PdfiumView extends FileView {
       this.selBtn.toggleClass('is-active', tool === 'select');
       this.handBtn.toggleClass('is-active', tool === 'hand');
       this.markBtn.toggleClass('is-active', tool === 'marker');
+      if (this.noteBtn) this.noteBtn.toggleClass('is-active', tool === 'note');
       this.markBtn.style.color = hlSolid(color); // 荧光笔按钮的图标是现在的颜色
     }
     if (this.scroller) {
       this.scroller.toggleClass('is-hand', tool === 'hand');
       this.scroller.toggleClass('is-marker', tool === 'marker');
+      this.scroller.toggleClass('is-note', tool === 'note');
       this.scroller.style.setProperty('--onl-marker', HL_COLORS[color] || HL_COLORS.yellow); // 荧光笔拖选时，选区就是这个颜色
     }
   }
@@ -10551,6 +10562,7 @@ class PdfiumView extends FileView {
     let grab = null, space = false;
     // 拖动页面时不让浏览器开始选字：选字是从 mousedown 开始的（pointerdown 上拦不住），所以 mousedown 也拦一下
     sc.addEventListener('mousedown', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 注释上按下去：让文字框能点进去打字，不当成拖页面
       const hand = (this.plugin.settings.pvTool || 'hand') === 'hand';
       if (e.button === 1 || (e.button === 0 && (hand || space))) e.preventDefault();
     }, true);
@@ -10624,12 +10636,14 @@ class PdfiumView extends FileView {
       this.zoomTo(this.targetK() * Math.exp(-e.deltaY * (e.ctrlKey ? 0.002 : 0.001)), [e.clientX - r.left, e.clientY - r.top]);
     }, { passive: false });
     sc.addEventListener('keydown', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 在注释里打字：空格、方向键都是打字用的，不翻页、不拖动
       if (e.key === ' ' && !space) { space = true; sc.addClass('is-space'); e.preventDefault(); }
       else if (e.key === 'ArrowLeft') { this.goToPage(this.curPage - 1); e.preventDefault(); }
       else if (e.key === 'ArrowRight') { this.goToPage(this.curPage + 1); e.preventDefault(); }
     });
     sc.addEventListener('keyup', (e) => { if (e.key === ' ') { space = false; sc.removeClass('is-space'); e.preventDefault(); } });
     sc.addEventListener('blur', () => { space = false; sc.removeClass('is-space'); });
+    this.bindNotes();
     // 选区自己画（浏览器自己的选区在文字层上是一段一段高矮不一的块，还会叠在一起；这里改成每行一块，和高亮一样整齐）
     //   选区变了 → 画；荧光笔模式时颜色是荧光笔的颜色，别的时候是蓝色
     this.registerDomEvent(document, 'selectionchange', () => this.drawSelSoon());
@@ -10948,6 +10962,213 @@ class PdfiumView extends FileView {
   //   所以原来摘录的链接（selection=段号,字号,段号,字号）在这里也指向同一段字
   //   什么时候铺：滚动停下 0.25 秒以后（铺一页要量每段字的宽度，滚动时铺会卡），一次铺一页，先铺屏幕上的页、再铺上下各一页
   //   铺好一页 → 发 textlayerrendered，插件在这一页画划重点；这一页有等着闪的选区（链接跳转）→ 闪一下
+  // ---------- 注释：页面上的文字框和贴进来的图片 ----------
+  // 存在 settings.pdfNotes[这份 PDF 的路径] 里（格式见 DEFAULT_SETTINGS），位置和大小用 PDF 的点记：
+  //   画到屏幕上 = 点 × k（CSS 里写成 calc(var(--total-scale-factor) * 点数px)，放大缩小时浏览器自己跟着变，不用重画）
+  // 怎么加：
+  //   注释工具（工具栏上的 💬+）点页面空白处，或者手形工具时双击空白处 → 在那一点放一个空文字框，光标在里面，直接打字
+  //   ⌘V：剪贴板里是图片 → 图片存进附件文件夹（照 Obsidian 的"新附件的默认位置"），贴在最后一次点的地方；是字 → 放一个写着这些字的文字框
+  // 怎么改：
+  //   文字框里点一下就能打字；打完点别处；字全删光再点别处 → 这个文字框没了
+  //   鼠标移到注释上，右上角出现 ⠿：按住拖动；右下角的小角：按住拖，改宽度（图片按原来的比例一起改高）
+  //   右键注释 → 删除；图片点一下选中，按 Delete 或 Backspace 也删
+  // 例：在第 3 页右边空白处点一下，打"这里的推导见附录 B" → 第 3 页那里多一个黄底的小框；放大到 200%，框和字一起变大，还在原处
+  notesOf() {
+    if (!this.file) return [];
+    const all = this.plugin.settings.pdfNotes || (this.plugin.settings.pdfNotes = {});
+    return all[this.file.path] || (all[this.file.path] = []);
+  }
+
+  saveNotes() {
+    const all = this.plugin.settings.pdfNotes;
+    if (all && this.file && all[this.file.path] && !all[this.file.path].length) delete all[this.file.path];
+    this.plugin.saveSoon();
+  }
+
+  // 每页上的注释都重新放一遍（打开 PDF、页面重新搭好以后）
+  drawNotes() {
+    if (!this.docEl) return;
+    this.docEl.querySelectorAll('.onl-pv-note').forEach((el) => el.remove());
+    for (const n of this.notesOf()) this.noteEl(n);
+  }
+
+  // 屏幕上的一点（clientX, clientY）在哪一页的什么位置（点）；不在任何一页上 → null
+  pointAt(cx, cy) {
+    for (let i = 0; i < this.pageEls.length; i++) {
+      const r = this.pageEls[i].getBoundingClientRect();
+      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+        const k = r.width / this.pages[i].w;
+        return { page: i + 1, x: (cx - r.left) / k, y: (cy - r.top) / k };
+      }
+    }
+    return null;
+  }
+
+  // 在页面上放好 n 这条注释的 div，返回它
+  noteEl(n) {
+    const pageEl = this.pageEls[n.page - 1];
+    if (!pageEl) return null;
+    const el = pageEl.createDiv({ cls: `onl-pv-note is-${n.kind}`, attr: { 'data-id': n.id } });
+    const px = (v) => `calc(var(--total-scale-factor) * ${v}px)`;
+    const place = () => {
+      el.style.left = px(n.x); el.style.top = px(n.y); el.style.width = px(n.w);
+      if (n.kind === 'image') el.style.height = px(n.h);
+    };
+    place();
+    const remove = () => {
+      const list = this.notesOf();
+      const i = list.indexOf(n);
+      if (i >= 0) list.splice(i, 1);
+      el.remove();
+      this.saveNotes();
+    };
+    if (n.kind === 'text') {
+      const body = el.createDiv({ cls: 'onl-pv-note-text', attr: { contenteditable: 'true', spellcheck: 'false' } });
+      body.innerText = n.text || '';
+      body.addEventListener('input', () => { n.text = body.innerText.replace(/\n$/, ''); this.saveNotes(); });
+      // 点别处：一个字都没有 → 这个文字框不要了
+      body.addEventListener('blur', () => { if (!(n.text || '').trim()) remove(); });
+      body.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') body.blur(); });
+      // 在文字框里 ⌘V：是图片 → 图片贴在文字框下面；是字 → 只贴纯文字（不带网页上的格式）
+      body.addEventListener('paste', (e) => {
+        e.stopPropagation();
+        const img = [...(e.clipboardData ? e.clipboardData.items : [])].find((it) => it.type.startsWith('image/'));
+        e.preventDefault();
+        if (img) { this.addImageNote(img.getAsFile(), { page: n.page, x: n.x, y: n.y + el.offsetHeight / this.k + 6 }); return; }
+        document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+      });
+    } else {
+      const f = this.app.vault.getAbstractFileByPath(n.src);
+      const img = el.createEl('img', { attr: { draggable: 'false' } });
+      if (f) img.src = this.app.vault.getResourcePath(f);
+      el.setAttr('tabindex', '0');
+      el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); } });
+    }
+    // 拖动：文字框按住右上角的 ⠿，图片按住哪里都行；改大小：按住右下角的小角
+    const grip = el.createDiv({ cls: 'onl-pv-note-grip', attr: { 'aria-label': '拖动' } });
+    setIcon(grip, 'grip-vertical');
+    const size = el.createDiv({ cls: 'onl-pv-note-size', attr: { 'aria-label': '拖动改大小' } });
+    const drag = (e, what) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      if (n.kind === 'image') el.focus({ preventScroll: true });
+      const k = this.k, pg = this.pages[n.page - 1];
+      const st = { cx: e.clientX, cy: e.clientY, x: n.x, y: n.y, w: n.w, h: n.h || 0 };
+      el.addClass('is-dragging');
+      const move = (ev) => {
+        const dx = (ev.clientX - st.cx) / k, dy = (ev.clientY - st.cy) / k;
+        if (what === 'move') {
+          n.x = Math.max(0, Math.min(pg.w - 10, st.x + dx));
+          n.y = Math.max(0, Math.min(pg.h - 10, st.y + dy));
+        } else {
+          n.w = Math.max(24, Math.min(pg.w - n.x, st.w + dx));
+          if (n.kind === 'image') n.h = st.h * n.w / st.w;
+        }
+        place();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', up, true);
+        el.removeClass('is-dragging');
+        this.saveNotes();
+      };
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', up, true);
+    };
+    grip.addEventListener('pointerdown', (e) => drag(e, 'move'));
+    size.addEventListener('pointerdown', (e) => drag(e, 'size'));
+    if (n.kind === 'image') el.addEventListener('pointerdown', (e) => { if (e.target === img || e.target === el) drag(e, 'move'); });
+    // 注释上按下去：不当成拖页面、不开始选字
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.addEventListener('dblclick', (e) => e.stopPropagation());
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const m = new Menu();
+      m.addItem((i) => i.setTitle('删除这条注释').setIcon('trash-2').onClick(remove));
+      m.showAtMouseEvent(e);
+    });
+    return el;
+  }
+
+  // 在 at（{ page, x, y }，点）放一个文字框，里面是 text；光标放进去
+  addTextNote(at, text) {
+    const pg = this.pages[at.page - 1];
+    const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: at.page, kind: 'text',
+      x: Math.max(0, Math.min(at.x, pg.w - 40)), y: Math.max(0, Math.min(at.y, pg.h - 16)), w: Math.min(180, pg.w - Math.min(at.x, pg.w - 40)), text: text || '' };
+    this.notesOf().push(n);
+    const el = this.noteEl(n);
+    this.saveNotes();
+    const body = el && el.querySelector('.onl-pv-note-text');
+    if (body) {
+      body.focus({ preventScroll: true });
+      const r = document.createRange(); r.selectNodeContents(body); r.collapse(false);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+    return n;
+  }
+
+  // 把 blob（贴进来的图片）存进附件文件夹，在 at 那里放一张图（宽最多是这一页宽度的一半，按原图比例）
+  // 例：截图 1200×800 像素贴在第 2 页 → 附件里多一个"Pasted image 20261208093000.png"，第 2 页上一张宽约 300 点的图
+  async addImageNote(blob, at) {
+    if (!blob || !this.file) return;
+    try {
+      const ext = ((blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '')) || 'png';
+      const path = await this.plugin.attachmentPath(`Pasted image ${moment().format('YYYYMMDDHHmmss')}.${ext}`, this.file.path);
+      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+      await this.app.vault.createBinary(path, await blob.arrayBuffer());
+      let iw = 400, ih = 300;
+      try { const bmp = await createImageBitmap(blob); iw = bmp.width; ih = bmp.height; bmp.close(); } catch (e) { /* 量不出大小就用 4:3 */ }
+      const pg = this.pages[at.page - 1];
+      // 图片原来的像素按 100% 缩放时的大小算（1 点 = 96/72 像素），太宽就缩到这一页宽度的一半
+      let w = iw * 72 / 96 / (window.devicePixelRatio > 1 ? window.devicePixelRatio : 1);
+      w = Math.min(w, pg.w / 2);
+      const h = w * ih / iw;
+      const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: at.page, kind: 'image',
+        x: Math.max(0, Math.min(at.x, pg.w - w)), y: Math.max(0, Math.min(at.y, pg.h - h)), w, h, src: path };
+      this.notesOf().push(n);
+      const el = this.noteEl(n);
+      this.saveNotes();
+      if (el) el.focus({ preventScroll: true });
+    } catch (e) {
+      new Notice('图片没贴上：' + ((e && e.message) || e));
+    }
+  }
+
+  // 注释用到的鼠标、键盘：
+  //   注释工具时点页面（不在注释上）→ 在那里放文字框；手形工具时双击页面空白处 → 也放
+  //   在页面上按下鼠标 → 记下位置（lastNoteAt），⌘V 贴图片就贴在那里；没点过 → 贴在屏幕中间那一页的左上角附近
+  //   ⌘V（不是在文字框里）：图片 → 贴图；字 → 放一个写着这些字的文字框
+  bindNotes() {
+    const sc = this.scroller;
+    sc.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target.closest && e.target.closest('.onl-pv-note'))) return;
+      const at = this.pointAt(e.clientX, e.clientY);
+      if (at) this.lastNoteAt = at;
+    }, true);
+    sc.addEventListener('click', (e) => {
+      if (this.plugin.settings.pvTool !== 'note' || e.button !== 0) return;
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
+      const at = this.pointAt(e.clientX, e.clientY);
+      if (at) this.addTextNote(at);
+    });
+    sc.addEventListener('dblclick', (e) => {
+      if ((this.plugin.settings.pvTool || 'hand') !== 'hand') return;
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
+      const at = this.pointAt(e.clientX, e.clientY);
+      if (at) { e.preventDefault(); this.addTextNote(at); }
+    });
+    sc.addEventListener('paste', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
+      if (!this.pages.length || !e.clipboardData) return;
+      const at = this.lastNoteAt || { page: this.curPage + 1, x: 40, y: 40 };
+      const img = [...e.clipboardData.items].find((it) => it.type.startsWith('image/'));
+      if (img) { e.preventDefault(); this.addImageNote(img.getAsFile(), at); return; }
+      const text = e.clipboardData.getData('text/plain');
+      if (text && text.trim()) { e.preventDefault(); this.addTextNote(at, text); }
+    });
+  }
+
   textSoon(delay = 250) {
     clearTimeout(this.textTimer);
     this.textTimer = setTimeout(() => this.buildText(), delay);

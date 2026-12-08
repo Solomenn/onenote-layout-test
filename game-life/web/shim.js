@@ -402,7 +402,10 @@
     //   一个没了、一个多出来、两个内容一样 → 当作改名（rename），这样开着这篇笔记的便笺、专注记录跟着走
     // 例：主窗口把 随记/甲.md 改名成 随记/乙.md → 便笺窗口里 甲 变成 乙，便笺不关
     async resync() {
-      const j = await api('list', this.listArgs());
+      // 告诉后台每个文件这边记着的修改时间：没改过的不用再送全文（几百篇笔记的库，每次只送改了的那一两篇）
+      const have = {};
+      for (const f of this.files.values()) if (f instanceof TFile && this.text.has(f.path)) have[f.path] = f.stat.mtime;
+      const j = await api('list', Object.assign({ have }, this.listArgs() || {}));
       const md = this.app.metadataCache;
       const seen = new Set(['/']);
       const added = [];

@@ -1,5 +1,5 @@
 name: sticky-test
-# 只测 Game Life 的桌面便笺：在 GitHub 的 Mac 测试机（macos-26）上双击 GameLife.app，开好几张便笺、点 +，记下每张开了多久
+# 在 GitHub 的 Mac 测试机（macos-26）上：Game Life 的桌面便笺（开好几张、点 +，记下每张开了多久）；OneNote 布局插件 PDF 新阅读器里的注释
 # 什么时候跑：推到 sticky- 开头的分支，或手动点 Run workflow；不提交任何东西回仓库
 on:
   workflow_dispatch:
@@ -18,6 +18,9 @@ jobs:
         run: cd game-life && bash mac/build_python.sh
       - name: Game Life：开好几张桌面便笺
         run: bash ci-mac/gl_sticky.sh "$RUNNER_TEMP/out"
+      - name: OneNote 布局：PDF 里加注释、贴图片、改大小
+        if: always()
+        run: bash ci-mac/pdf_note.sh "$RUNNER_TEMP/out"
       - name: 上传截图和日志
         if: always()
         uses: actions/upload-artifact@v4

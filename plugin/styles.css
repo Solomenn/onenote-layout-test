@@ -1526,3 +1526,24 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-inline-new .onl-inline-input.is-taken { border-color: var(--text-error); background: rgba(var(--color-red-rgb), 0.06); }
 .onl-tab.onl-inline-new { display: inline-flex; align-items: center; min-width: 190px; background: var(--onl-active, #eee); }
 .onl-sec.onl-sec-child { padding-left: calc(48 * var(--onl-u, 1px)); }
+
+/* PDF 新阅读器里的注释（文字框、贴进来的图片）：位置、大小、字号都写成"点 × --total-scale-factor"，放大缩小时一起变 */
+.onl-pv-scroll.is-note .onl-pv-page { cursor: text; }
+.onl-pv-note { position: absolute; z-index: 20; box-sizing: border-box; }
+.onl-pv-note.is-text {
+  font-size: calc(var(--total-scale-factor) * 10.5px); line-height: 1.45; color: #2b2a26;
+  background: rgba(255, 246, 186, 0.94); border: 1px solid rgba(196, 164, 52, 0.45); border-radius: calc(var(--total-scale-factor) * 3px);
+  padding: calc(var(--total-scale-factor) * 4px) calc(var(--total-scale-factor) * 14px) calc(var(--total-scale-factor) * 4px) calc(var(--total-scale-factor) * 6px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.onl-pv-note-text { outline: none; white-space: pre-wrap; word-break: break-word; min-height: 1.45em; cursor: text; user-select: text; -webkit-user-select: text; }
+.onl-pv-note.is-image { cursor: move; outline: none; }
+.onl-pv-note.is-image img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.onl-pv-note.is-text:focus-within, .onl-pv-note.is-image:focus, .onl-pv-note.is-dragging { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.onl-pv-note-grip, .onl-pv-note-size { position: absolute; display: none; }
+.onl-pv-note:hover .onl-pv-note-grip, .onl-pv-note:focus-within .onl-pv-note-grip,
+.onl-pv-note:hover .onl-pv-note-size, .onl-pv-note:focus-within .onl-pv-note-size, .onl-pv-note:focus .onl-pv-note-size { display: flex; }
+.onl-pv-note.is-image .onl-pv-note-grip { display: none !important; }
+.onl-pv-note-grip { top: 1px; right: 0; width: 14px; height: 18px; align-items: center; justify-content: center; color: rgba(0, 0, 0, 0.45); cursor: move; }
+.onl-pv-note-grip svg { width: 12px; height: 12px; }
+.onl-pv-note-size { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.35) 50%); border-bottom-right-radius: 3px; }
