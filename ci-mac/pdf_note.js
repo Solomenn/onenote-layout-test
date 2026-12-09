@@ -298,6 +298,9 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
     row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
     await new Promise((res) => setTimeout(res, 1500));
     return JSON.stringify({ shade, into, leaves: app.workspace.getLeavesOfType('markdown').length });`;
+  const navInfo = await run(`const p = app.plugins.plugins['onenote-layout']; p.refresh && p.refresh(); await new Promise((r) => setTimeout(r, 1500));
+    return JSON.stringify({ root: p.settings.rootPath, nbs: p.notebooks().map((f) => f.path), navMode: p.settings.navMode, nav: app.workspace.getLeavesOfType('onenote-nav').length, pages: app.workspace.getLeavesOfType('onenote-pages').length, secs: document.querySelectorAll('.onl-sec').length, rows: document.querySelectorAll('.onl-page-item').length, tabs: document.querySelectorAll('.onl-tab').length })`);
+  ok(true, '笔记本和页列表', navInfo);
   const r1 = await run(dragTo('页三', '.onl-tab[data-path="甲本/分区一/小节A"]'));
   const moved1 = await run(`return !!app.vault.getAbstractFileByPath('甲本/分区一/小节A/页三.md')`);
   ok(moved1, '右栏的页拖到小节标签上：移进了那个小节，正文没有分开', r1);
