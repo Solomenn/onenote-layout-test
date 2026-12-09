@@ -280,6 +280,8 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
     for (const [f, t] of [['甲本/分区一/页一.md', '页一'], ['甲本/分区一/页三.md', '页三'], ['甲本/分区一/小节A/页二.md', '页二'], ['甲本/分区二/页四.md', '页四']]) if (!app.vault.getAbstractFileByPath(f)) await app.vault.create(f, t);
     return 1`);
   await sleep(1500);
+  await run(`app.commands.executeCommandById('onenote-layout:open-panels'); return 1`);
+  await sleep(2000);
   await run(`await app.plugins.plugins['onenote-layout'].openPage(app.vault.getAbstractFileByPath('甲本/分区一/页一.md')); return 1`);
   await sleep(2500);
   const dragTo = (rowPath, targetSel) => `
