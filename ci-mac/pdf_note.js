@@ -276,13 +276,13 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   await shot('记住位置-笔记');
 
   // 10. 把右栏的页拖到正文上方的小节标签上 → 页移进那个小节（以前正文窗格先接住了，变成分开窗格）；拖到左栏的分区上 → 移进那个分区
-  await run(`for (const d of ['甲本', '甲本/分区一', '甲本/分区一/小节A', '甲本/分区二']) if (!app.vault.getAbstractFileByPath(d)) await app.vault.createFolder(d);
-    for (const [f, t] of [['甲本/分区一/页一.md', '页一'], ['甲本/分区一/页三.md', '页三'], ['甲本/分区一/小节A/页二.md', '页二'], ['甲本/分区二/页四.md', '页四']]) if (!app.vault.getAbstractFileByPath(f)) await app.vault.create(f, t);
+  await run(`for (const d of ['笔记本', '笔记本/甲本', '笔记本/甲本/分区一', '笔记本/甲本/分区一/小节A', '笔记本/甲本/分区二']) if (!app.vault.getAbstractFileByPath(d)) await app.vault.createFolder(d);
+    for (const [f, t] of [['笔记本/甲本/分区一/页一.md', '页一'], ['笔记本/甲本/分区一/页三.md', '页三'], ['笔记本/甲本/分区一/小节A/页二.md', '页二'], ['笔记本/甲本/分区二/页四.md', '页四']]) if (!app.vault.getAbstractFileByPath(f)) await app.vault.create(f, t);
     return 1`);
   await sleep(1500);
   await run(`app.commands.executeCommandById('onenote-layout:open-panels'); return 1`);
   await sleep(2000);
-  await run(`await app.plugins.plugins['onenote-layout'].openPage(app.vault.getAbstractFileByPath('甲本/分区一/页一.md')); return 1`);
+  await run(`await app.plugins.plugins['onenote-layout'].openPage(app.vault.getAbstractFileByPath('笔记本/甲本/分区一/页一.md')); return 1`);
   await sleep(2500);
   const dragTo = (rowPath, targetSel) => `
     const row = [...document.querySelectorAll('.onl-page-item')].find((r) => (r.dataset.path || r.textContent).includes(${JSON.stringify(rowPath)}));
@@ -301,12 +301,12 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   const navInfo = await run(`const p = app.plugins.plugins['onenote-layout']; p.refresh && p.refresh(); await new Promise((r) => setTimeout(r, 1500));
     return JSON.stringify({ root: p.settings.rootPath, nbs: p.notebooks().map((f) => f.path), navMode: p.settings.navMode, nav: app.workspace.getLeavesOfType('onenote-nav').length, pages: app.workspace.getLeavesOfType('onenote-pages').length, secs: document.querySelectorAll('.onl-sec').length, rows: document.querySelectorAll('.onl-page-item').length, tabs: document.querySelectorAll('.onl-tab').length })`);
   ok(true, '笔记本和页列表', navInfo);
-  const r1 = await run(dragTo('页三', '.onl-tab[data-path="甲本/分区一/小节A"]'));
-  const moved1 = await run(`return !!app.vault.getAbstractFileByPath('甲本/分区一/小节A/页三.md')`);
+  const r1 = await run(dragTo('页三', '.onl-tab[data-path="笔记本/甲本/分区一/小节A"]'));
+  const moved1 = await run(`return !!app.vault.getAbstractFileByPath('笔记本/甲本/分区一/小节A/页三.md')`);
   ok(moved1, '右栏的页拖到小节标签上：移进了那个小节，正文没有分开', r1);
   await shot('拖页到小节');
-  const r2 = await run(dragTo('页一', '.onl-sec[data-path="甲本/分区二"]'));
-  const moved2 = await run(`return !!app.vault.getAbstractFileByPath('甲本/分区二/页一.md')`);
+  const r2 = await run(dragTo('页一', '.onl-sec[data-path="笔记本/甲本/分区二"]'));
+  const moved2 = await run(`return !!app.vault.getAbstractFileByPath('笔记本/甲本/分区二/页一.md')`);
   ok(moved2, '右栏的页拖到左栏的分区上：移进了那个分区', r2);
 
   ok(errors.length === 0, '没有报错', errors.join(' | '));
