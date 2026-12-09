@@ -4523,6 +4523,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   鼠标在窗格右半边 → 同样，右边一半打开拖过来的页
   //   拖的不是右栏的页（是笔记本、分区、小节，或者从别处拖来的文字、文件）→ 照常，交给 Obsidian 自己处理
   //   鼠标在左栏、右栏上 → 照常，不分开
+  //   鼠标在正文上方的小节标签那一排上 → 不分开，松手把页移进那个小节
   // 例：正文开着 2.3 概率公理，从右栏把 2.4 条件概率拖到正文右半边松手 → 左边 2.3、右边 2.4，两页并排
   // 浏览器拖动松手时默认会把这一页的路径当文字插进笔记，所以在 document 上抢先接住（捕获阶段）、不让编辑器收到
   setupSplitDrop() {
@@ -4530,8 +4531,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     let shade = null;
     const hide = () => { if (shade) { shade.remove(); shade = null; } };
     // 鼠标下面是哪个正文窗格、在它的哪半边；不在正文窗格上 → null
+    //   鼠标在正文上方的小节标签那一排上 → 不分开：交给小节标签自己（dropOnSub，松手就把页移进那个小节）
     const spot = (e) => {
       if (!this.drag || this.drag.kind !== 'page' || !(e.target instanceof Element)) return null;
+      if (e.target.closest('.onl-tabs')) return null;
       const content = e.target.closest('.workspace-leaf');
       if (!content || content.closest('.modal-container')) return null;
       let hit = null;

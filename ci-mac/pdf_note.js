@@ -275,6 +275,35 @@ const ok = (cond, what, detail) => { results.push(`${cond ? '通过' : '没通�
   ok(await run(`return app.workspace.activeLeaf.view.getEphemeralState().scroll`) < 20, '跳到某一行（像点 [[笔记#标题]]）：不会被拉回上次的位置');
   await shot('记住位置-笔记');
 
+  // 10. 把右栏的页拖到正文上方的小节标签上 → 页移进那个小节（以前正文窗格先接住了，变成分开窗格）；拖到左栏的分区上 → 移进那个分区
+  await run(`for (const d of ['甲本', '甲本/分区一', '甲本/分区一/小节A', '甲本/分区二']) if (!app.vault.getAbstractFileByPath(d)) await app.vault.createFolder(d);
+    for (const [f, t] of [['甲本/分区一/页一.md', '页一'], ['甲本/分区一/页三.md', '页三'], ['甲本/分区一/小节A/页二.md', '页二'], ['甲本/分区二/页四.md', '页四']]) if (!app.vault.getAbstractFileByPath(f)) await app.vault.create(f, t);
+    return 1`);
+  await sleep(1500);
+  await run(`await app.plugins.plugins['onenote-layout'].openPage(app.vault.getAbstractFileByPath('甲本/分区一/页一.md')); return 1`);
+  await sleep(2500);
+  const dragTo = (rowPath, targetSel) => `
+    const row = [...document.querySelectorAll('.onl-page-item')].find((r) => (r.dataset.path || r.textContent).includes(${JSON.stringify(rowPath)}));
+    const tgt = document.querySelector(${JSON.stringify(targetSel)});
+    if (!row || !tgt) return 'row ' + !!row + ' target ' + !!tgt + ' rows: ' + [...document.querySelectorAll('.onl-page-item')].map((r) => r.textContent).join(',');
+    const dt = new DataTransfer();
+    const r = tgt.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+    tgt.dispatchEvent(new DragEvent('dragenter', { bubbles: true, dataTransfer: dt, clientX: x, clientY: y }));
+    tgt.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+    const shade = !!document.querySelector('.onl-split-shade'), into = tgt.classList.contains('onl-drop-into');
+    tgt.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
+    row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+    await new Promise((res) => setTimeout(res, 1500));
+    return JSON.stringify({ shade, into, leaves: app.workspace.getLeavesOfType('markdown').length });`;
+  const r1 = await run(dragTo('页三', '.onl-tab[data-path="甲本/分区一/小节A"]'));
+  const moved1 = await run(`return !!app.vault.getAbstractFileByPath('甲本/分区一/小节A/页三.md')`);
+  ok(moved1, '右栏的页拖到小节标签上：移进了那个小节，正文没有分开', r1);
+  await shot('拖页到小节');
+  const r2 = await run(dragTo('页一', '.onl-sec[data-path="甲本/分区二"]'));
+  const moved2 = await run(`return !!app.vault.getAbstractFileByPath('甲本/分区二/页一.md')`);
+  ok(moved2, '右栏的页拖到左栏的分区上：移进了那个分区', r2);
+
   ok(errors.length === 0, '没有报错', errors.join(' | '));
   fs.writeFileSync(`${out}/pdf注释结果.txt`, results.join('\n') + '\n');
   ws.close();
