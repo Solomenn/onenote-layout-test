@@ -125,6 +125,9 @@ class Windows:
             raise
         with self.lock:
             self.wins[wid] = w
+        src = self.wins.get(b.get("near") or "") if b.get("near") else None
+        if src is not None:
+            self.place_near(w, src)
         log.info("开小窗口 %s（%s）：系统创建窗口用了 %d 毫秒", wid, kind, (time.time() - t0) * 1000)
         w.events.closed += lambda: self.closed(wid)
         w.events.loaded += lambda: log.info("小窗口 %s 网页加载完：从开始开窗口算起 %d 毫秒", wid, (time.time() - t0) * 1000)
@@ -160,6 +163,39 @@ class Windows:
             self.pops[wid].update(w=int(width), h=int(height))
             self.save_pops()
         self.note_move(wid, "resized", [int(width), int(height)])
+
+    def place_near(self, w, src):
+        """便笺上点 + 开出的新便笺：直接问 Mac 那张便笺窗口现在在哪，把新窗口放到它右下方 24 点，并且整个放在那块屏幕里
+        不用记着的坐标算：记着的坐标在接了外接屏、屏幕上下排时会差一截，新窗口就会跑到屏幕外面看不见
+        例：便笺左上角在 (900, 200)、它所在的屏幕右边到 1512 → 新便笺左上角放在 (924, 224)；放不下就往里挪到贴着屏幕边
+        在 Mac 主线程上排队做：排在"建出这个窗口"那一步后面，做的时候新窗口已经有了"""
+        if sys.platform != "darwin":
+            return
+        try:
+            import AppKit
+            from PyObjCTools import AppHelper
+            from webview.platforms import cocoa
+        except Exception as e:  # noqa: BLE001
+            log.warning("新便笺放到原便笺旁边：用不了 Mac 的窗口接口：%s", e)
+            return
+
+        def run():
+            a = cocoa.BrowserView.instances.get(src.uid)
+            n = cocoa.BrowserView.instances.get(w.uid)
+            if a is None or n is None:
+                log.warning("新便笺放到原便笺旁边：找不到窗口（原 %s，新 %s）", a is not None, n is not None)
+                return
+            fa, fn = a.window.frame(), n.window.frame()
+            vf = (a.window.screen() or AppKit.NSScreen.mainScreen()).visibleFrame()
+            left = fa.origin.x + 24
+            top = fa.origin.y + fa.size.height - 24          # Mac 的窗口坐标从屏幕下边往上数，"左上角往下 24" 是减
+            left = max(vf.origin.x, min(left, vf.origin.x + vf.size.width - fn.size.width))
+            top = min(vf.origin.y + vf.size.height, max(top, vf.origin.y + fn.size.height))
+            n.window.setFrameTopLeftPoint_(AppKit.NSPoint(left, top))
+            n.window.makeKeyAndOrderFront_(None)
+            log.info("新便笺放在原便笺右下方：左上角 (%d, %d)，屏幕可用范围 (%d, %d, %d, %d)", left, top, vf.origin.x, vf.origin.y, vf.size.width, vf.size.height)
+
+        AppHelper.callAfter(run)
 
     def note_move(self, wid, ev, data):
         """窗口挪动、改大小时系统每秒送来几十次：同一个窗口同一种事只记最新一次，0.15 秒后送给每个窗口一次

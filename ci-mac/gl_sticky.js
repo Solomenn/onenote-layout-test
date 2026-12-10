@@ -108,6 +108,8 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   const b7 = winsOpened().length;
   const pf = () => fs.readdirSync(logPath.replace(/日志\.txt$/, '数据/笔记/项目')).filter((f) => /^未命名/.test(f));
   const pf0 = pf().length;
+  await run(`await glApi('win', { id: ${JSON.stringify(projId)}, m: 'move', a: [640, 300] }); return 1`);   // 像用户拖过这张便笺：挪到别处再点 +
+  await sleep(1500);
   const click2 = await run(`return (await glApi('win', { id: ${JSON.stringify(projId)}, m: 'eval', a: [${JSON.stringify(clickCode)}] })).r`);
   await sleep(4000);
   const newP = winsOpened().slice(b7)[0];
