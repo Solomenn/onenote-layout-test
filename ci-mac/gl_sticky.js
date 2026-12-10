@@ -120,7 +120,8 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   for (const [id, src] of [[newW, realId], [newP, projId]]) {
     const r1 = await run(`return (await glApi('win', { id: ${JSON.stringify(src)}, m: 'rect' })).r`);
     const r2 = await run(`return (await glApi('win', { id: ${JSON.stringify(id)}, m: 'rect' })).r`);
-    ok(!!r1 && !!r2 && r2.x === r1.x + 24 && r2.y === r1.y + 24, `新便笺 ${id} 开在 ${src} 的右下方 24`, `${JSON.stringify(r1)} → ${JSON.stringify(r2)}`);
+    // 右边、下边放不下时往里挪到贴着屏幕边（这台测试机屏幕 1024 × 768），所以只要求：往右错开 24，往下错开 24 或者贴着屏幕下边
+    ok(!!r1 && !!r2 && r2.x === r1.x + 24 && (r2.y === r1.y + 24 || r2.y + r2.h >= 700), `新便笺 ${id} 开在 ${src} 的右下方 24（放不下就贴着屏幕边）`, `${JSON.stringify(r1)} → ${JSON.stringify(r2)}`);
   }
   fs.writeFileSync(`${out}/日志尾巴.txt`, log().split('\n').slice(-60).join('\n'));
 
