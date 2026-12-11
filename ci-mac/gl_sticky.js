@@ -135,11 +135,23 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   const asTab = await rectOf(dockId);
   shotScreen('停靠-收着');
   ok(asTab && asTab.h <= 30 && asTab.y <= 40, `停靠后 ${dockId} 收成便笺口、贴在菜单栏下面`, `${JSON.stringify(dockBefore)} → ${JSON.stringify(asTab)}`);
+  // 先把鼠标放到便笺口正中（像你点它时那样），拉下来以后鼠标还在便笺上，不会马上被收起
+  const warp = (x, y) => require('child_process').execSync(`"${logPath.replace(/日志\.txt$/, 'python-mac/bin/python3')}" -c "import Quartz; Quartz.CGWarpMouseCursorPosition((${x}, ${y}))"`);
+  warp(asTab.x + asTab.w / 2, asTab.y + 13);
   await ev(`var t = document.querySelector('.gl-dock-tab'); t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, screenY: 10 })); window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); 1`);
-  await sleep(2500);
+  await sleep(1500);
   const asOpen = await rectOf(dockId);
   shotScreen('停靠-拉下来');
   ok(asOpen && Math.abs(asOpen.h - dockBefore.h) <= 2 && Math.abs(asOpen.w - dockBefore.w) <= 2 && asOpen.y <= 40, `点便笺口：${dockId} 拉下来，大小变回原来的、上边贴着菜单栏`, JSON.stringify(asOpen));
+  // 鼠标移到便笺外面（屏幕左下角）→ 0.8 秒后自己收起（后台看鼠标位置，不靠网页）
+  warp(5, 740);
+  await sleep(2000);
+  const auto = await rectOf(dockId);
+  ok(auto && auto.h <= 30, `鼠标移出拉下来的 ${dockId}：0.8 秒后自己收起`, JSON.stringify(auto));
+  // 再拉下来，留给下面点短横条收起
+  warp(auto.x + auto.w / 2, auto.y + 13);
+  await ev(`var t = document.querySelector('.gl-dock-tab'); t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, screenY: 10 })); window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); 1`);
+  await sleep(1200);
   await ev(`document.querySelector('.gl-dock-grip').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, screenY: 300 })); window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); 1`);
   await sleep(2500);
   const back = await rectOf(dockId);

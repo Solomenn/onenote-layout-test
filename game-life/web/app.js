@@ -736,6 +736,8 @@ function setupDock(plugin, self, file) {
     leaveTimer = setTimeout(() => { if (state === 'open' && !pinned) go('tab'); }, 800);
   });
   document.documentElement.addEventListener('mouseenter', () => clearTimeout(leaveTimer));
+  // 后台看到鼠标在便笺外面 0.8 秒（Mac 上不是当前窗口时网页自己收不到"鼠标离开"）→ 调这个收起
+  window.glDockCollapse = () => { if (state === 'open' && !pinned) go('tab'); };
   // ⋯ 菜单里的开关
   plugin.stickyMenuExtra = (win, addItem) => {
     addItem('panel-top', state ? '取消停靠' : '停靠在屏幕上方', '', () => {

@@ -396,6 +396,37 @@ class Windows:
                 self.open(b)
             except Exception as e:  # noqa: BLE001
                 log.warning("开不了上次的小窗口 %s：%s", b, e)
+        threading.Thread(target=self.watch_docked, daemon=True).start()
+
+    def watch_docked(self):
+        """停靠着、拉下来、没钉住的便笺：鼠标在它外面连着 0.8 秒 → 让它收起
+        为什么不靠网页自己看鼠标离开：Mac 上不是当前窗口时，网页收不到"鼠标离开"，便笺就一直拉着收不回去
+        每 0.2 秒问一次 Mac 鼠标在哪（屏幕坐标，和窗口位置同一套），对每张这样的便笺比一下
+        例：拉下"面试速记卡"写完，鼠标移到别的程序上 → 0.8 秒后它缩回便笺口"""
+        if sys.platform != "darwin":
+            return
+        import AppKit
+        from webview.platforms import cocoa
+        outside = {}
+        while True:
+            time.sleep(0.2)
+            with self.lock:
+                docked = [(wid, self.wins.get(wid)) for wid, p in self.pops.items() if p.get("dock") == "open" and not p.get("pin")]
+            m = AppKit.NSEvent.mouseLocation()
+            for wid, w in docked:
+                i = cocoa.BrowserView.instances.get(w.uid) if w is not None else None
+                if i is None:
+                    continue
+                f = i.window.frame()
+                inside = f.origin.x - 4 <= m.x <= f.origin.x + f.size.width + 4 and f.origin.y - 4 <= m.y <= f.origin.y + f.size.height + 4
+                if inside:
+                    outside.pop(wid, None)
+                    continue
+                t0 = outside.setdefault(wid, time.time())
+                if time.time() - t0 >= 0.8:
+                    outside.pop(wid, None)
+                    log.info("停靠的便笺 %s：鼠标在外面 0.8 秒，收起", wid)
+                    self._eval(w, "window.glDockCollapse && window.glDockCollapse()")
 
     def emit(self, wid, ev, data):
         """告诉每个窗口里的网页：窗口 wid 发生了 ev（moved 挪了、resized 改了大小、closed 关了、console 页面发来一句话）"""

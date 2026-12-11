@@ -331,9 +331,9 @@ body.gl-dock-open .gl-dock-grip {
   width: 64px; height: 16px; cursor: ns-resize; z-index: 50;
 }
 body.gl-dock-open .gl-dock-grip::after {
-  content: ''; position: absolute; left: 14px; right: 14px; top: 6px; height: 4px; border-radius: 2px;
-  background: rgba(0, 0, 0, 0.16);
+  content: ''; position: absolute; left: 8px; right: 8px; top: 5px; height: 5px; border-radius: 3px;
+  background: rgba(0, 0, 0, 0.26);
 }
-body.gl-dock-open .gl-dock-grip:hover::after { background: rgba(0, 0, 0, 0.3); }
+body.gl-dock-open .gl-dock-grip:hover::after { background: rgba(0, 0, 0, 0.42); }
 .gl-dock-pin.gl-hidden { display: none; }
 .gl-dock-pin.is-active { opacity: 1; }
