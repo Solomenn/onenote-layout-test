@@ -387,6 +387,7 @@ class Windows:
     def restore(self):
         """程序打开时：上次关程序时还开着的便笺、单看一天的窗口，照原来的位置、大小开出来"""
         import server
+        threading.Thread(target=self.watch_docked, daemon=True).start()
         try:
             saved = json.loads((server.DATA_DIR / "桌面小窗口.json").read_text("utf-8"))
         except (OSError, ValueError):
@@ -396,7 +397,6 @@ class Windows:
                 self.open(b)
             except Exception as e:  # noqa: BLE001
                 log.warning("开不了上次的小窗口 %s：%s", b, e)
-        threading.Thread(target=self.watch_docked, daemon=True).start()
 
     def watch_docked(self):
         """停靠着、拉下来、没钉住的便笺：鼠标在它外面连着 0.8 秒 → 让它收起
@@ -405,11 +405,24 @@ class Windows:
         例：拉下"面试速记卡"写完，鼠标移到别的程序上 → 0.8 秒后它缩回便笺口"""
         if sys.platform != "darwin":
             return
-        import AppKit
-        from webview.platforms import cocoa
+        try:
+            import AppKit
+            from webview.platforms import cocoa
+        except Exception as e:  # noqa: BLE001
+            log.warning("停靠的便笺：用不了 Mac 的窗口接口，鼠标移开不会自己收起：%s", e)
+            return
+        log.info("停靠的便笺：开始看鼠标位置")
         outside = {}
         while True:
             time.sleep(0.2)
+            try:
+                self._watch_once(AppKit, cocoa, outside)
+            except Exception as e:  # noqa: BLE001
+                log.warning("停靠的便笺：看鼠标位置时出错：%s", e)
+                time.sleep(2)
+
+    def _watch_once(self, AppKit, cocoa, outside):
+        if True:
             with self.lock:
                 docked = [(wid, self.wins.get(wid)) for wid, p in self.pops.items() if p.get("dock") == "open" and not p.get("pin")]
             m = AppKit.NSEvent.mouseLocation()
