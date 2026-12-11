@@ -67,7 +67,7 @@ class Windows:
                 wid = "w%d" % self.n
                 if kind != "focus":
                     # 先把这个窗口记进去（还没开好也算"正在开"），再去开：另一个同样的请求这时进来，就找到它，不会再开一个
-                    self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h", "gx", "gtop", "dock", "dw", "dh", "pin", "tw")}
+                    self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h", "gx", "gtop", "dock", "dw", "dh", "pin", "tw", "undock")}
         for w0 in stale:
             old_win = self.wins.pop(w0, None)
             if old_win is not None:
@@ -248,16 +248,20 @@ class Windows:
         """便笺停靠在屏幕上方：a = [状态, 宽, 高, 钉住]
           状态 "tab"：收起，窗口缩成便笺口（宽 a[1]、高 a[2]），贴在菜单栏下面
           状态 "open"：拉下来，窗口变回展开的大小（宽 a[1]、高 a[2]），上边贴着菜单栏下面
-          状态 "off"：不再停靠，大小变回 a[1]×a[2]，留在原处
+          状态 "off"：不再停靠，回到停靠之前的位置和大小（停靠那一刻记下的 undock：左上角 gx、gtop 和宽、高）；没记过 → 大小变回 a[1]×a[2]，留在原处
         收起和展开时，横着的中线不变（便笺口在便笺正中下面）；窗口所在那块屏幕的菜单栏下面就是"屏幕上方"
         例：便笺 248×420，中线在 1054 → 收起成 120×26 的口，左边在 994，上边贴着菜单栏
         记进 数据/桌面小窗口.json：重开程序照样停靠、照样收着或拉着"""
         state = a[0]
         width, height = int(a[1]), int(a[2])
+        undock = None
+        first = False
         with self.lock:
             pop = self.pops.get(wid)
             if pop is not None:
+                first = state != "off" and not pop.get("dock")
                 if state == "off":
+                    undock = pop.pop("undock", None)
                     pop.pop("dock", None); pop.pop("tw", None)
                 else:
                     pop["dock"] = state
@@ -279,6 +283,16 @@ class Windows:
             if i is None:
                 return
             f = i.window.frame()
+            if first:
+                # 刚停靠：记下停靠之前在哪、多大，取消停靠时放回去
+                with self.lock:
+                    if wid in self.pops:
+                        self.pops[wid]["undock"] = [int(f.origin.x), int(f.origin.y + f.size.height), int(f.size.width), int(f.size.height)]
+                self.save_pops()
+            if state == "off" and undock:
+                ux, utop, uw, uh = undock
+                i.window.setFrame_display_animate_(AppKit.NSMakeRect(ux, utop - uh, uw, uh), True, True)
+                return
             vf = (i.window.screen() or AppKit.NSScreen.mainScreen()).visibleFrame()
             cx = f.origin.x + f.size.width / 2
             left = max(vf.origin.x, min(cx - width / 2, vf.origin.x + vf.size.width - width))

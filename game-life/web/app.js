@@ -686,7 +686,10 @@ function glImageMenu() {
 function setupDock(plugin, self, file) {
   let state = GL_QS.get('dock') || '';          // ''：没停靠；'tab'：收着；'open'：拉下来
   let pinned = GL_QS.get('pin') === '1';
-  let full = [parseInt(GL_QS.get('dw'), 10) || window.innerWidth, parseInt(GL_QS.get('dh'), 10) || window.innerHeight];
+  // 展开时多大：地址里给了（dw、dh）用它；没给 → 现在窗口的大小；窗口现在只有便笺口那么小 → 用记着的这张便笺的大小（没记过 222×482）
+  const known = (plugin.settings.stickySizes || {})[file.path];
+  let full = [parseInt(GL_QS.get('dw'), 10) || (window.innerHeight > 60 ? window.innerWidth : (known && known.width) || 222),
+    parseInt(GL_QS.get('dh'), 10) || (window.innerHeight > 60 ? window.innerHeight : (known && known.height) || 482)];
   const body = document.body;
   const tab = body.createDiv('gl-dock-tab');
   const tabName = tab.createSpan('gl-dock-tab-name');
@@ -700,6 +703,8 @@ function setupDock(plugin, self, file) {
     if (pinBtn) { pinBtn.toggleClass('is-active', pinned); setIcon(pinBtn, pinned ? 'pin' : 'pin-off'); pinBtn.toggleClass('gl-hidden', state !== 'open'); }
   };
   const go = (next) => {
+    // 收起前先把开着的 ⋯ 菜单直接拿掉（不等它 0.2 秒的滑走动画），不然窗口缩成便笺口时露出菜单里的色块
+    if (next === 'tab') document.querySelectorAll('.onl-sticky-menu, .onl-sticky-mask').forEach((el) => el.remove());
     if (next === 'tab' && state !== 'tab' && window.innerHeight > 60) full = [window.innerWidth, window.innerHeight];
     state = next; paint();
     if (next === 'tab') self('dock', 'tab', tabWidth(), 26, pinned);
@@ -721,7 +726,7 @@ function setupDock(plugin, self, file) {
     const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); if (!done) fire(); };
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   });
-  dragOrClick(tab, 1, () => go('open'));
+  dragOrClick(tab, 1, () => { if (!state) pinned = false; go('open'); });
   dragOrClick(grip, -1, () => go('tab'));
   // 拉下来、没钉住：鼠标离开窗口 0.8 秒还没回来 → 收起
   let leaveTimer = null;

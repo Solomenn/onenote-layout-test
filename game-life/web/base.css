@@ -306,6 +306,15 @@ body.gl-card .gl-card-scroll, body.gl-card .gl-card-scroll > * { min-width: 0; }
 /* ── 便笺停靠在屏幕上方（app.js 的 setupDock） ── */
 /* 收着：窗口只有便笺口那么大，页面里只露便笺口（标题 + 向下的小箭头），别的都藏起来 */
 body.gl-dock-tab-on > *:not(.gl-dock-tab) { display: none !important; }
+/* 窗口只有便笺口那么高（不到 40 点）时，不管网页记的是什么状态，都只显示便笺口：不会露出一截便笺或菜单的色块 */
+@media (max-height: 40px) {
+  body.onl-sticky > *:not(.gl-dock-tab) { display: none !important; }
+  body.onl-sticky .gl-dock-tab {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    position: fixed; inset: 0; padding: 0 10px; cursor: pointer; user-select: none;
+    font-size: 12px; color: rgba(0, 0, 0, 0.72);
+  }
+}
 .gl-dock-tab { display: none; }
 body.gl-dock-tab-on .gl-dock-tab {
   display: flex; align-items: center; justify-content: center; gap: 4px;

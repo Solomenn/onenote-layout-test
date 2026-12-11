@@ -144,6 +144,11 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   await sleep(2500);
   const back = await rectOf(dockId);
   ok(back && back.h <= 30, `点底下的短横条：${dockId} 收回便笺口`, JSON.stringify(back));
+  await ev(`document.body.classList.add('onl-pop-peek'); document.querySelector(".onl-sticky-btn[aria-label='菜单']").click(); setTimeout(() => [...document.querySelectorAll('.onl-sticky-item')].find((e) => e.textContent.includes('取消停靠')).click(), 400); 1`);
+  await sleep(2500);
+  const undocked = await rectOf(dockId);
+  shotScreen('停靠-取消后回原处');
+  ok(undocked && Math.abs(undocked.x - dockBefore.x) <= 2 && Math.abs(undocked.y - dockBefore.y) <= 2 && Math.abs(undocked.h - dockBefore.h) <= 2, `取消停靠：${dockId} 回到停靠之前的位置和大小`, `${JSON.stringify(dockBefore)} → ${JSON.stringify(undocked)}`);
 
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久
   const times = [];
