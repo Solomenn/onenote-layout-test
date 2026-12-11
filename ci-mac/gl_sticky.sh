@@ -21,8 +21,22 @@ sleep 5
 D="$RUNNER_TEMP/cdp2"; mkdir -p "$D"; cp "$REPO/ci-mac/gl_sticky.js" "$D/"
 (cd "$D" && npm install --no-audit --no-fund ws >/dev/null && node gl_sticky.js "$OUT" "$BASE" "$GL/日志.txt")
 code=$?
-cp "$GL/日志.txt" "$OUT/gamelife日志.txt"
 cp "$GL/数据/桌面小窗口.json" "$OUT/" 2>/dev/null
+# 重开一次程序（你每天都是这样：上次开着的便笺照记录再开出来），再开一张便笺，看能不能弹出来
+pkill -f run_gui.py || true
+sleep 3
+echo "=== 重开 ===" >> "$GL/日志.txt"
+open "$GL/GameLife.app"
+for i in $(seq 1 60); do tail -n +$(grep -n "=== 重开 ===" "$GL/日志.txt" | cut -d: -f1) "$GL/日志.txt" | grep -q "主页画好了" && break; sleep 1; done
+sleep 6
+PORT=$(grep -oE 'Game Life：http://127.0.0.1:[0-9]+' "$GL/日志.txt" | tail -1 | grep -oE '[0-9]+$')
+R=$(curl -s -X POST -H 'Content-Type: application/json' --data '{"kind":"card","url":"/?win=card&path=%E9%9A%8F%E8%AE%B0%2F%E4%B8%81.md","w":222,"h":300,"x":500,"y":150}' "http://127.0.0.1:$PORT/api/winOpen")
+echo "重开后开便笺：$R" | tee -a "$OUT/便笺测试结果.txt"
+sleep 6
+NEWW=$(echo "$R" | grep -oE 'w[0-9]+')
+if tail -n +$(grep -n "=== 重开 ===" "$GL/日志.txt" | cut -d: -f1) "$GL/日志.txt" | grep -q "小窗口 $NEWW 网页加载完"; then echo "通过 重开程序后还能开出便笺（$NEWW）" | tee -a "$OUT/便笺测试结果.txt"; else echo "没通过 重开程序后开便笺 $NEWW 没加载出来" | tee -a "$OUT/便笺测试结果.txt"; code=1; fi
+screencapture -x "$OUT/重开后.png" 2>/dev/null
+cp "$GL/日志.txt" "$OUT/gamelife日志.txt"
 pkill -f "Google Chrome" || true
 pkill -f run_gui.py || true
 rm -rf "$GL/数据" "$GL/日志.txt"
