@@ -67,7 +67,7 @@ class Windows:
                 wid = "w%d" % self.n
                 if kind != "focus":
                     # 先把这个窗口记进去（还没开好也算"正在开"），再去开：另一个同样的请求这时进来，就找到它，不会再开一个
-                    self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h", "gx", "gtop")}
+                    self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h", "gx", "gtop", "dock", "dw", "dh", "pin", "tw")}
         for w0 in stale:
             old_win = self.wins.pop(w0, None)
             if old_win is not None:
@@ -85,6 +85,13 @@ class Windows:
                     log.debug("拉回已经开着的小窗口：%s", e)
             return same
         width, height = int(b.get("w") or 330), int(b.get("h") or 250)
+        # 停靠在屏幕上方的便笺（dock 是 "tab" 收着 / "open" 拉下来）：地址里告诉网页现在是哪样、展开时多大（dw、dh）、钉没钉住（pin）
+        #   上次是收着的 → 窗口按便笺口的大小开（不先开一整张再缩，免得闪一下）
+        dock_q = ""
+        if b.get("dock") in ("tab", "open"):
+            dock_q = "&dock=%s&dw=%d&dh=%d%s" % (b["dock"], int(b.get("dw") or width), int(b.get("dh") or height), "&pin=1" if b.get("pin") else "")
+            if b["dock"] == "tab":
+                width, height = int(b.get("tw") or 140), 26
         x = None if b.get("x") is None else int(b["x"])
         y = None if b.get("y") is None else int(b["y"])
         # near：开在哪个小窗口旁边（便笺上点 + 时传的是那张便笺的窗口号）→ 那个窗口记着的位置往右、往下各错开 24
@@ -110,7 +117,7 @@ class Windows:
                 # 地址后面加上窗口号，那个网页据此知道"我是哪个窗口"
                 # bg：窗口一开出来的底色（网页加载完之前看到的颜色），便笺传它自己的纸色，例 "#FFF7D1"；没传、格式不对 → 白色
                 bg = b.get("bg") if re.match(r"^#[0-9A-Fa-f]{6}$", str(b.get("bg") or "")) else "#FFFFFF"
-                w = webview.create_window(b.get("title") or "Game Life", self.base + url + "&wid=" + wid + ("&new=1" if b.get("new") else ""), frameless=bool(b.get("frameless")),
+                w = webview.create_window(b.get("title") or "Game Life", self.base + url + "&wid=" + wid + ("&new=1" if b.get("new") else "") + dock_q, frameless=bool(b.get("frameless")),
                                           easy_drag=False, text_select=True, min_size=(160, 120), background_color=bg, **common)
                 # 记进 数据/桌面小窗口.json：程序关掉、下次打开时照原来的位置、大小再开出来
                 with self.lock:
@@ -162,7 +169,7 @@ class Windows:
         self.note_move(wid, "moved", [int(x), int(y)])
 
     def resized(self, wid, width, height):
-        if wid in self.pops:
+        if wid in self.pops and self.pops[wid].get("dock") != "tab":   # 收成便笺口时的大小不记：记着的是展开时的大小
             self.pops[wid].update(w=int(width), h=int(height))
             self.save_pops()
         self.note_move(wid, "resized", [int(width), int(height)])
@@ -222,6 +229,49 @@ class Windows:
                 if wid in self.pops:
                     self.pops[wid].update(gx=int(left), gtop=int(top))
             self.save_pops()
+
+        AppHelper.callAfter(run)
+
+    def dock(self, wid, w, a):
+        """便笺停靠在屏幕上方：a = [状态, 宽, 高, 钉住]
+          状态 "tab"：收起，窗口缩成便笺口（宽 a[1]、高 a[2]），贴在菜单栏下面
+          状态 "open"：拉下来，窗口变回展开的大小（宽 a[1]、高 a[2]），上边贴着菜单栏下面
+          状态 "off"：不再停靠，大小变回 a[1]×a[2]，留在原处
+        收起和展开时，横着的中线不变（便笺口在便笺正中下面）；窗口所在那块屏幕的菜单栏下面就是"屏幕上方"
+        例：便笺 248×420，中线在 1054 → 收起成 120×26 的口，左边在 994，上边贴着菜单栏
+        记进 数据/桌面小窗口.json：重开程序照样停靠、照样收着或拉着"""
+        state = a[0]
+        width, height = int(a[1]), int(a[2])
+        with self.lock:
+            pop = self.pops.get(wid)
+            if pop is not None:
+                if state == "off":
+                    pop.pop("dock", None); pop.pop("tw", None)
+                else:
+                    pop["dock"] = state
+                    pop["pin"] = bool(a[3]) if len(a) > 3 else bool(pop.get("pin"))
+                    if state == "tab":
+                        pop["tw"] = width
+                    else:
+                        pop.update(dw=width, dh=height, w=width, h=height)
+        self.save_pops()
+        if sys.platform != "darwin":
+            w.resize(width, height)
+            return
+        import AppKit
+        from PyObjCTools import AppHelper
+        from webview.platforms import cocoa
+
+        def run():
+            i = cocoa.BrowserView.instances.get(w.uid)
+            if i is None:
+                return
+            f = i.window.frame()
+            vf = (i.window.screen() or AppKit.NSScreen.mainScreen()).visibleFrame()
+            cx = f.origin.x + f.size.width / 2
+            left = max(vf.origin.x, min(cx - width / 2, vf.origin.x + vf.size.width - width))
+            top = vf.origin.y + vf.size.height if state != "off" else f.origin.y + f.size.height
+            i.window.setFrame_display_animate_(AppKit.NSMakeRect(left, top - height, width, height), True, state != "off")
 
         AppHelper.callAfter(run)
 
@@ -428,6 +478,8 @@ class Windows:
             w.hide()
         elif m == "close":
             w.destroy()
+        elif m == "dock":
+            self.dock(wid, w, a)
         elif m == "rect":
             return {"x": w.x, "y": w.y, "w": w.width, "h": w.height}
         return True

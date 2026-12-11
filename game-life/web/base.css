@@ -302,3 +302,29 @@ body.gl-card .gl-card-scroll, body.gl-card .gl-card-scroll > * { min-width: 0; }
 .cm-math .katex { font-size: 1.08em; }
 .cm-math-src { font-family: var(--font-monospace, Menlo, monospace); font-size: 0.9em; background: var(--code-background, rgba(0, 0, 0, 0.05)); border-radius: 3px; }
 .cm-math-src, .cm-math-src * { font-style: normal !important; font-weight: normal !important; text-decoration: none !important; color: var(--text-normal) !important; }
+
+/* ── 便笺停靠在屏幕上方（app.js 的 setupDock） ── */
+/* 收着：窗口只有便笺口那么大，页面里只露便笺口（标题 + 向下的小箭头），别的都藏起来 */
+body.gl-dock-tab-on > *:not(.gl-dock-tab) { display: none !important; }
+.gl-dock-tab { display: none; }
+body.gl-dock-tab-on .gl-dock-tab {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  position: fixed; inset: 0; padding: 0 10px; cursor: pointer; user-select: none;
+  font-size: 12px; color: rgba(0, 0, 0, 0.72);
+}
+.gl-dock-tab-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-dock-tab-icon { display: flex; opacity: 0.55; }
+.gl-dock-tab-icon svg { width: 13px; height: 13px; }
+/* 拉下来：便笺最底下正中一道短横条，点它或者往上推就收起（看得见的是 36×4 的条，能点的范围大一圈） */
+.gl-dock-grip { display: none; }
+body.gl-dock-open .gl-dock-grip {
+  display: block; position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%);
+  width: 64px; height: 16px; cursor: ns-resize; z-index: 50;
+}
+body.gl-dock-open .gl-dock-grip::after {
+  content: ''; position: absolute; left: 14px; right: 14px; top: 6px; height: 4px; border-radius: 2px;
+  background: rgba(0, 0, 0, 0.16);
+}
+body.gl-dock-open .gl-dock-grip:hover::after { background: rgba(0, 0, 0, 0.3); }
+.gl-dock-pin.gl-hidden { display: none; }
+.gl-dock-pin.is-active { opacity: 1; }

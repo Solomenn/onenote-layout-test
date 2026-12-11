@@ -44,6 +44,7 @@ R=$(curl -s -X POST -H 'Content-Type: application/json' --data '{"kind":"card","
 echo "重开后开便笺：$R" | tee -a "$OUT/便笺测试结果.txt"
 sleep 6
 NEWW=$(echo "$R" | grep -oE 'w[0-9]+')
+grep -o '"dock": "[a-z]*"' "$GL/数据/桌面小窗口.json" | head -3 | sed 's/^/重开后记录里的停靠状态：/' | tee -a "$OUT/便笺测试结果.txt"
 if tail -n +$(grep -n "=== 重开 ===" "$GL/日志.txt" | cut -d: -f1) "$GL/日志.txt" | grep -q "小窗口 $NEWW 网页加载完"; then echo "通过 重开程序后还能开出便笺（$NEWW）" | tee -a "$OUT/便笺测试结果.txt"; else echo "没通过 重开程序后开便笺 $NEWW 没加载出来" | tee -a "$OUT/便笺测试结果.txt"; code=1; fi
 screencapture -x "$OUT/重开后.png" 2>/dev/null
 cp "$GL/数据/桌面小窗口.json" "$OUT/重开后的记录.json"

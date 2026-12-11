@@ -675,6 +675,73 @@ function glImageMenu() {
 
 // ---------- 便笺窗口：/?win=card&path=随记/甲.md ----------
 // 照插件里的便笺：一张纸（颜色见 STICKY_COLORS），最上面一条细条（左边 + 新建、右边 ⋯ 菜单和 × 关闭，空白处按住能拖窗口），下面是笔记
+// ── 便笺停靠在屏幕上方 ──
+// 便笺 ⋯ 菜单里点"停靠在屏幕上方" → 这张便笺贴到菜单栏下面，平时收成一个便笺口（写着标题、带一个向下的小箭头）
+//   收着：点便笺口，或者按住往下拉 → 便笺拉下来（窗口变回原来的大小，上边贴着菜单栏）
+//   拉下来：便笺最底下有一道短横条，点它或者按住往上推 → 收起；鼠标移出便笺 0.8 秒 → 自己收起
+//     顶上细条多一个图钉：钉住 → 鼠标移开也不收；再点一下取消
+//   ⋯ 菜单里点"取消停靠" → 变回普通便笺，大小变回去，留在原处
+// 状态记在后台（数据/桌面小窗口.json 里这个窗口的 dock、pin、dw、dh），重开程序照样停靠；开窗口时后台把它写进地址（dock=tab|open、dw、dh、pin）
+// 例：面试速记卡 248×420 停靠 → 收成 26 高的口贴在菜单栏下；点口 → 拉下 248×420；鼠标移开 → 收回
+function setupDock(plugin, self, file) {
+  let state = GL_QS.get('dock') || '';          // ''：没停靠；'tab'：收着；'open'：拉下来
+  let pinned = GL_QS.get('pin') === '1';
+  let full = [parseInt(GL_QS.get('dw'), 10) || window.innerWidth, parseInt(GL_QS.get('dh'), 10) || window.innerHeight];
+  const body = document.body;
+  const tab = body.createDiv('gl-dock-tab');
+  const tabName = tab.createSpan('gl-dock-tab-name');
+  const tabIcon = tab.createSpan('gl-dock-tab-icon'); setIcon(tabIcon, 'chevron-down');
+  const grip = body.createDiv('gl-dock-grip'); grip.setAttribute('aria-label', '收起');
+  let pinBtn = null;
+  const tabWidth = () => { tabName.textContent = file.basename || '便笺'; return Math.min(220, Math.max(96, Math.ceil(tabName.scrollWidth) + 46)); };
+  const paint = () => {
+    body.toggleClass('gl-dock', !!state); body.toggleClass('gl-dock-tab-on', state === 'tab'); body.toggleClass('gl-dock-open', state === 'open');
+    tabName.textContent = file.basename || '便笺';
+    if (pinBtn) { pinBtn.toggleClass('is-active', pinned); setIcon(pinBtn, pinned ? 'pin' : 'pin-off'); pinBtn.toggleClass('gl-hidden', state !== 'open'); }
+  };
+  const go = (next) => {
+    if (next === 'tab' && state !== 'tab' && window.innerHeight > 60) full = [window.innerWidth, window.innerHeight];
+    state = next; paint();
+    if (next === 'tab') self('dock', 'tab', tabWidth(), 26, pinned);
+    else if (next === 'open') self('dock', 'open', full[0], full[1], pinned);
+    else self('dock', 'off', full[0], full[1]);
+  };
+  // 顶上细条加图钉（只在拉下来时看得见），放在 ⋯ 前面
+  const bar = document.querySelector('.onl-sticky-bar');
+  if (bar) {
+    pinBtn = createDiv('onl-sticky-btn gl-dock-pin'); pinBtn.setAttribute('aria-label', '钉住，鼠标移开也不收起');
+    pinBtn.addEventListener('click', () => { pinned = !pinned; paint(); self('dock', 'open', full[0], full[1], pinned); });
+    const more = bar.querySelector('[aria-label="菜单"]'); bar.insertBefore(pinBtn, more || null);
+  }
+  // 便笺口：点一下，或者按住往下拉 → 拉下来；按住往上推细横条，或者点它 → 收起
+  const dragOrClick = (el, dir, fire) => el.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const y0 = e.screenY; let done = false;
+    const mv = (ev) => { if (!done && (ev.screenY - y0) * dir > 6) { done = true; fire(); } };
+    const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); if (!done) fire(); };
+    window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+  });
+  dragOrClick(tab, 1, () => go('open'));
+  dragOrClick(grip, -1, () => go('tab'));
+  // 拉下来、没钉住：鼠标离开窗口 0.8 秒还没回来 → 收起
+  let leaveTimer = null;
+  document.documentElement.addEventListener('mouseleave', () => {
+    if (state !== 'open' || pinned) return;
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => { if (state === 'open' && !pinned) go('tab'); }, 800);
+  });
+  document.documentElement.addEventListener('mouseenter', () => clearTimeout(leaveTimer));
+  // ⋯ 菜单里的开关
+  plugin.stickyMenuExtra = (win, addItem) => {
+    addItem('panel-top', state ? '取消停靠' : '停靠在屏幕上方', '', () => {
+      if (state) go(''); else { full = [window.innerWidth, window.innerHeight]; go('tab'); }
+    });
+  };
+  plugin.app.vault.on('rename', (f) => { if (f === file && state === 'tab') self('dock', 'tab', tabWidth(), 26, pinned); });
+  paint();
+  if (state === 'tab') self('dock', 'tab', tabWidth(), 26, pinned);
+}
+
 async function startCard(app, plugin) {
   let file = app.vault.getFileByPath(GL_QS.get('path') || '');
   // 便笺上点 + 新建的（地址里有 new=1）：窗口和笔记是同时开始建的，网页加载好时笔记可能还没写完 → 每 0.15 秒再问一次后台，最多等 3 秒
@@ -714,6 +781,7 @@ async function startCard(app, plugin) {
   const space = document.querySelector('.onl-sticky-space');
   if (space) space.addClass('pywebview-drag-region');
   plugin.updateStickyBars();
+  if (inApp) setupDock(plugin, self, file);
   // 鼠标按在便笺里 → 细条出来；窗口不是当前窗口了 → 收回（照插件 watchTopBar 里便笺的规则）
   document.addEventListener('mousedown', () => document.body.addClass('onl-pop-peek'), true);
   window.addEventListener('blur', () => document.body.removeClass('onl-pop-peek'));

@@ -5022,7 +5022,7 @@ class GameLifePlugin {
     this.registerDomEvent(win, 'resize', () => {
       window.clearTimeout(sizeTimer);
       sizeTimer = window.setTimeout(() => {
-        if (win.closed || !doc.body.hasClass('onl-sticky')) return;
+        if (win.closed || !doc.body.hasClass('onl-sticky') || doc.body.hasClass('gl-dock')) return;   // 停靠着（收起、拉下来）时窗口大小由停靠决定，不记
         const path = this.stickyPath(win);
         if (!path) return;
         const [width, height] = win.electronWindow.getSize();
@@ -5182,6 +5182,7 @@ class GameLifePlugin {
       await this.save();
       this.updateStickyBars();
     });
+    if (this.stickyMenuExtra) this.stickyMenuExtra(win, addItem);   // Game Life 自己加的菜单项（停靠在屏幕上方）
     addItem('align-left', '便笺列表', '', async () => {
       await this.openOverview();
       window.electronWindow.show();

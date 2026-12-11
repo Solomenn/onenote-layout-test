@@ -125,6 +125,26 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   }
   fs.writeFileSync(`${out}/日志尾巴.txt`, log().split('\n').slice(-60).join('\n'));
 
+  // 4f. 停靠在屏幕上方：⋯ 菜单里点"停靠在屏幕上方" → 窗口缩成 26 高的便笺口贴在菜单栏下；点便笺口 → 拉下来变回原来大小，上边还贴着菜单栏
+  const dockId = winsOpened()[2];
+  const ev = (code) => run(`return (await glApi('win', { id: ${JSON.stringify(dockId)}, m: 'eval', a: [${JSON.stringify(code)}] })).r`);
+  const rectOf = (id) => run(`return (await glApi('win', { id: ${JSON.stringify(id)}, m: 'rect' })).r`);
+  const dockBefore = await rectOf(dockId);
+  await ev(`document.querySelector(".onl-sticky-btn[aria-label='菜单']").click(); setTimeout(() => [...document.querySelectorAll('.onl-sticky-item')].find((e) => e.textContent.includes('停靠在屏幕上方')).click(), 400); 1`);
+  await sleep(2500);
+  const asTab = await rectOf(dockId);
+  shotScreen('停靠-收着');
+  ok(asTab && asTab.h <= 30 && asTab.y <= 40, `停靠后 ${dockId} 收成便笺口、贴在菜单栏下面`, `${JSON.stringify(dockBefore)} → ${JSON.stringify(asTab)}`);
+  await ev(`var t = document.querySelector('.gl-dock-tab'); t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, screenY: 10 })); window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); 1`);
+  await sleep(2500);
+  const asOpen = await rectOf(dockId);
+  shotScreen('停靠-拉下来');
+  ok(asOpen && Math.abs(asOpen.h - dockBefore.h) <= 2 && Math.abs(asOpen.w - dockBefore.w) <= 2 && asOpen.y <= 40, `点便笺口：${dockId} 拉下来，大小变回原来的、上边贴着菜单栏`, JSON.stringify(asOpen));
+  await ev(`document.querySelector('.gl-dock-grip').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, screenY: 300 })); window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); 1`);
+  await sleep(2500);
+  const back = await rectOf(dockId);
+  ok(back && back.h <= 30, `点底下的短横条：${dockId} 收回便笺口`, JSON.stringify(back));
+
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久
   const times = [];
   for (let i = 0; i < 5; i++) { const t = Date.now(); await run(`await glApi('settings'); return 1`); times.push(Date.now() - t); }
