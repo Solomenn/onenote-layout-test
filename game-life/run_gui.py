@@ -85,6 +85,18 @@ class Windows:
                     log.debug("拉回已经开着的小窗口：%s", e)
             return same
         width, height = int(b.get("w") or 330), int(b.get("h") or 250)
+        # 便笺（地址是 /?win=card&path=…）一律不要系统标题栏（红黄绿三个点和"Game Life"那一条）：
+        #   有的开窗口请求没写 frameless（以前的记录、测试时直接调的接口），开出来就带标题栏，便笺顶上多一条灰的
+        #   标题没写 → 用笔记名（路径最后一段去掉 .md）
+        # 例：记录里 {"url": "/?win=card&path=项目%2F数融二面.md"}，没有 frameless → 照样开成没有标题栏的便笺，标题"数融二面"
+        if "win=card" in url:
+            b["frameless"] = True
+            if not b.get("title"):
+                import urllib.parse
+                b["title"] = urllib.parse.unquote(url.split("path=")[-1].split("&")[0]).rsplit("/", 1)[-1].removesuffix(".md")
+            with self.lock:
+                if wid in self.pops:
+                    self.pops[wid].update(frameless=True, title=b["title"])
         # 停靠在屏幕上方的便笺（dock 是 "tab" 收着 / "open" 拉下来）：地址里告诉网页现在是哪样、展开时多大（dw、dh）、钉没钉住（pin）
         #   上次是收着的 → 窗口按便笺口的大小开（不先开一整张再缩，免得闪一下）
         dock_q = ""
