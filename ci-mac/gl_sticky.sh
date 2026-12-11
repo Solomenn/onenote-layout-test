@@ -25,6 +25,16 @@ cp "$GL/数据/桌面小窗口.json" "$OUT/" 2>/dev/null
 # 重开一次程序（你每天都是这样：上次开着的便笺照记录再开出来），再开一张便笺，看能不能弹出来
 pkill -f run_gui.py || true
 sleep 3
+# 改记录，像你那台机器上的情况：第 1 张记成在屏幕右边很远处（以前多加了一次外接屏位置）；第 2 张只有旧的 x、y，在屏幕上面外面
+python3 - "$GL/数据/桌面小窗口.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p, encoding="utf-8"))
+d[0].update(gx=3759, gtop=700)
+d[1].pop("gx", None); d[1].pop("gtop", None); d[1].update(x=100, y=-400)
+json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+print("改好的记录：", [(b.get("title"), b.get("gx"), b.get("gtop"), b.get("x"), b.get("y")) for b in d])
+PY
+cp "$GL/数据/桌面小窗口.json" "$OUT/重开前的记录.json"
 echo "=== 重开 ===" >> "$GL/日志.txt"
 open "$GL/GameLife.app"
 for i in $(seq 1 60); do tail -n +$(grep -n "=== 重开 ===" "$GL/日志.txt" | cut -d: -f1) "$GL/日志.txt" | grep -q "主页画好了" && break; sleep 1; done
@@ -36,6 +46,23 @@ sleep 6
 NEWW=$(echo "$R" | grep -oE 'w[0-9]+')
 if tail -n +$(grep -n "=== 重开 ===" "$GL/日志.txt" | cut -d: -f1) "$GL/日志.txt" | grep -q "小窗口 $NEWW 网页加载完"; then echo "通过 重开程序后还能开出便笺（$NEWW）" | tee -a "$OUT/便笺测试结果.txt"; else echo "没通过 重开程序后开便笺 $NEWW 没加载出来" | tee -a "$OUT/便笺测试结果.txt"; code=1; fi
 screencapture -x "$OUT/重开后.png" 2>/dev/null
+cp "$GL/数据/桌面小窗口.json" "$OUT/重开后的记录.json"
+# 第二次重开：没挪过的便笺，位置不应该变（以前每重开一次就往上跑 146）
+pkill -f run_gui.py || true
+sleep 3
+echo "=== 第二次重开 ===" >> "$GL/日志.txt"
+open "$GL/GameLife.app"
+sleep 15
+pkill -f run_gui.py || true
+sleep 2
+cp "$GL/数据/桌面小窗口.json" "$OUT/第二次重开后的记录.json"
+python3 - "$OUT/重开后的记录.json" "$OUT/第二次重开后的记录.json" <<'PY' | tee -a "$OUT/便笺测试结果.txt"
+import json, sys
+a = {b["url"]: (b.get("gx"), b.get("gtop")) for b in json.load(open(sys.argv[1], encoding="utf-8"))}
+c = {b["url"]: (b.get("gx"), b.get("gtop")) for b in json.load(open(sys.argv[2], encoding="utf-8"))}
+same = all(a[k] == c.get(k) for k in a if a[k][0] is not None)
+print(("通过" if same else "没通过") + " 重开两次位置不变：" + str([(k.split("path=")[-1][:30], a[k], c.get(k)) for k in a]))
+PY
 cp "$GL/日志.txt" "$OUT/gamelife日志.txt"
 pkill -f "Google Chrome" || true
 pkill -f run_gui.py || true

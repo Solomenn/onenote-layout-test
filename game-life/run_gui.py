@@ -67,7 +67,7 @@ class Windows:
                 wid = "w%d" % self.n
                 if kind != "focus":
                     # 先把这个窗口记进去（还没开好也算"正在开"），再去开：另一个同样的请求这时进来，就找到它，不会再开一个
-                    self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h")}
+                    self.pops[wid] = {k: b.get(k) for k in ("kind", "url", "title", "frameless", "top", "x", "y", "w", "h", "gx", "gtop")}
         for w0 in stale:
             old_win = self.wins.pop(w0, None)
             if old_win is not None:
@@ -79,12 +79,8 @@ class Windows:
             w0 = self.wins.get(same)
             if w0 is not None:
                 try:
-                    pop = self.pops.get(same) or {}
-                    if pop.get("x") is not None:
-                        x, y = self.on_screen(pop["x"], pop["y"], pop.get("w") or 222, pop.get("h") or 482, b.get("scr"), True)
-                        if (x, y) != (pop["x"], pop["y"]):
-                            w0.move(x, y)
                     w0.show()
+                    self.mac_place(same, w0)   # 不在任何一块屏幕里 → 拉回主屏幕；在屏幕里 → 不动
                 except Exception as e:  # noqa: BLE001
                     log.debug("拉回已经开着的小窗口：%s", e)
             return same
@@ -94,6 +90,8 @@ class Windows:
         # near：开在哪个小窗口旁边（便笺上点 + 时传的是那张便笺的窗口号）→ 那个窗口记着的位置往右、往下各错开 24
         #   记着的位置是开窗口时给的、你挪窗口时系统告诉的（和 create_window 用的是同一套坐标）；没记着 → 让系统自己放
         # 例：便笺 w1 在 (80, 118)，在它上面点 + → 新便笺开在 (104, 142)
+        if sys.platform == "darwin" and b.get("gx") is not None and b.get("gtop") is not None:
+            x = y = None   # 上次记的 Mac 窗口位置：开出来以后由 mac_place 放回去（create_window 的坐标在多块屏幕时会算错）
         near = self.pops.get(b.get("near") or "") if b.get("near") else None
         if near and near.get("x") is not None and near.get("y") is not None:
             x, y = int(near["x"]) + 24, int(near["y"]) + 24
@@ -128,6 +126,8 @@ class Windows:
         src = self.wins.get(b.get("near") or "") if b.get("near") else None
         if src is not None:
             self.place_near(w, src)
+        elif kind != "focus":
+            self.mac_place(wid, w, b.get("gx"), b.get("gtop"))
         log.info("开小窗口 %s（%s）：系统创建窗口用了 %d 毫秒", wid, kind, (time.time() - t0) * 1000)
         w.events.closed += lambda: self.closed(wid)
         w.events.loaded += lambda: log.info("小窗口 %s 网页加载完：从开始开窗口算起 %d 毫秒", wid, (time.time() - t0) * 1000)
@@ -155,6 +155,9 @@ class Windows:
     def moved(self, wid, x, y):
         if wid in self.pops:
             self.pops[wid].update(x=int(x), y=int(y))
+            g = self.mac_pos(self.wins.get(wid))
+            if g is not None:
+                self.pops[wid].update(gx=g[0], gtop=g[1])
             self.save_pops()
         self.note_move(wid, "moved", [int(x), int(y)])
 
@@ -163,6 +166,64 @@ class Windows:
             self.pops[wid].update(w=int(width), h=int(height))
             self.save_pops()
         self.note_move(wid, "resized", [int(width), int(height)])
+
+    # ── 窗口位置一律用 Mac 自己的坐标（gx、gtop）记和放 ──
+    # gx：窗口左边到主屏幕左边的距离；gtop：窗口上边到主屏幕下边的距离（Mac 从下往上数）；多块屏幕都在同一套坐标里
+    # 为什么不用 pywebview 给的 x、y：挪窗口时它报的 y 是按窗口所在那块屏幕算的，开窗口时又按另一块屏幕换算，
+    #   接了外接屏时每重开一次程序便笺就往上跑一截（外接屏差 146）、x 还会多加一次外接屏的位置，跑到屏幕外面看不见
+    @staticmethod
+    def mac_pos(w):
+        """窗口 w 现在在哪：返回 (gx, gtop)；不是 Mac、找不到窗口 → None"""
+        if w is None or sys.platform != "darwin":
+            return None
+        try:
+            from webview.platforms import cocoa
+            i = cocoa.BrowserView.instances.get(w.uid)
+            if i is None:
+                return None
+            f = i.window.frame()
+            return int(f.origin.x), int(f.origin.y + f.size.height)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def mac_place(self, wid, w, gx=None, gtop=None):
+        """把窗口 w 放到 Mac 坐标 (gx, gtop)（左上角）；没给 → 留在现在的位置
+        然后检查：窗口上边那一条（拖窗口的地方）在不在某一块屏幕里？
+          在 → 不动
+          不在（屏幕拔掉了、以前的版本记错了位置）→ 拉到主屏幕里，整张看得见
+        例：外接屏拔掉后，便笺记着 gx=1800 → 拉到主屏幕右边贴边
+        在 Mac 主线程上排队做，排在"建出这个窗口"后面"""
+        if sys.platform != "darwin":
+            return
+        try:
+            import AppKit
+            from PyObjCTools import AppHelper
+            from webview.platforms import cocoa
+        except Exception as e:  # noqa: BLE001
+            log.warning("放窗口：用不了 Mac 的窗口接口：%s", e)
+            return
+
+        def run():
+            i = cocoa.BrowserView.instances.get(w.uid)
+            if i is None:
+                return
+            f = i.window.frame()
+            left = f.origin.x if gx is None else float(gx)
+            top = f.origin.y + f.size.height if gtop is None else float(gtop)
+            def shows(vf):   # 窗口上边那一条（左边 40 点以后、往下 20 点）在这块屏幕里
+                return vf.origin.x <= left + 40 <= vf.origin.x + vf.size.width and vf.origin.y <= top - 20 <= vf.origin.y + vf.size.height
+            if not any(shows(sc.visibleFrame()) for sc in AppKit.NSScreen.screens()):
+                vf = AppKit.NSScreen.screens()[0].visibleFrame()
+                left = max(vf.origin.x, min(left, vf.origin.x + vf.size.width - f.size.width))
+                top = min(vf.origin.y + vf.size.height, max(top, vf.origin.y + f.size.height))
+                log.info("小窗口 %s 不在任何一块屏幕里，拉回主屏幕：左上角 (%d, %d)", wid, left, top)
+            i.window.setFrameTopLeftPoint_(AppKit.NSPoint(left, top))
+            with self.lock:
+                if wid in self.pops:
+                    self.pops[wid].update(gx=int(left), gtop=int(top))
+            self.save_pops()
+
+        AppHelper.callAfter(run)
 
     def place_near(self, w, src):
         """便笺上点 + 开出的新便笺：直接问 Mac 那张便笺窗口现在在哪，把新窗口放到它右下方 24 点，并且整个放在那块屏幕里
@@ -241,31 +302,6 @@ class Windows:
             saved = json.loads((server.DATA_DIR / "桌面小窗口.json").read_text("utf-8"))
         except (OSError, ValueError):
             return
-        # 记着的位置完全在所有屏幕外面（以前的版本在便笺上点 + 时，会把新便笺开到屏幕下面）→ 拉回主屏幕里，不然开出来也看不见
-        #   系统给的屏幕范围在多块屏幕时，上下可能是倒过来算的：正着、倒着都不在任何一块屏幕里，才算在外面
-        # 例：主屏幕 1512×982，便笺记着 (24, 1000) → 拉到 (24, 500)
-        try:
-            import webview
-            scrs = [(s.x, s.y, s.width, s.height) for s in webview.screens]
-        except Exception:  # noqa: BLE001
-            scrs = []
-        if scrs:
-            ph = scrs[0][3]
-            def inside(x, y, w, h):
-                for sx, sy, sw, sh in scrs:
-                    for yy in (y, ph - y - h):
-                        if x + w > sx + 20 and x < sx + sw - 20 and yy + h > sy + 20 and yy < sy + sh - 20:
-                            return True
-                return False
-            for b in saved:
-                if b.get("x") is None or b.get("y") is None:
-                    continue
-                w, h = int(b.get("w") or 222), int(b.get("h") or 482)
-                if not inside(int(b["x"]), int(b["y"]), w, h):
-                    sx, sy, sw, sh = scrs[0]
-                    b["x"] = max(sx, min(int(b["x"]), sx + sw - w))
-                    b["y"] = max(sy + 30, min(int(b["y"]), sy + sh - h))
-                    log.info("上次的小窗口 %s 在屏幕外面，拉回到 (%s, %s)", b.get("title"), b["x"], b["y"])
         for b in saved:
             try:
                 self.open(b)
