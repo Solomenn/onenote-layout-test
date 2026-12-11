@@ -109,11 +109,17 @@ class Windows:
         # near：开在哪个小窗口旁边（便笺上点 + 时传的是那张便笺的窗口号）→ 那个窗口记着的位置往右、往下各错开 24
         #   记着的位置是开窗口时给的、你挪窗口时系统告诉的（和 create_window 用的是同一套坐标）；没记着 → 让系统自己放
         # 例：便笺 w1 在 (80, 118)，在它上面点 + → 新便笺开在 (104, 142)
-        if sys.platform == "darwin" and b.get("gx") is not None and b.get("gtop") is not None:
-            x = y = None   # 上次记的 Mac 窗口位置：开出来以后由 mac_place 放回去（create_window 的坐标在多块屏幕时会算错）
+        web_xy = None
+        if sys.platform == "darwin" and kind != "focus":
+            # Mac 上一律不把位置交给 create_window（它在多块屏幕时会多加一次某块屏幕的位置，便笺跑到右边、屏幕外面）：
+            #   上次记的 Mac 窗口位置（gx、gtop）→ 开出来以后由 mac_place 放回去
+            #   网页给的位置（x、y：从主屏幕左上角往右、往下数）→ 开出来以后由 mac_place 换算成 Mac 坐标再放
+            if (b.get("gx") is None or b.get("gtop") is None) and x is not None and y is not None:
+                web_xy = (x, y)
+            x = y = None
         near = self.pops.get(b.get("near") or "") if b.get("near") else None
-        if near and near.get("x") is not None and near.get("y") is not None:
-            x, y = int(near["x"]) + 24, int(near["y"]) + 24
+        if near and near.get("x") is not None and near.get("y") is not None and sys.platform != "darwin":
+            x, y = int(near["x"]) + 24, int(near["y"]) + 24   # Mac 上由 place_near 按原便笺窗口的 Mac 位置放
         if x is not None and y is not None:
             x, y = self.on_screen(x, y, width, height, b.get("scr"))
         common = dict(width=width, height=height, on_top=bool(b.get("top")), x=x, y=y)
@@ -146,7 +152,7 @@ class Windows:
         if src is not None:
             self.place_near(w, src)
         elif kind != "focus":
-            self.mac_place(wid, w, b.get("gx"), b.get("gtop"))
+            self.mac_place(wid, w, b.get("gx"), b.get("gtop"), web_xy)
         log.info("开小窗口 %s（%s）：系统创建窗口用了 %d 毫秒", wid, kind, (time.time() - t0) * 1000)
         w.events.closed += lambda: self.closed(wid)
         w.events.loaded += lambda: log.info("小窗口 %s 网页加载完：从开始开窗口算起 %d 毫秒", wid, (time.time() - t0) * 1000)
@@ -205,11 +211,12 @@ class Windows:
         except Exception:  # noqa: BLE001
             return None
 
-    def mac_place(self, wid, w, gx=None, gtop=None):
-        """把窗口 w 放到 Mac 坐标 (gx, gtop)（左上角）；没给 → 留在现在的位置
-        然后检查：窗口上边那一条（拖窗口的地方）在不在某一块屏幕里？
-          在 → 不动
-          不在（屏幕拔掉了、以前的版本记错了位置）→ 拉到主屏幕里，整张看得见
+    def mac_place(self, wid, w, gx=None, gtop=None, web_xy=None):
+        """把窗口 w 放到 Mac 坐标 (gx, gtop)（左上角）；给的是网页的位置 web_xy（从主屏幕左上角往右、往下数）→ 先换算；都没给 → 留在现在的位置
+        然后让整张窗口留在一块屏幕里（菜单栏下面、程序坞上面）：
+          窗口中心在哪块屏幕里，就收进哪块；中心不在任何一块里（屏幕拔掉了、以前的版本记错了）→ 收进主屏幕
+          露出去的那一截往里挪，贴着屏幕边；整张已经在屏幕里 → 不动
+        例：便笺 222 宽、左边在 1400、主屏幕右边到 1470 → 挪到左边 1248，整张看得见
         例：外接屏拔掉后，便笺记着 gx=1800 → 拉到主屏幕右边贴边
         在 Mac 主线程上排队做，排在"建出这个窗口"后面"""
         if sys.platform != "darwin":
@@ -227,15 +234,21 @@ class Windows:
             if i is None:
                 return
             f = i.window.frame()
+            screens = AppKit.NSScreen.screens()
             left = f.origin.x if gx is None else float(gx)
             top = f.origin.y + f.size.height if gtop is None else float(gtop)
-            def shows(vf):   # 窗口上边那一条（左边 40 点以后、往下 20 点）在这块屏幕里
-                return vf.origin.x <= left + 40 <= vf.origin.x + vf.size.width and vf.origin.y <= top - 20 <= vf.origin.y + vf.size.height
-            if not any(shows(sc.visibleFrame()) for sc in AppKit.NSScreen.screens()):
-                vf = AppKit.NSScreen.screens()[0].visibleFrame()
-                left = max(vf.origin.x, min(left, vf.origin.x + vf.size.width - f.size.width))
-                top = min(vf.origin.y + vf.size.height, max(top, vf.origin.y + f.size.height))
-                log.info("小窗口 %s 不在任何一块屏幕里，拉回主屏幕：左上角 (%d, %d)", wid, left, top)
+            if web_xy is not None:
+                ph = screens[0].frame().size.height   # 主屏幕的高：网页的 y 从主屏幕上边往下数，Mac 从下边往上数
+                left, top = float(web_xy[0]), ph - float(web_xy[1])
+            cx, cy = left + f.size.width / 2, top - f.size.height / 2
+            vf = next((sc.visibleFrame() for sc in screens
+                       if sc.frame().origin.x <= cx <= sc.frame().origin.x + sc.frame().size.width
+                       and sc.frame().origin.y <= cy <= sc.frame().origin.y + sc.frame().size.height), screens[0].visibleFrame())
+            nl = max(vf.origin.x, min(left, vf.origin.x + vf.size.width - f.size.width))
+            nt = min(vf.origin.y + vf.size.height, max(top, vf.origin.y + f.size.height))
+            if (nl, nt) != (left, top):
+                log.info("小窗口 %s 有一截在屏幕外面，挪进来：左上角 (%d, %d) → (%d, %d)", wid, left, top, nl, nt)
+            left, top = nl, nt
             i.window.setFrameTopLeftPoint_(AppKit.NSPoint(left, top))
             with self.lock:
                 if wid in self.pops:

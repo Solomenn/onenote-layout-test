@@ -150,6 +150,12 @@ const shotScreen = (name) => { try { execSync(`screencapture -x "${out}/${name}.
   shotScreen('停靠-取消后回原处');
   ok(undocked && Math.abs(undocked.x - dockBefore.x) <= 2 && Math.abs(undocked.y - dockBefore.y) <= 2 && Math.abs(undocked.h - dockBefore.h) <= 2, `取消停靠：${dockId} 回到停靠之前的位置和大小`, `${JSON.stringify(dockBefore)} → ${JSON.stringify(undocked)}`);
 
+  // 4g. 网页给的位置有一截在屏幕右边外面（以前便笺跑到右边、拖不回来就是这样）→ 开出来整张挪进屏幕
+  const offId = await run(`return (await glApi('winOpen', { kind: 'card', url: '/?win=card&path=' + encodeURIComponent('随记/丙.md') + '&off=1', w: 222, h: 300, x: 960, y: 200, frameless: true })).id`);
+  await sleep(3000);
+  const offR = await rectOf(offId);
+  ok(offR && offR.x + offR.w <= 1024 && offR.x >= 0, `右边露出去的便笺 ${offId} 整张挪进屏幕`, JSON.stringify(offR));
+
   // 5. 主窗口还能动吗（拖窗口、开窗口时不能卡住）：问后台 5 次，每次多久
   const times = [];
   for (let i = 0; i < 5; i++) { const t = Date.now(); await run(`await glApi('settings'); return 1`); times.push(Date.now() - t); }
