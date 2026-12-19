@@ -13,10 +13,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: 目录里标题的加粗、高亮
+      - name: 新建小节搬页、点进空小节
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          bash ci-mac/outline_test.sh "$RUNNER_TEMP/out"
+          bash ci-mac/blank_test.sh "$RUNNER_TEMP/out"
       - name: 结果和截图推到 search-shots 分支
         if: always()
         run: |

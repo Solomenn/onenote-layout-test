@@ -68,8 +68,8 @@ const DEFAULT_SETTINGS = {
   pageOrder: {},       // 分区文件夹路径 → 这个分区里页的顺序（页文件路径列表），右栏拖动排序时写进来
   lastPage: {},        // 页所在的文件夹（分区或小节）的路径 → 上次在这里打开的页的路径，点分区、点小节标签时回到这一页
   currentSub: {},
-  tabbed: {},          // 分区文件夹路径 → true：这个分区建过小节（或者打开时看到它有小节）；小节都删光以后，标签栏和"总述"标签还留着
-                       //   例：分区"面试"里建了"新小节 1"又删掉 → 标签栏上还有"总述"（里面是分区里直接放着的页）和"+"
+  tabbed: {},          // 分区文件夹路径 → true：这个分区建过小节（或者打开时看到它有小节）；小节都删光以后，标签栏和"+"还留着
+                       //   例：分区"面试"里建了"新小节 1"又删掉 → 标签栏上还有"+"，点它新建小节，分区里直接放着的页都搬进去
   pageLevel: {},       // 页文件路径 → 这一页在右栏里往右缩进几级（1 或 2，就是子页、子页的子页）；没记的是 0
   pageFold: {},
   autoNumber: {},      // 笔记本文件夹路径 → true 表示这个笔记本显示自动编号（右键"自动编号 → 显示编号"）        // 页文件路径 → true 表示右栏里这一页的子页是收起来的      // 分区文件夹路径 → 这个分区里上次选的小节文件夹路径（选的是"总述"标签时，是分区自己的路径）
@@ -447,7 +447,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 正在新阅读器里拖动页面（pvGrabbing）→ 先不重画，记进 afterGrab，松手后再做（不和拖动抢时间，见 PdfiumView.bindInput）
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => { if (this.pvGrabbing) this.deferGrab('decorate', () => this.decorateAll()); else this.decorateAll(); }));
     // 打开笔记、改了内容（加了或删了旁注）也跟着更新右边要不要留页边
-    this.registerEvent(this.app.workspace.on('file-open', () => this.decorateAll()));
+    // 盖着空白页的窗口里换成了别的笔记（不是插件的 openPage 打开的，比如点了链接、快速切换）→ 空白页不要了
+    //   只是点了一下那个窗口、点了侧栏（开着的还是原来那一页）→ 空白页留着
+    this.registerEvent(this.app.workspace.on('file-open', () => {
+      if (this.emptyHolder && (!this.emptyLeaf || !this.emptyLeaf.view || this.emptyLeaf.view.file !== this.emptyFile)) this.emptyHolder = null;
+      this.decorateAll();
+    }));
     this.registerEvent(this.app.vault.on('modify', (f) => {
       if (f.extension !== 'md') return;
       this.app.workspace.getLeavesOfType('markdown').forEach((l) => { if (l.view.file === f) this.syncMarginNote(l.view); });
@@ -3027,6 +3032,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   async openPage(file, rename) {
+    this.emptyHolder = null; // 要打开一页了 → 正文上的空白页（applyBlank）不要了
     // 响哪种翻页声：点分区 / 小节标签打开的（_flip 记着 'section' / 'sub'）→ 那一种；否则是换页
     // 换页时看往前还是往后、跳过了几页：按这一页和现在打开的那页在同一个文件夹里的先后算；本来就开着这一页 → 不响
     const kind = this._flip || 'page'; this._flip = null;
@@ -3542,8 +3548,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 点了一个小节标签（或者分区）：holder 是小节文件夹，或者分区文件夹
   //   回到这里上次打开的页；没有就打开第一页
-  //   一页都没有 → 不建页：正文还是原来那一页，右栏列出这个空的分区（或小节），要页时点右栏的"添加页"
-  //   例：新建分区"新分区 1" → 左栏多一行、右栏是空的，不会多出一页"无标题页"
+  //   一页都没有 → 不建页：右栏列出这个空的分区（或小节）；正文那里盖上一块空白页（见 applyBlank），写着"「你」里还没有页"和"添加页"按钮
+  //     这时记下 emptyHolder（这个空的文件夹）、emptyLeaf（盖空白页的那个窗口）、emptyFile（空白页底下原来开着的那一页）
+  //   例：新建分区"新分区 1" → 左栏多一行、右栏是空的、正文是空白页，不会多出一页"无标题页"
+  //   例：在"总述"下看着一页时新建小节"你" → 标签栏选中"你"，正文是空白页（以前正文还是总述那一页、选中的还是"总述"标签，看着像点不进去）
   async openHolder(holder) {
     if (!holder) return;
     this.setCurrent(holder);
@@ -3561,6 +3569,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const pages = this.shownPages(holder);
     const target = last instanceof TFile && last.parent === holder && !this.isHidden('page', last) ? last : pages[0];
     if (target) await this.openPage(target);
+    else {
+      this.emptyHolder = holder;
+      this.emptyLeaf = this.pairValid() ? this.pair.noteLeaf : this.mainLeaf();
+      this.emptyFile = this.emptyLeaf && this.emptyLeaf.view ? this.emptyLeaf.view.file : null;
+    }
     this._flip = null; // 没走到 openPage（一页都没有）时也清掉，免得下次换页响成分区的声音
     this.refresh();
   }
@@ -3598,10 +3611,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     await this.openPage(file, true);
   }
 
-  // 在 section 这个分区里新建一个小节：先在原地出现一个输入框（askSubName），打名字按回车才建，然后打开它（里面是空的，不建页）
+  // 在 section 这个分区里新建一个小节：先在原地出现一个输入框（askSubName），打名字按回车才建，然后打开它
   //   按 Esc、名字是空的 → 什么都不建
-  //   建了 → 同时记下"这个分区有过小节"（settings.tabbed）：以后小节都删光了，"总述"标签也还在
-  // 例：分区"面试"的标签栏上点"+" → "+"前面多一个输入框 → 打"八股"回车 → 有了 面试/八股，标签栏上多一个"八股"
+  //   建了 → 同时记下"这个分区有过小节"（settings.tabbed）：以后小节都删光了，标签栏上的"+"还在
+  //   分区里有散落的页（直接放在分区里、不在任何小节里的）吗？
+  //     有 → 全部搬进这个新小节，顺序照旧（absorbLoose），打开它，正文是你上次在这些页里看的那一页
+  //     没有 → 新小节是空的，不建页；正文盖上空白页（见 openHolder、applyBlank）
+  //   为什么要搬：照 OneNote 的规矩，页只放在最里面那一层；有了小节，分区里就不再直接放页，也就没有"总述"标签
+  // 例：分区"面试"里散落着"八股速记""手写题"两页，标签栏上点"+" → 打"八股"回车 → 有了 面试/八股，两页都搬进去，标签栏上只有"八股"和"+"
+  // 例：再点"+" → 打"项目"回车 → 有了 面试/项目，里面是空的，正文是"「项目」里还没有页"和"添加页"按钮
   async addSub(section) {
     const name = await this.askSubName(section);
     if (!name) return;
@@ -3609,7 +3627,29 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.settings.tabbed[section.path] = true;
     this.saveSoon();
     await this.app.vault.createFolder(path);
-    await this.openHolder(this.app.vault.getAbstractFileByPath(path));
+    const sub = this.app.vault.getAbstractFileByPath(path);
+    await this.absorbLoose(section, sub);
+    await this.openHolder(sub);
+  }
+
+  // 把分区 section 里散落的页（直接放在分区里的 .md 和 .pdf，隐藏了的也算；导入的书的原书 PDF 不算）全部搬进小节 sub
+  //   顺序：搬之前右栏怎么排，搬进去还怎么排（记进 pageOrder[小节路径]，小节的排序方式记成 'manual'）
+  //   上次在这些页里看的是哪一页（lastPage[分区路径]）→ 记成这个小节上次看的那一页
+  //   子页缩进、收起状态记在每一页的路径上，搬页时 movePaths 已经跟着换了
+  // 返回搬了几页；没有散落的页 → 0，什么都不动
+  async absorbLoose(section, sub) {
+    const st = this.settings;
+    const loose = this.pages(section).filter((f) => !this.isBookPdf(f));
+    if (!loose.length) return 0;
+    const last = this.app.vault.getAbstractFileByPath(st.lastPage[section.path] || '');
+    for (const f of loose) await this.moveInto(f, sub);
+    // moveInto 改了文件名以后，f 还是同一个文件，f.path 已经是新路径
+    st.pageOrder[sub.path] = loose.map((f) => f.path);
+    st.sectionSort[sub.path] = 'manual';
+    if (last instanceof TFile && loose.includes(last)) st.lastPage[sub.path] = last.path;
+    await this.save();
+    if (loose.length > 1) new Notice(`已把 ${loose.length} 页搬进小节"${sub.name}"`);
+    return loose.length;
   }
 
   // 右键笔记本"新建小节"：小节只能建在普通分区里（笔记本里的子文件夹），所以先看这个笔记本里有几个普通分区（隐藏了的不算）
@@ -4284,8 +4324,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const path = normalizePath(`${sec.path}/${this.freeName(sec.path, name, '')}`);
       await this.app.vault.createFolder(path);
       const sub = this.app.vault.getAbstractFileByPath(path);
-      const list = this.shownPages(sec);
-      for (const f of list) await this.moveInto(f, sub);
+      await this.absorbLoose(sec, sub);
       await this.openHolder(sub);
     }).open();
   }
@@ -4973,6 +5012,47 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 这一页不在任何分区里（比如你原来的笔记）→ 把加过的东西拿掉，照常显示
   // 传进来的可以是笔记视图，也可以是 PDF 视图；PDF 视图没有页标题，所以不加日期
   decorateMarkdownView(view) {
+    this.decorateView(view);
+    this.applyBlank(view);
+  }
+
+  // 正文上的空白页：点进一个一页都没有的分区或小节（openHolder 记下了 emptyHolder）时，盖在那个窗口的正文上
+  //   要不要盖？这个窗口是 emptyLeaf、emptyHolder 这个文件夹还在、里面还是一页都没有 → 盖；否则拿掉
+  //   盖的时候：
+  //     emptyHolder 是这一页所在分区的小节（标签栏上有它的标签）→ 标签栏选中它，空白页只盖正文
+  //     不是（比如新建了一个别的分区）→ 标签栏是原来那个分区的，藏起来（onl-blank-other）
+  //     空白页中间写"「你」里还没有页"，下面一个"添加页"按钮：点了在 emptyHolder 里建一页、打开它（空白页随之拿掉）
+  //     光标原来在底下那一页里 → 移走，免得打字打进看不见的那一页
+  applyBlank(view) {
+    if (!view || !view.containerEl || view.containerEl.win !== window) return;
+    const el = view.containerEl;
+    const h = this.emptyHolder;
+    const on = !!h && view.leaf === this.emptyLeaf && this.app.vault.getAbstractFileByPath(h.path) === h && !this.shownPages(h).length;
+    const bar = el.querySelector(':scope > .onl-tabs');
+    const tab = on && bar ? [...bar.querySelectorAll('.onl-tab[data-path]')].find((t) => t.dataset.path === h.path) : null;
+    el.toggleClass('onl-blank', on);
+    el.toggleClass('onl-blank-other', on && !tab);
+    if (tab) bar.querySelectorAll('.onl-tab[data-path]').forEach((t) => t.toggleClass('is-active', t === tab));
+    // 这个窗口的悬浮目录列的是底下原来那一页的标题 → 盖着空白页时藏起来
+    const o = this.outlines && this.outlines.get(view);
+    if (o && o.root) o.root.toggleClass('onl-blank-hide', on);
+    let cover = el.querySelector(':scope > .view-content > .onl-blank-cover');
+    if (!on) { if (cover) cover.remove(); return; }
+    if (cover && cover.dataset.path === h.path) return;
+    if (cover) cover.remove();
+    const vc = el.querySelector(':scope > .view-content');
+    if (!vc) return;
+    cover = vc.createDiv('onl-blank-cover');
+    cover.dataset.path = h.path;
+    cover.createDiv({ cls: 'onl-blank-text', text: `「${this.isSub(h) ? this.displayName(h) : h.name}」里还没有页` });
+    const add = cover.createDiv('onl-add');
+    setIcon(add.createSpan('onl-add-icon'), 'square-pen');
+    add.createSpan({ text: '添加页' });
+    add.onclick = () => this.addPage(h);
+    if (el.contains(document.activeElement)) document.activeElement.blur();
+  }
+
+  decorateView(view) {
     if (!view || !view.containerEl || !(view instanceof MarkdownView || this.isPdfView(view))) return;
     // 桌面小窗口（拖到桌面、或右键"在桌面小窗口里打开"的那种单独窗口）里的笔记 → 和浮动窗口一样，照 Obsidian 原样显示：
     // 不加小节标签栏、右上角按钮、日期、头图；以前加过的拿掉
@@ -5003,12 +5083,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
     // 小节标签栏：放在 Obsidian 的标题栏和正文之间
     // 这一页所在的分区里有没有小节？
-    //   有 → 每个小节一个标签（颜色都用这个分区的颜色）；分区里还有直接放着的页时，最前面再加一个"总述"标签，点它右栏列出这些页
-    //        同时记下"这个分区有过小节"（settings.tabbed）
-    //   没有，但这个分区有过小节（小节都删光了），分区里还有直接放着的页 → 照样画标签栏，只有"总述"标签和"+"
+    //   有 → 每个小节一个标签（颜色都用这个分区的颜色）；同时记下"这个分区有过小节"（settings.tabbed）
+    //        分区里还有散落的页（以前的版本留下的：那时新建小节不搬页）→ 最前面再加一个"总述"标签，点它右栏列出这些页，免得这些页找不到
+    //          双击"总述"或右键它"重命名" → 这些页搬进一个新小节，"总述"就没了
+    //   没有，但这个分区有过小节（小节都删光了），分区里还有直接放着的页 → 照样画标签栏，只有"+"（没有"总述"）：点"+"新建小节，这些页就搬进去
     //   没有，也没有过 → 不画标签栏（左栏已经能选分区了），右上角按钮和悬浮目录往上挪（styles.css 里的 .onl-no-tabs）
     // 例：分区"2 基本概率"里有小节"2.0 总述"、"2.1 样本空间" → 两个标签，选中的是这一页所在的那个
-    // 例：分区"面试"里直接放着"面试速记卡"，建了"新小节 1"又删掉 → 标签栏还在，只剩"总述"
+    // 例：分区"面试"里直接放着"面试速记卡"，建了"新小节 1"又删掉（删之前把页拖回了分区）→ 标签栏还在，只剩"+"
     const holder = this.holderOf(role === 'pdf' ? pair.noteLeaf.view && pair.noteLeaf.view.file : view.file) || sec;
     const subs = this.shownSubs(sec);
     if (subs.length && !this.settings.tabbed[sec.path]) { this.settings.tabbed[sec.path] = true; this.saveSoon(); }
@@ -5027,7 +5108,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         }, { passive: false });
         el.insertBefore(bar, el.querySelector(':scope > .view-content'));
       }
-      const tabs = (this.shownPages(sec).length ? [sec] : []).concat(subs);
+      const tabs = (subs.length && this.shownPages(sec).length ? [sec] : []).concat(subs);
       // 这些标签（名字、颜色、顺序）和上次画的一样吗？
       //   一样 → 不重画，只把选中的标签换过来：标签的高度和下面色条的颜色会有过渡动画
       //   不一样 → 整排重画

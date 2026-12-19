@@ -1550,3 +1550,11 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-pv-note-grip { top: 1px; right: 0; width: 14px; height: 18px; align-items: center; justify-content: center; color: rgba(0, 0, 0, 0.45); cursor: move; }
 .onl-pv-note-grip svg { width: 12px; height: 12px; }
 .onl-pv-note-size { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.35) 50%); border-bottom-right-radius: 3px; }
+
+/* 正文上的空白页：点进一个一页都没有的分区或小节时，盖住底下原来那一页（见 main.js 的 applyBlank） */
+.onl-blank > .view-content { position: relative; }
+.onl-blank-cover { position: absolute; inset: 0; z-index: 20; background: var(--background-primary); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.onl-blank-text { color: var(--text-muted); font-size: 15px; }
+/* 新建的是别的分区：原来那个分区的标签栏、悬浮目录不显示 */
+.onl-blank-other > .onl-tabs { display: none; }
+.fo-root.onl-blank-hide { display: none !important; }
