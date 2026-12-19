@@ -247,12 +247,13 @@ const log = (s) => { lines.push(s); console.log(s); };
     await send('Input.insertText', { text: q });
     let ms = -1;
     for (let i = 0; i < 600; i++) {
-      const done = await run(`return [...document.querySelectorAll('.onl-search-group-title')].some((x) => x.textContent.startsWith('正文')) || !!document.querySelector('.onl-search-empty:not(.onl-search-note)')`);
+      // 等到正文那一组出来、而且标出来的是这次搜的词（搜索窗口刚打开时显示的是上一次搜的字的结果，不算）
+      const done = await run(`return [...document.querySelectorAll('.onl-search-group-title')].some((x) => x.textContent.startsWith('正文')) && [...document.querySelectorAll('.onl-search-item mark')].some((x) => x.textContent === ${JSON.stringify(q)})`);
       if (done) { ms = Date.now() - t0; break; }
       await sleep(50);
     }
     const n = await run(`return [...document.querySelectorAll('.onl-search-group-title')].map((x) => x.textContent)`);
-    log(`${label}：打字以后 ${ms} 毫秒出正文结果（这个时间里含搜索框等 120 毫秒再搜）；${JSON.stringify(n)}`);
+    log(`${label}：打字以后 ${ms} 毫秒出正文结果（含搜索框停 120 毫秒再搜）；${JSON.stringify(n)}`);
     await key('Escape', 'Escape', 27); await sleep(400);
     return ms;
   };
