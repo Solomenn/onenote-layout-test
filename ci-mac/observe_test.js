@@ -55,15 +55,20 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 分区"第一章"：小节"甲"有 第一页、第二页、第三页；小节"乙"有一页
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${SEC}/甲/第二页.md')); return 1`);
   await sleep(2500);
+  // 甲里页的顺序手动排成 第三页、第二页、第一页；小节顺序 甲、乙 —— 看撤销后顺序还在不在
+  await run(`${P} p.settings.sectionSort['${SEC}/甲'] = 'manual'; p.settings.pageOrder['${SEC}/甲'] = ['${SEC}/甲/第三页.md', '${SEC}/甲/第二页.md', '${SEC}/甲/第一页.md']; p.settings.order['${SEC}'] = ['${SEC}/甲', '${SEC}/乙']; await p.save(); return 1`);
+  const order = () => run(`${P} const sec = app.vault.getAbstractFileByPath('${SEC}'); const j = app.vault.getAbstractFileByPath('${SEC}/甲'); return { 小节顺序: p.shownSubs(sec).map((x) => x.name), 甲的页顺序: j ? p.shownPages(j).map((x) => x.basename) : null, 选中的小节: p.settings.currentSub['${SEC}'] }`);
+  log('开始的顺序：' + JSON.stringify(await order()));
   // 1. 删掉正开着的"第二页" → 开着"第三页"，提示里有"撤销"
   await run(`${P} await p.remove(app.vault.getAbstractFileByPath('${SEC}/甲/第二页.md'), '页'); return 1`);
   await sleep(1500);
   let s = await look(); let nt = await notices(); shot('1-删开着的页');
-  check('1. 删掉正开着的页：换成下面那一页，提示里有撤销', /甲\/第三页\.md$/.test(s.开着) && nt.some((x) => x.includes('已删除页"第二页"') && x.includes('撤销')) && JSON.stringify(await kids(SEC + '/甲')) === '["第一页.md","第三页.md"]', { ...s, 提示: nt });
+  check('1. 删掉正开着的页：换成右栏里它下面那一页（第一页），提示里有撤销', /甲\/第一页\.md$/.test(s.开着) && nt.some((x) => x.includes('已删除页"第二页"') && x.includes('撤销')) && JSON.stringify(await kids(SEC + '/甲')) === '["第一页.md","第三页.md"]', { ...s, 提示: nt });
   // 2. 点撤销 → 第二页回来并打开
   await undo();
   s = await look();
-  check('2. 点撤销：第二页回到"甲"里并重新打开', /甲\/第二页\.md$/.test(s.开着) && JSON.stringify(await kids(SEC + '/甲')) === '["第一页.md","第三页.md","第二页.md"]', { ...s, 甲: await kids(SEC + '/甲') });
+  let o = await order();
+  check('2. 点撤销：第二页回到"甲"里原来的位置并重新打开', /甲\/第二页\.md$/.test(s.开着) && JSON.stringify(o.甲的页顺序) === '["第三页","第二页","第一页"]', { ...s, ...o });
   // 3. 开着"第一页"，删掉整个小节"甲" → 换到小节"乙"
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${SEC}/甲/第一页.md')); return 1`);
   await sleep(1500);
@@ -74,7 +79,8 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 4. 撤销 → "甲"连同三页回来，开着第一页
   await undo();
   s = await look();
-  check('4. 撤销删小节：甲和三页回来，重新打开第一页', /甲\/第一页\.md$/.test(s.开着) && JSON.stringify(await kids(SEC + '/甲')) === '["第一页.md","第三页.md","第二页.md"]' && s.标签.includes('甲(选中)'), { ...s, 甲: await kids(SEC + '/甲') });
+  o = await order();
+  check('4. 撤销删小节：甲和三页回来、顺序不变，选中甲、重新打开第一页', /甲\/第一页\.md$/.test(s.开着) && JSON.stringify(s.标签) === '["甲(选中)","乙"]' && JSON.stringify(o.小节顺序) === '["甲","乙"]' && JSON.stringify(o.甲的页顺序) === '["第三页","第二页","第一页"]' && /甲$/.test(o.选中的小节), { ...s, ...o });
   // 5. 开着"乙的页"（乙里只有这一页），删掉它 → 正文是空白页"「乙」里还没有页"，不是 Obsidian 的空标签页
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${SEC}/乙/乙的页.md')); return 1`);
   await sleep(1500);

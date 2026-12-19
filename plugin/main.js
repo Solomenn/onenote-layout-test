@@ -3911,8 +3911,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const wasOpen = active && items.some((it) => active === it || active.path.startsWith(it.path + '/')) ? active.path : null;
     // 置顶、阅读位置、便笺颜色和大小：删除时会被清掉（vault 的 delete 事件），先记下来，撤销时放回去
     const under = (p) => items.some((it) => p === it.path || p.startsWith(it.path + '/'));
-    const keep = { pinned: st.pinned.filter((x) => under(x.path)), readPos: {}, stickyColors: {}, stickySizes: {} };
+    const keep = { pinned: st.pinned.filter((x) => under(x.path)), readPos: {}, stickyColors: {}, stickySizes: {}, order: {}, pageOrder: {} };
     for (const k of ['readPos', 'stickyColors', 'stickySizes']) for (const [pth, v] of Object.entries(st[k] || {})) if (under(pth)) keep[k][pth] = v;
+    // 它所在文件夹里的排列顺序（小节、分区的顺序记在 order，页的顺序记在 pageOrder）：删掉以后它会从顺序里去掉，撤销回来会被排到最后，所以也先记下
+    for (const it of items) for (const k of ['order', 'pageOrder']) {
+      const list = st[k][it.parent.path];
+      if (Array.isArray(list)) keep[k][it.parent.path] = list.slice();
+    }
     // 先换一页开着；没有别的页能换 → blank 是删完要显示空白页的那个文件夹
     const blank = wasOpen ? await this.nextAfterRemove(items, active) : null;
     // 放进 .trash：Obsidian 会自己起名（重名时加编号），所以删之前、删之后各列一次 .trash，多出来的就是刚放进去的
@@ -3940,7 +3945,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         notice.hide();
         for (const m of moved) if (m.to && !(await adapter.exists(m.from))) await adapter.rename(m.to, m.from);
         st.pinned = st.pinned.concat(keep.pinned.filter((x) => !st.pinned.some((y) => y.path === x.path)));
-        for (const k of ['readPos', 'stickyColors', 'stickySizes']) st[k] = Object.assign(st[k] || {}, keep[k]);
+        for (const k of ['readPos', 'stickyColors', 'stickySizes', 'order', 'pageOrder']) st[k] = Object.assign(st[k] || {}, keep[k]);
         await this.save();
         // 等 Obsidian 看到搬回来的文件（最多 3 秒），再打开原来那一页
         for (let i = 0; i < 30 && wasOpen && !this.app.vault.getAbstractFileByPath(wasOpen); i++) await new Promise((r) => setTimeout(r, 100));
