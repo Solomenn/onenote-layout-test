@@ -13,10 +13,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: 搜索跳转：旧插件、新插件各跑一遍
+      - name: 搜索的各种用法都点一遍
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          bash ci-mac/search_test.sh "$RUNNER_TEMP/out" ci-mac/main-old.js
+          bash ci-mac/search_cases.sh "$RUNNER_TEMP/out"
       - name: 结果和截图推到 search-shots 分支
         if: always()
         run: |
