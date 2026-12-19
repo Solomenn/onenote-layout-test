@@ -7022,8 +7022,14 @@ class SearchModal extends Modal {
         if (it.sub) body.createDiv({ cls: 'onl-search-sub', text: it.sub });
         const r = { el: row, open: it.open };
         const idx = this.results.length;
-        // 鼠标移上去：只改哪一条是选中的，不滚动列表（以前会把露出一半的那条滚进来，按下和松开时鼠标底下就不是同一条了）
-        row.onmouseenter = () => this.select(idx, false);
+        // 鼠标真的移动到这一条上：只改哪一条是选中的，不滚动列表（以前会把露出一半的那条滚进来，按下和松开时鼠标底下就不是同一条了）
+        //   鼠标没动、是结果重画以后正好有一条落在鼠标底下 → 不算（以前算：鼠标停在结果区时打字，选中的变成鼠标底下那一条，回车跳到那一条，不是第一条）
+        //   怎么判断"真的动了"：和上一次记下的鼠标位置（mx、my）比；这个窗口里还没记过位置 → 只记下、不改选中
+        row.onmousemove = (e) => {
+          const moved = this.mx !== undefined && (e.screenX !== this.mx || e.screenY !== this.my);
+          this.mx = e.screenX; this.my = e.screenY;
+          if (moved && this.sel !== idx) this.select(idx, false);
+        };
         // 鼠标左键一按下就跳转，不等松开：按下和松开之间列表重画了（正文结果是后补上来的）也不会丢掉这次点击
         row.onmousedown = (e) => { if (e.button !== 0) return; e.preventDefault(); this.choose(r); };
         this.results.push(r);

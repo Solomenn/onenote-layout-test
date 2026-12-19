@@ -123,6 +123,12 @@ const log = (s) => { lines.push(s); console.log(s); };
         log(`  ${name} 第 ${t} 次：选中的依次是 ${JSON.stringify(seen)}；搜索框收到的键 ${JSON.stringify(await run('return window._onlKeys'))}`);
         await key('Enter', 'Enter', 13);
         ok = true;
+      } else if (opts.hover) {
+        // 鼠标移到第 k 条上（动两下，像人一样），不点，按回车
+        const row = await run(`const rows = [...document.querySelectorAll('.onl-search-item')].filter((x) => x.textContent.includes(${JSON.stringify(must)}) && !x.classList.contains('onl-search-file'));
+          const r = rows[${k}]; if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }`);
+        ok = !!row;
+        if (row) { await mouse('mouseMoved', row.x - 6, row.y); await sleep(100); await mouse('mouseMoved', row.x, row.y); await sleep(200); await key('Enter', 'Enter', 13); }
       } else ok = await clickRow(must, k, opts.group);
       if (!ok) { record(name, t, false, '结果里没有这一条：' + JSON.stringify(rows)); await key('Escape', 'Escape', 27); continue; }
       const { s, trace } = await watch(opts.previewText || must);
@@ -140,6 +146,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await item('同一句出现两次-点第一处', '重复行丙', '重复行丙', 0, onTarget('重复行丙', 200));
   // 键盘：列表是 页名"长笔记"那一行、第 200 行、第 500 行 → 按 2 次↓选到第 500 行，回车
   await item('键盘上下选再回车', '重复行丙', '重复行丙', 0, onTarget('重复行丙', 500), { keys: 2 });
+  await item('鼠标移到第二处再回车', '重复行丙', '重复行丙', 1, onTarget('重复行丙', 500), { hover: true });
   await item('笔记已经开着时点结果', '目标词甲', '目标词甲', 0, onTarget('目标词甲', 450), {
     setup: async () => { await open(LONG); await sleep(800); await run(`${VIEW} v.setEphemeralState({ scroll: 10 }); return 1`); await sleep(800); },
   });
