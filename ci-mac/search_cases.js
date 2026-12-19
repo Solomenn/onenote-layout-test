@@ -175,6 +175,92 @@ const log = (s) => { lines.push(s); console.log(s); };
   await item('Tufte-正文结果', '目标词甲', '目标词甲', 0, onTarget('目标词甲'));
   await item('Tufte-标题结果', '目标标题乙', '目标标题乙', 0, onTarget('目标标题乙'), { group: '标题' });
 
+  log('关掉 Tufte：' + (await run(`${P} await p.toggleTufte(); return p.settings.tufte.on`)));
+  await sleep(1000);
+
+  // ---- 加了格式的字、链接显示名 ----
+  const FMT = '笔记本/测试笔记本/第一章/格式页.md';
+  const fmtState = () => run(`let v = null; app.workspace.iterateAllLeaves((l) => { if (!v && l.view.file && l.view.file.path === '${FMT}' && l.view.editor) v = l.view; });
+    if (!v) return null; return { line: v.editor.getCursor().line, sel: v.editor.getSelection() }`);
+  for (const [name, q, line, sel] of [['加粗夹在中间的字', '重要性采样', 20, '重要性**采样'], ['链接的显示名', '近端策略优化', 30, '近端策略优化']]) {
+    for (let t = 1; t <= 3; t++) {
+      await open(OTHER); await sleep(1200);
+      const rows = await search(q);
+      const ok = await clickRow(q, 0);
+      await sleep(2500);
+      const st = await fmtState();
+      record(name, t, ok && st && st.line === line && st.sel === sel, `结果 ${JSON.stringify(rows)}；跳过去以后 ${JSON.stringify(st)}`);
+    }
+  }
+
+  // ---- 一页 12 处：先列 5 处 + "还有 7 处"；点它 → 12 处都列出来、窗口不关；再点第 10 处 → 跳到第 10 处 ----
+  for (let t = 1; t <= 3; t++) {
+    await open(OTHER); await sleep(1200);
+    await search('多处词丁');
+    const before = await run(`return { hits: document.querySelectorAll('.onl-search-item.onl-search-hit:not(.onl-search-more)').length, more: [...document.querySelectorAll('.onl-search-more')].map((x) => x.textContent), title: [...document.querySelectorAll('.onl-search-group-title')].map((x) => x.textContent) }`);
+    const ok1 = await clickRow('还有', 0);
+    await sleep(600);
+    const after = await run(`return { open: !!document.querySelector('.onl-search-modal'), hits: document.querySelectorAll('.onl-search-item.onl-search-hit:not(.onl-search-more)').length, more: document.querySelectorAll('.onl-search-more').length }`);
+    if (t === 1) shot('一页12处-展开后');
+    const ok2 = await clickRow('第 10 处', 0);
+    await sleep(2500);
+    const st = await fmtState();
+    record('一页12处-展开再点第10处', t, ok1 && ok2 && before.hits === 5 && before.more[0] === '还有 7 处' && after.open && after.hits === 12 && after.more === 0 && st && st.line === 53,
+      `展开前 ${JSON.stringify(before)}；展开后 ${JSON.stringify(after)}；跳过去以后 ${JSON.stringify(st)}`);
+  }
+  // 键盘：↓ 选到"还有 7 处"再回车 → 也是展开、窗口不关
+  {
+    await open(OTHER); await sleep(1200);
+    await search('多处词丁');
+    // 列表：页名一行、5 处、"还有 7 处" → 按 6 次 ↓
+    for (let i = 0; i < 6; i++) { await key('ArrowDown', 'ArrowDown', 40); await sleep(100); }
+    const selText = await run(`return (document.querySelector('.onl-search-item.is-selected') || {}).textContent`);
+    await key('Enter', 'Enter', 13); await sleep(600);
+    const after = await run(`return { open: !!document.querySelector('.onl-search-modal'), hits: document.querySelectorAll('.onl-search-item.onl-search-hit:not(.onl-search-more)').length, sel: (document.querySelector('.onl-search-item.is-selected') || {}).textContent }`);
+    record('一页12处-键盘选"还有"再回车', 1, selText === '还有 7 处' && after.open && after.hits === 12, `回车前选中 ${JSON.stringify(selText)}；回车后 ${JSON.stringify(after)}`);
+    await key('Escape', 'Escape', 27); await sleep(400);
+  }
+  // 超过 1000 处
+  {
+    await open(OTHER); await sleep(1200);
+    await search('满额词戊');
+    await sleep(1500);
+    const info = await run(`return { title: [...document.querySelectorAll('.onl-search-group-title')].map((x) => x.textContent), note: [...document.querySelectorAll('.onl-search-note')].map((x) => x.textContent), more: [...document.querySelectorAll('.onl-search-more')].map((x) => x.textContent) }`);
+    shot('超过1000处');
+    record('超过1000处有提示', 1, info.title.some((x) => /正文\s+1000\+/.test(x)) && info.note.length === 1 && info.more[0] === '还有 995 处', JSON.stringify(info));
+    await key('Escape', 'Escape', 27); await sleep(400);
+  }
+
+  // ---- 200 篇论文那么大的库：打字以后多久出正文结果 ----
+  // 每篇约 800 行、4 万多字；"性能测试词己"只在第 200 篇第 700 行，"性能测试词庚"只在第 100 篇第 300 行
+  log('建 200 篇论文：' + (await run(`await app.vault.createFolder('笔记本/论文库').catch(() => {}); await app.vault.createFolder('笔记本/论文库/第一章').catch(() => {});
+    const body = (k) => { const r = []; for (let i = 0; i < 800; i++) r.push('第 ' + k + ' 篇第 ' + i + ' 行，这是一段翻译好的论文正文，讲强化学习和大模型后训练。'); if (k === 200) r[700] = '性能测试词己'; if (k === 100) r[300] = '性能测试词庚'; return r.join('\\n'); };
+    for (let k = 1; k <= 200; k++) await app.vault.create('笔记本/论文库/第一章/论文' + String(k).padStart(3, '0') + '.md', body(k));
+    const f = app.vault.getAbstractFileByPath('笔记本/论文库/第一章/论文001.md'); return (await app.vault.read(f)).length + ' 个字一篇'`)));
+  await sleep(4000);
+  const timeIt = async (q, label) => {
+    await open(OTHER); await sleep(1200);
+    await run(`const b = document.querySelector('.onl-tool-search'); b.click(); return 1`);
+    await sleep(600);
+    await run(`const i = document.querySelector('.onl-search-input'); i.focus(); i.select(); return 1`);
+    const t0 = Date.now();
+    await send('Input.insertText', { text: q });
+    let ms = -1;
+    for (let i = 0; i < 600; i++) {
+      const done = await run(`return [...document.querySelectorAll('.onl-search-group-title')].some((x) => x.textContent.startsWith('正文')) || !!document.querySelector('.onl-search-empty:not(.onl-search-note)')`);
+      if (done) { ms = Date.now() - t0; break; }
+      await sleep(50);
+    }
+    const n = await run(`return [...document.querySelectorAll('.onl-search-group-title')].map((x) => x.textContent)`);
+    log(`${label}：打字以后 ${ms} 毫秒出正文结果（这个时间里含搜索框等 120 毫秒再搜）；${JSON.stringify(n)}`);
+    await key('Escape', 'Escape', 27); await sleep(400);
+    return ms;
+  };
+  await timeIt('性能测试词己', '第一次搜（文件还没读过）');
+  await timeIt('性能测试词庚', '第二次搜（文件读过一次）');
+  await timeIt('性能测试词己', '第三次搜');
+  await timeIt('这是一段', '搜一个每篇都有的词');
+
   log('');
   for (const [k, [a, b]] of Object.entries(counts)) log(`${k}：${a}/${b} 次对`);
   fs.writeFileSync(out + '/网页报错.txt', errors.join('\n') || '（没有）');

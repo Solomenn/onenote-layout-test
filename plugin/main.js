@@ -6800,7 +6800,11 @@ class FloatingOutline {
 //     笔记本、分区、页名：每条第一行是名字（搜到的字高亮），第二行是它在哪里
 //     标题、正文：按页归在一起——先一行页名（第二行是它在哪个笔记本、分区），下面缩进列出这一页里搜到的每一处
 //   鼠标按下就跳转（不等松开），上下键选、回车也能跳
+//   正文里一页搜到超过 5 处 → 先列前 5 处，下面一行"还有 N 处"，点它（或选中它按回车）把这一页其余的都列出来，搜索窗口不关
+//   正文一共搜到超过 1000 处 → 只列前 1000 处，最后一行提示多打几个字缩小范围
 // 图片、附件链接（![[图.png]]、![说明](图.png)）不算正文：先从每一行里去掉再搜
+// 加了格式的字也搜得到：每一行先变成屏幕上看到的字（plainOf）再搜；原文里搜得到的也算
+//   例：原文"重要性**采样**"，屏幕上是"重要性采样" → 搜"重要性采样"搜得到，跳过去时选中原文里"重要性**采样"这一段
 // 匹配规则：搜索框里的字按空格分成几个词，一条结果要每个词都出现才算（不分大小写）
 //   例：搜"奖励 函数" → 名字或那一行里同时有"奖励"和"函数"才算
 // 隐藏了的笔记本、分区、页不搜
@@ -6822,7 +6826,7 @@ class SearchModal extends Modal {
   constructor(app, plugin) {
     super(app);
     this.plugin = plugin;
-    this.results = [];  // 当前显示的所有结果，按显示顺序；每个是 { kind, el, open }
+    this.results = [];  // 当前显示的所有结果，按显示顺序；每个是 { el, open } 或者"还有 N 处"那一行 { el, expand }
     this.sel = -1;      // 用上下键选中的是第几条
     this.runId = 0;     // 每搜一次加 1；正文是异步读的，读完发现已经不是最新一次搜索了就不显示
   }
@@ -6882,6 +6886,7 @@ class SearchModal extends Modal {
   }
 
   async choose(r) {
+    if (r.expand) { r.expand(); return; } // "还有 N 处"那一行：列出这一页其余的，不跳转、不关窗口
     if (this.choosing) return; // 已经在跳了（例：按下以后又触发了一次）→ 不重复跳
     this.choosing = true;
     this.close();
@@ -6920,6 +6925,7 @@ class SearchModal extends Modal {
     const q = this.input.value.trim();
     s.searchLast = q;
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    this.expanded = new Set(); // 点过"还有 N 处"的页（路径）；换了搜索的字就清空
     this.list.empty();
     this.results = [];
     this.sel = -1;
@@ -6928,6 +6934,8 @@ class SearchModal extends Modal {
       return;
     }
     const hit = (text) => { const t = text.toLowerCase(); return terms.every((w) => t.includes(w)); };
+    // 原文里搜得到，或者变成屏幕上看到的字以后搜得到，都算
+    const hitAny = (text) => hit(noEmbeds(text)) || hit(plainText(text));
     // 去掉一行里的图片、附件链接：例 "见图 ![[重要性采样示意图.png]]" → "见图 "
     const noEmbeds = (text) => text.replace(/!\[\[[^\]]*\]\]/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '');
     const where = (...parts) => parts.filter(Boolean).join(' › ');
@@ -6959,10 +6967,10 @@ class SearchModal extends Modal {
       const list = [];
       for (const { page, sec, nb } of pages) {
         if (page.extension !== 'md') continue;
-        const hs = ((this.app.metadataCache.getFileCache(page) || {}).headings || []).filter((h) => hit(h.heading));
+        const hs = ((this.app.metadataCache.getFileCache(page) || {}).headings || []).filter((h) => hitAny(h.heading));
         if (!hs.length) continue;
         list.push(fileRow(page, sec, nb));
-        for (const h of hs) list.push({ title: h.heading, pill: p.color(sec).pill, open: () => p.openAt(page, h.position.start.line, null) });
+        for (const h of hs) list.push({ title: plainText(h.heading), pill: p.color(sec).pill, open: () => p.openAt(page, h.position.start.line, null) });
       }
       groups.push(['标题', list]);
     }
@@ -6971,38 +6979,57 @@ class SearchModal extends Modal {
     // 正文要读文件，放在最后、异步做；读完以后如果你已经又改了搜索框，就不显示这次的结果
     if (s.searchKinds.content) {
       const list = [];
-      const MAX_PER_PAGE = 5, MAX_TOTAL = 300;
+      const MAX_TOTAL = 1000; // 所有页合计最多列多少处；每页先显示几处见 render 里的 SHOW_PER_PAGE
+      let total = 0;
       for (const { page, sec, nb } of pages) {
-        if (list.length >= MAX_TOTAL) break;
+        if (total >= MAX_TOTAL) break;
         if (page.extension !== 'md') continue; // PDF 不搜正文
         const text = await this.app.vault.cachedRead(page);
         if (id !== this.runId) return;
-        if (!hit(noEmbeds(text))) continue;
+        if (!hitAny(text)) continue;
         const lines = text.split('\n');
         const found = [];
-        for (let i = 0; i < lines.length && found.length < MAX_PER_PAGE && list.length + found.length < MAX_TOTAL; i++) {
+        for (let i = 0; i < lines.length && total + found.length < MAX_TOTAL; i++) {
           const line = lines[i];
-          if (/^\s*#{1,6}\s/.test(line) || !hit(noEmbeds(line))) continue; // 标题行归"标题"那一组；只在图片链接里出现的不算
-          // 光标停在哪：这一行里第一个不在图片链接里的那个词
-          const shown = noEmbeds(line);
-          let col = line.toLowerCase().indexOf(terms[0]);
-          while (col >= 0 && /!\[\[[^\]]*$/.test(line.slice(0, col))) col = line.toLowerCase().indexOf(terms[0], col + 1);
-          if (col < 0) col = 0;
-          found.push({ title: snippet(shown, shown.toLowerCase().indexOf(terms[0]), terms[0].length), pill: p.color(sec).pill, open: () => p.openAt(page, i, { from: col, to: col + terms[0].length }) });
+          if (/^\s*#{1,6}\s/.test(line) || !hitAny(line)) continue; // 标题行归"标题"那一组；只在图片链接里出现的不算
+          const len = terms[0].length;
+          let shown, at, col, end;
+          const pl = plainOf(line);
+          const pc = pl.text.toLowerCase().indexOf(terms[0]);
+          if (pc >= 0) {
+            // 在屏幕上看到的字里找到了：结果里显示看到的字；光标选中原文里从这个词第一个字到最后一个字那一段（中间夹着的格式符号一起选上）
+            //   例：原文"重要性**采样**"，搜"重要性采样" → 选中"重要性**采样"
+            shown = pl.text; at = pc; col = pl.map[pc]; end = pl.map[pc + len - 1] + 1;
+          } else {
+            // 只在原文里找得到（例：搜的字是链接指向的页名，屏幕上显示的是别名）→ 和以前一样，选中原文里这个词；跳过图片链接里的
+            shown = noEmbeds(line); at = shown.toLowerCase().indexOf(terms[0]);
+            col = line.toLowerCase().indexOf(terms[0]);
+            while (col >= 0 && /!\[\[[^\]]*$/.test(line.slice(0, col))) col = line.toLowerCase().indexOf(terms[0], col + 1);
+            if (col < 0) col = 0;
+            end = col + len;
+          }
+          found.push({ key: page.path, n: found.length, title: snippet(shown, at, len), pill: p.color(sec).pill, open: () => p.openAt(page, i, { from: col, to: end }) });
         }
-        if (found.length) list.push(fileRow(page, sec, nb), ...found);
+        total += found.length;
+        if (found.length) list.push({ ...fileRow(page, sec, nb), key: page.path }, ...found);
       }
       if (id !== this.runId) return;
+      if (total >= MAX_TOTAL) list.push({ note: `只列出了前 ${MAX_TOTAL} 处，多打几个字缩小范围` });
       groups.push(['正文', list]);
       this.render(groups, terms);
     }
   }
 
   // 把分好组的结果画出来；搜到的字用 <mark> 标出来
-  render(groups, terms) {
+  // keep：点"还有 N 处"以后重画时传进来，是重画前选中的第几条；重画后还选它，列表也不滚动
+  render(groups, terms, keep = null) {
+    const SHOW_PER_PAGE = 5; // 正文里每页先显示几处；多出来的收进"还有 N 处"
+    this.groups = groups; this.terms = terms;
+    const scrollTop = this.list.scrollTop;
     this.list.empty();
     this.results = [];
-    const total = groups.reduce((n, [, items]) => n + items.filter((it) => !it.file).length, 0);
+    const isHit = (it) => !it.file && !it.note;
+    const total = groups.reduce((n, [, items]) => n + items.filter(isHit).length, 0);
     if (!total) {
       this.list.createDiv({ cls: 'onl-search-empty', text: '没有找到' });
       return;
@@ -7011,32 +7038,101 @@ class SearchModal extends Modal {
       if (!items.length) continue;
       const g = this.list.createDiv('onl-search-group');
       // 条数只算命中，不算页名那一行
-      g.createDiv({ cls: 'onl-search-group-title', text: `${label}  ${items.filter((it) => !it.file).length}` });
-      for (const it of items) {
-        // 页名那一行：加 onl-search-file；它下面的命中（标题、正文里没有 sub 的）缩进：加 onl-search-hit
-        const row = g.createDiv('onl-search-item' + (it.file ? ' onl-search-file' : (it.sub == null && !it.icon ? ' onl-search-hit' : '')));
-        if (it.icon) row.createDiv('onl-search-nb').innerHTML = it.icon;
-        else row.createDiv('onl-search-pill').style.background = it.pill;
-        const body = row.createDiv('onl-search-body');
-        highlightInto(body.createDiv('onl-search-title'), it.title, terms);
-        if (it.sub) body.createDiv({ cls: 'onl-search-sub', text: it.sub });
-        const r = { el: row, open: it.open };
-        const idx = this.results.length;
-        // 鼠标真的移动到这一条上：只改哪一条是选中的，不滚动列表（以前会把露出一半的那条滚进来，按下和松开时鼠标底下就不是同一条了）
-        //   鼠标没动、是结果重画以后正好有一条落在鼠标底下 → 不算（以前算：鼠标停在结果区时打字，选中的变成鼠标底下那一条，回车跳到那一条，不是第一条）
-        //   怎么判断"真的动了"：和上一次记下的鼠标位置（mx、my）比；这个窗口里还没记过位置 → 只记下、不改选中
-        row.onmousemove = (e) => {
-          const moved = this.mx !== undefined && (e.screenX !== this.mx || e.screenY !== this.my);
-          this.mx = e.screenX; this.my = e.screenY;
-          if (moved && this.sel !== idx) this.select(idx, false);
-        };
-        // 鼠标左键一按下就跳转，不等松开：按下和松开之间列表重画了（正文结果是后补上来的）也不会丢掉这次点击
-        row.onmousedown = (e) => { if (e.button !== 0) return; e.preventDefault(); this.choose(r); };
-        this.results.push(r);
-      }
+      const cut = items.some((it) => it.note); // 正文搜到的超过了上限，没列全
+      g.createDiv({ cls: 'onl-search-group-title', text: `${label}  ${items.filter(isHit).length}${cut ? '+' : ''}` });
+      // 正文里每页收起来多少处：页路径 → 个数（这一页没点过"还有 N 处"、第 SHOW_PER_PAGE 处以后的）
+      const hidden = {};
+      for (const it of items) if (it.n >= SHOW_PER_PAGE && !this.expanded.has(it.key)) hidden[it.key] = (hidden[it.key] || 0) + 1;
+      items.forEach((it, k) => {
+        if (it.note) { g.createDiv({ cls: 'onl-search-empty onl-search-note', text: it.note }); return; }
+        if (it.n >= SHOW_PER_PAGE && !this.expanded.has(it.key)) {
+          // 收起来的这一处不画；它是这一页的最后一处 → 画一行"还有 N 处"
+          const next = items[k + 1];
+          if (!next || next.key !== it.key || next.file) this.addMoreRow(g, it.key, hidden[it.key]);
+          return;
+        }
+        this.addRow(g, it, terms);
+      });
     }
-    this.select(0);
+    this.select(keep == null ? 0 : Math.min(keep, this.results.length - 1), keep == null);
+    if (keep != null) this.list.scrollTop = scrollTop;
   }
+
+  // "还有 N 处"那一行：点它（或选中它按回车）→ 这一页其余的也列出来，重画，选中的还是这个位置
+  addMoreRow(g, key, count) {
+    const row = g.createDiv('onl-search-item onl-search-hit onl-search-more');
+    row.createDiv('onl-search-pill');
+    row.createDiv('onl-search-body').createDiv({ cls: 'onl-search-title', text: `还有 ${count} 处` });
+    const idx = this.results.length;
+    const r = { el: row, expand: () => { this.expanded.add(key); this.render(this.groups, this.terms, idx); } };
+    this.hookRow(row, r, idx);
+    this.results.push(r);
+  }
+
+  // 画一条结果
+  addRow(g, it, terms) {
+    // 页名那一行：加 onl-search-file；它下面的命中（标题、正文里没有 sub 的）缩进：加 onl-search-hit
+    const row = g.createDiv('onl-search-item' + (it.file ? ' onl-search-file' : (it.sub == null && !it.icon ? ' onl-search-hit' : '')));
+    if (it.icon) row.createDiv('onl-search-nb').innerHTML = it.icon;
+    else row.createDiv('onl-search-pill').style.background = it.pill;
+    const body = row.createDiv('onl-search-body');
+    highlightInto(body.createDiv('onl-search-title'), it.title, terms);
+    if (it.sub) body.createDiv({ cls: 'onl-search-sub', text: it.sub });
+    const r = { el: row, open: it.open };
+    const idx = this.results.length;
+    this.hookRow(row, r, idx);
+    this.results.push(r);
+  }
+
+  // 给一条结果接上鼠标：移动 → 选中它；按下 → 跳转（或展开）
+  hookRow(row, r, idx) {
+    // 鼠标真的移动到这一条上：只改哪一条是选中的，不滚动列表（以前会把露出一半的那条滚进来，按下和松开时鼠标底下就不是同一条了）
+    //   鼠标没动、是结果重画以后正好有一条落在鼠标底下 → 不算（以前算：鼠标停在结果区时打字，选中的变成鼠标底下那一条，回车跳到那一条，不是第一条）
+    //   怎么判断"真的动了"：和上一次记下的鼠标位置（mx、my）比；这个窗口里还没记过位置 → 只记下、不改选中
+    row.onmousemove = (e) => {
+      const moved = this.mx !== undefined && (e.screenX !== this.mx || e.screenY !== this.my);
+      this.mx = e.screenX; this.my = e.screenY;
+      if (moved && this.sel !== idx) this.select(idx, false);
+    };
+    // 鼠标左键一按下就跳转，不等松开：按下和松开之间列表重画了（正文结果是后补上来的）也不会丢掉这次点击
+    row.onmousedown = (e) => { if (e.button !== 0) return; e.preventDefault(); this.choose(r); };
+  }
+}
+
+// 把一行 Markdown 原文变成屏幕上看到的字，同时记下看到的每个字在原文里是第几个字
+// 返回 { text, map }：text 是看到的字，map[k] 是 text 里第 k 个字在原文 line 里的位置
+// 怎么变：
+//   图片、附件链接（![[图.png]]、![说明](图.png)）→ 整个去掉
+//   [[页|显示名]] → 显示名；[[页]] → 页
+//   [说明](网址) → 说明
+//   ** * ~~ == ` $ 这几种格式符号 → 去掉（_ 不去：代码名里常有，例 pack_replay_row）
+// 例："用 **重要性**采样，见 [[PPO|近端策略优化]]" → text "用 重要性采样，见 近端策略优化"
+function plainOf(line) {
+  let text = '', i = 0;
+  const map = [];
+  const keep = (from, to) => { for (let k = from; k < to; k++) { text += line[k]; map.push(k); } };
+  const re = /!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)|\[\[([^\]|]*)(?:\|([^\]]*))?\]\]|\[([^\]]*)\]\([^)]*\)|\*\*|~~|==|[*`$]/g;
+  let m;
+  while ((m = re.exec(line))) {
+    keep(i, m.index);
+    if (m[0].startsWith('[[')) {
+      // 显示名从哪里开始：有 | → 在 "[[页|" 后面；没有 → 在 "[[" 后面
+      const from = m.index + 2 + (m[2] != null ? m[1].length + 1 : 0);
+      keep(from, from + (m[2] != null ? m[2] : m[1]).length);
+    } else if (m[0].startsWith('[')) keep(m.index + 1, m.index + 1 + m[3].length);
+    i = m.index + m[0].length;
+  }
+  keep(i, line.length);
+  return { text, map };
+}
+
+// 和 plainOf 一样变成屏幕上看到的字，只是不记位置；整页先筛一遍、判断一行搜不搜得到时用（快）
+function plainText(text) {
+  return text
+    .replace(/!\[\[[^\]]*\]\]/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, '$2').replace(/\[\[([^\]]*)\]\]/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*|~~|==|[*`$]/g, '');
 }
 
 // 从一行很长的字里截出搜到的字前后一段，最长 80 个字；前后被截掉的地方加"…"

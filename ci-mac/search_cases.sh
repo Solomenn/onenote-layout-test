@@ -23,6 +23,18 @@ rows[450] = '这里是要找的目标词甲'
 open(sys.argv[1], 'w').write('\n'.join(rows) + '\n')
 PY
 printf '# 另一页\n\n另一页的正文\n' > "$V/笔记本/测试笔记本/第一章/另一页.md"
+# 格式页：加粗、链接显示名；一页 12 处"多处词丁"；满额页：1100 行都有"满额词戊"
+python3 - "$V/笔记本/测试笔记本/第一章" <<'PY'
+import sys, os
+d = sys.argv[1]
+rows = [f'格式页第 {i} 行。' for i in range(60)]
+rows[0] = '# 格式页'
+rows[20] = '这一行有 **重要性**采样 的说法'
+rows[30] = '见 [[另一页|近端策略优化]] 这一节'
+for k in range(12): rows[35 + k * 2] = f'多处词丁 第 {k + 1} 处'
+open(os.path.join(d, '格式页.md'), 'w').write('\n'.join(rows) + '\n')
+open(os.path.join(d, '满额页.md'), 'w').write('# 满额页\n' + '\n'.join(f'满额词戊 {i}' for i in range(1100)) + '\n')
+PY
 CFG="$HOME/Library/Application Support/obsidian"
 mkdir -p "$CFG"
 printf '{"vaults":{"0123456789abcdef":{"path":"%s","ts":%s000,"open":true}}}' "$V" "$(date +%s)" > "$CFG/obsidian.json"

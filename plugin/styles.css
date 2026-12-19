@@ -1280,6 +1280,10 @@ body.onl-tufte :is(.workspace-leaf-content[data-type="markdown"], .workspace-lea
 .onl-search-item.onl-search-hit { padding-left: 30px; padding-top: 4px; padding-bottom: 4px; }
 .onl-search-item.onl-search-hit .onl-search-pill { visibility: hidden; width: 0; margin: 0; }
 .onl-search-item.onl-search-hit .onl-search-title { font-size: 13px; color: var(--text-muted); }
+/* 正文里一页搜到超过 5 处时的"还有 N 处"那一行：字用强调色，看得出能点 */
+.onl-search-item.onl-search-more .onl-search-title { color: var(--text-accent); }
+/* 正文搜到的超过上限时，最后一行提示：不用"没有找到"那么大的上下空白 */
+.onl-search-empty.onl-search-note { padding: 10px 0; }
 
 /* ---------- 左栏顶上的选项：笔记本、资源库，和你新建的栏 ----------
    没选中：灰字；选中：深色字、字稍粗，下面一条紫线；拖着笔记本停在一个选项上（能放）→ 浅紫底 */
