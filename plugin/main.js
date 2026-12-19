@@ -3633,9 +3633,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const path = normalizePath(`${section.path}/${name}`);
     this.settings.tabbed[section.path] = true;
     this.saveSoon();
-    await this.app.vault.createFolder(path);
-    const sub = this.app.vault.getAbstractFileByPath(path);
-    await this.absorbLoose(section, sub);
+    // 从建文件夹到搬完页，这个分区记成"正在搬"（_fixing）：文件夹一建好标签栏就会重画，重画时 fixLoose 看到"有小节、又有散落页"会自己动手搬，两边抢着搬同一批页
+    this._fixing = this._fixing || new Set();
+    this._fixing.add(section.path);
+    let sub;
+    try {
+      await this.app.vault.createFolder(path);
+      sub = this.app.vault.getAbstractFileByPath(path);
+      await this.absorbLoose(section, sub);
+    } finally { this._fixing.delete(section.path); }
     await this.openHolder(sub);
   }
 
@@ -3667,7 +3673,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   谁调用：标签栏画到这个分区时（decorateView）、插件启动后把所有分区查一遍（checkAllLoose）、
   //           小节移进这个分区以后（moveSubTo）、合并分区以后（mergeSection）
   // 例：把小节"甲"（有页）移进分区"读书"，"读书"里散落着两页 → 两页搬进新建的小节"读书"，标签栏上是"读书""甲"
-  //   同一个分区正在搬 → 不重复搬
+  //   同一个分区正在搬（fixLoose 自己、或者 addSub 正在新建小节搬页）→ 不动手
   // 例：分区里散落着"主流大模型公司技术报告与论文清单"，还有一个空的小节"你" → 这一页搬进"你"，标签栏上只有"你"
   async fixLoose(section) {
     if (!this.isSection(section) || this.isNotebookItself(section)) return;
