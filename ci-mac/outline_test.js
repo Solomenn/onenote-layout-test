@@ -34,7 +34,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const html = await run(`return [...document.querySelectorAll('.fo-text')].map((x) => x.innerHTML)`);
   log('目录里每个标题的 HTML：' + JSON.stringify(html, null, 1));
   const colors = await run(`const m = document.querySelector('.fo-text mark'); const b = document.querySelector('.fo-text strong');
-    const body = document.querySelector('.workspace-leaf.mod-active .cm-content .cm-highlight') || document.querySelector('.workspace-leaf.mod-active .markdown-rendered mark');
+    const body = document.querySelector('.cm-highlight') || document.querySelector('.workspace-leaf.mod-active .markdown-rendered mark');
     return { 目录高亮底色: m && getComputedStyle(m).backgroundColor, 正文高亮底色: body && getComputedStyle(body).backgroundColor, 目录加粗字重: b && getComputedStyle(b).fontWeight, 目录普通字重: getComputedStyle(document.querySelectorAll('.fo-text')[3]).fontWeight }`);
   log('颜色和字重：' + JSON.stringify(colors));
   // 目录里的高亮底色被哪条样式定的：列出所有能套到它身上、写了 background 的样式

@@ -619,9 +619,9 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 .fo-arrow svg { width: 13px; height: 13px; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .fo-item.is-folded .fo-arrow svg { transform: rotate(-90deg); }
 .fo-text { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-/* 目录里标题的 **加粗**、==高亮==：和正文一样，高亮用 Obsidian 自己的高亮黄色 */
+/* 目录里标题的 **加粗**、==高亮==：和正文一样，高亮用 Obsidian 自己的高亮黄色（新版 Obsidian 叫 --highlight-background，旧版叫 --text-highlight-bg） */
 .fo-text strong { font-weight: var(--bold-weight, 700); }
-.fo-text mark { background: var(--text-highlight-bg); color: inherit; border-radius: 2px; padding: 0 1px; }
+.fo-text mark { background: var(--highlight-background, var(--text-highlight-bg)); color: inherit; border-radius: 2px; padding: 0 1px; }
 
 /* 子标题：高度在 0 和原来的高度之间过渡，子标题往右缩进 14 像素 */
 .fo-kids {
