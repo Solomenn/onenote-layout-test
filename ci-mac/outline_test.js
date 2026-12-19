@@ -38,6 +38,10 @@ const log = (s) => { lines.push(s); console.log(s); };
     return { 目录高亮底色: m && getComputedStyle(m).backgroundColor, 正文高亮底色: body && getComputedStyle(body).backgroundColor, 目录加粗字重: b && getComputedStyle(b).fontWeight, 目录普通字重: getComputedStyle(document.querySelectorAll('.fo-text')[3]).fontWeight }`);
   log('颜色和字重：' + JSON.stringify(colors));
   // 目录里的高亮底色被哪条样式定的：列出所有能套到它身上、写了 background 的样式
+  log('正文高亮用的样式：' + JSON.stringify(await run(`const m = document.querySelector('.cm-highlight') || document.querySelector('.markdown-rendered mark'); if (!m) return null; const out = [];
+    for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } for (const r of rules) { if (r.selectorText && r.style && (r.style.background || r.style.backgroundColor) && m.matches(r.selectorText)) out.push(r.selectorText + ' { ' + (r.style.background || r.style.backgroundColor) + ' }'); } }
+    const cs = getComputedStyle(m); return { 类名: m.className, 底色: cs.backgroundColor, 规则: out, 'text-highlight-bg': cs.getPropertyValue('--text-highlight-bg'), 'text-highlight-bg-rgb': cs.getPropertyValue('--text-highlight-bg-rgb'), 'text-highlight-bg-active': cs.getPropertyValue('--text-highlight-bg-active') }`)));
+  log('目录那一块在哪：' + JSON.stringify(await run(`const t = document.querySelector('.fo-text'); const chain = []; for (let e = t; e; e = e.parentElement) chain.push(e.tagName + '.' + [...e.classList].join('.')); return chain.slice(-6)`)));
   log('套到目录高亮上的 background 样式：' + JSON.stringify(await run(`const m = document.querySelector('.fo-text mark'); if (!m) return null; const out = [];
     for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } for (const r of rules) { if (r.selectorText && r.style && (r.style.background || r.style.backgroundColor) && m.matches(r.selectorText)) out.push(r.selectorText + ' { ' + (r.style.background || r.style.backgroundColor) + ' }'); } }
     return { 规则: out, 变量: getComputedStyle(m).getPropertyValue('--text-highlight-bg') }`)));
