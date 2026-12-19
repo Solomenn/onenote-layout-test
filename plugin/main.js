@@ -3052,6 +3052,14 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     try { await leaf.openFile(file); } finally { this.syncing = false; }
     await this.syncBookPane(leaf, file);
     this._openedLeaf = leaf; // openAt 用：在打开这一页的那个窗口里滚到那一行
+    // 这一页所在的分区（或小节）不是现在选中的 → 选中它：左栏、标签栏、右栏都换过去
+    //   例：右栏列着小节"乙"，从搜索结果（或者撤销删除）打开小节"甲"里的页 → 选中"甲"，右栏列"甲"里的页（以前右栏还停在"乙"）
+    //   从右栏点页（这一页本来就在选中的小节里）→ 什么都不改
+    const holder = this.holderOf(file);
+    if (holder && !this.isBookPage(file)) {
+      const sec = this.isSub(holder) ? holder.parent : holder;
+      if (this.settings.currentSection !== sec.path || this.holderFor(sec) !== holder) { this.setCurrent(holder); this.refresh(); }
+    }
     this.renderPageMarks(); // 右栏页列表的深色底换到这一页
     // rename 为 true（新建的页）→ 选中页标题里的整个名字，直接打字就是改名
     // 不用 Obsidian 自带的改名方式：路径栏藏起来以后，它会弹出一个英文的改名窗口
