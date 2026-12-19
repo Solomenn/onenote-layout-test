@@ -3587,6 +3587,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //     都没有 → 新页是空的
   //   例：在"1 引言"（原书 attention.pdf，页码 2-3）上点"添加页" → 无标题页.md 里写着 原书: "[[attention.pdf]]"、页码: 2-3
   async addPage(folder) {
+    // 给笔记本建页、笔记本里已经有分区（不是导入的书）→ 页不直接放在笔记本文件夹里，建在这个笔记本选中的分区（没选过 → 第一个分区）
+    if (this.isNotebookItself(folder) && !this.outlineOf(folder) && this.ordered(folder).length) {
+      const cur = this.currentSection();
+      folder = cur && cur.parent === folder ? cur : this.ordered(folder)[0];
+    }
     // 分区里有小节 → 页不直接放在分区里，建在这个分区选中的小节里（holderFor）
     if (this.isSection(folder) && this.shownSubs(folder).length) folder = this.holderFor(folder);
     const name = this.freeName(folder.path, '无标题页', '.md');
@@ -3657,9 +3662,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 分区 section 既有小节、又有散落的页（以前的版本留下的：那时新建小节不搬页，散落的页显示在"总述"标签下）→ 把散落的页搬进一个小节
   //   搬进哪个小节？
-  //     有空的小节（一页都没有）→ 最后一个空的小节（一般是最近新建的那个）
-  //     没有 → 第一个小节，搬进来的页排在最前面
-  //   谁调用：标签栏画到这个分区时（decorateView）、插件启动后把所有分区查一遍（checkAllLoose）
+  //     有空的小节（一页都没有）→ 最后一个空的小节（一般是最近新建的那个，或者刚移进来的空小节）
+  //     没有 → 新建一个和分区同名的小节，搬进去（不和已经有页的小节混在一起）
+  //   谁调用：标签栏画到这个分区时（decorateView）、插件启动后把所有分区查一遍（checkAllLoose）、
+  //           小节移进这个分区以后（moveSubTo）、合并分区以后（mergeSection）
+  // 例：把小节"甲"（有页）移进分区"读书"，"读书"里散落着两页 → 两页搬进新建的小节"读书"，标签栏上是"读书""甲"
   //   同一个分区正在搬 → 不重复搬
   // 例：分区里散落着"主流大模型公司技术报告与论文清单"，还有一个空的小节"你" → 这一页搬进"你"，标签栏上只有"你"
   async fixLoose(section) {
@@ -3671,7 +3678,14 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this._fixing.add(section.path);
     try {
       const empty = subs.filter((sub) => !this.pages(sub).length);
-      const target = empty.length ? empty[empty.length - 1] : subs[0];
+      let target = empty[empty.length - 1];
+      if (!target) {
+        const path = normalizePath(`${section.path}/${this.freeName(section.path, section.name, '')}`);
+        await this.app.vault.createFolder(path);
+        target = this.app.vault.getAbstractFileByPath(path);
+        // 新小节排在最前面
+        this.settings.order[section.path] = [path].concat((this.settings.order[section.path] || []).filter((x) => x !== path));
+      }
       const n = await this.absorbLoose(section, target);
       if (n === 1) new Notice(`已把 1 页搬进小节"${target.name}"`);
       // 你正在看的是这个分区：选中那个小节
@@ -3680,9 +3694,17 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.refresh();
   }
 
-  // 插件启动后把所有笔记本的所有分区查一遍（fixLoose），以前留下的"总述"一次清掉
+  // 插件启动后把所有笔记本查一遍，以前留下的两种"没有归属的页"一次清掉：
+  //   笔记本文件夹里直接放着页、同时又有分区（左栏多出一行和笔记本同名的分区）→ 这些页搬进一个和笔记本同名的真分区，排在最前面（convertToSectionNamed）
+  //   分区里既有小节、又有散落的页（标签栏上原来的"总述"）→ fixLoose
   async checkAllLoose() {
-    for (const nb of this.shownNotebooks()) for (const sec of this.shownSections(nb)) await this.fixLoose(sec);
+    for (const nb of this.shownNotebooks()) {
+      if (this.ordered(nb).length && this.nbLoose(nb).length) {
+        const folder = await this.convertToSectionNamed(nb, nb.name, true);
+        new Notice(`笔记本"${nb.name}"里直接放着的页已搬进分区"${folder.name}"`);
+      }
+      for (const sec of this.shownSections(nb)) await this.fixLoose(sec);
+    }
   }
 
   // 右键笔记本"新建小节"：小节只能建在普通分区里（笔记本里的子文件夹），所以先看这个笔记本里有几个普通分区（隐藏了的不算）
@@ -3712,14 +3734,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 在 notebook 这个笔记本里新建一个分区：先在左栏笔记本下面出现一个输入框（askSectionName），打名字按回车才建
   //   按 Esc、名字是空的 → 什么都不建，返回 null
-  //   建了 → 打开它（里面是空的，不建小节、不建页）；quiet 为真时不打开（接着要在里面建小节）；返回这个分区
+  //   建了 → 打开它（不建小节、不建页）；quiet 为真时不打开（接着要在里面建小节）；返回这个分区
+  //   笔记本文件夹里直接放着页吗（左栏显示成一个和笔记本同名的分区）？
+  //     有 → 这些页全部搬进新分区（convertToSectionNamed），和新建小节时搬分区里散落的页一样；同名的那一行分区就没了
+  //     没有 → 新分区是空的
   // 例：右键笔记本"面试"→ 新建分区 → 左栏"面试"下面多一行输入框 → 打"八股文"回车 → 有了 面试/八股文
   async addSection(notebook, quiet) {
     const name = await this.askSectionName(notebook);
     if (!name) return null;
-    const path = normalizePath(`${notebook.path}/${name}`);
-    await this.app.vault.createFolder(path);
-    const sec = this.app.vault.getAbstractFileByPath(path);
+    let sec;
+    if (this.nbLoose(notebook).length) sec = await this.convertToSectionNamed(notebook, name, false);
+    else {
+      const path = normalizePath(`${notebook.path}/${name}`);
+      await this.app.vault.createFolder(path);
+      sec = this.app.vault.getAbstractFileByPath(path);
+    }
     if (!quiet) await this.openSection(sec);
     else { this.setCurrent(sec); this.refresh(); }
     return sec;
@@ -3873,6 +3902,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return newPath;
   }
 
+  // 把小节 sub 移进分区 to；to 原来散落着页（没有小节）→ 移完 fixLoose 把这些页放进一个和 to 同名的新小节（sub 是空的时放进 sub）
+  async moveSubTo(sub, to) {
+    await this.moveInto(sub, to);
+    await this.fixLoose(to);
+  }
+
   // 把一串页（pages）都移进 target 这个文件夹（分区、小节或笔记本文件夹），一页一页移；已经在里面的跳过
   // 移完以后你还留在原来的分区（或小节），方便接着整理：
   //   移走的页里有你正打开着的那一页 → 正文换成原来那里紧挨着它的下一页（下面没有了就换成上一页）
@@ -3934,24 +3969,41 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 可选的 then：转完以后调用，传入新分区的文件夹；title：弹窗的标题
   convertToSection(nb, then, title) {
     new NameModal(this.app, title || '转成普通分区：新分区叫什么？', nb.name, async (name) => {
-      const st = this.settings;
-      const path = normalizePath(`${nb.path}/${this.freeName(nb.path, name, '')}`);
-      await this.app.vault.createFolder(path);
-      const folder = this.app.vault.getAbstractFileByPath(path);
-      const wasCurrent = st.currentSection === nb.path;
-      for (const pg of this.pages(nb)) await this.moveInto(pg, folder);
-      for (const key of ['pageOrder', 'colors', 'sectionSort', 'lastPage']) {
-        if (st[key][nb.path] === undefined) continue;
-        st[key][path] = st[key][nb.path];
-        delete st[key][nb.path];
-      }
-      st.order[nb.path] = [path].concat((st.order[nb.path] || []).filter((x) => x !== path));
-      if (wasCurrent) this.setCurrent(folder);
-      await this.save();
-      this.refresh();
+      const folder = await this.convertToSectionNamed(nb, name, true);
       new Notice(`已转成普通分区"${folder.name}"`);
       if (then) await then(folder);
     }).open();
+  }
+
+  // 不弹窗的"转成普通分区"：在笔记本 nb 里建一个叫 name 的分区，把笔记本文件夹里直接放着的页搬进去，返回这个分区
+  //   搬哪些页：nbLoose(nb)（导入的书的原书 PDF、书页不搬）
+  //   first 为 true → 新分区排在这个笔记本所有分区的最前面（原来那一行"和笔记本同名的分区"的位置）；false → 排在最后
+  //   页顺序、颜色、排序方式、上次打开的页、"你正在看这个分区"都改记到新分区上
+  async convertToSectionNamed(nb, name, first) {
+    const st = this.settings;
+    const path = normalizePath(`${nb.path}/${this.freeName(nb.path, name, '')}`);
+    await this.app.vault.createFolder(path);
+    const folder = this.app.vault.getAbstractFileByPath(path);
+    const wasCurrent = st.currentSection === nb.path;
+    for (const pg of this.nbLoose(nb)) await this.moveInto(pg, folder);
+    for (const key of ['pageOrder', 'colors', 'sectionSort', 'lastPage']) {
+      if (st[key][nb.path] === undefined) continue;
+      st[key][path] = st[key][nb.path];
+      delete st[key][nb.path];
+    }
+    const rest = (st.order[nb.path] || []).filter((x) => x !== path);
+    st.order[nb.path] = first ? [path].concat(rest) : rest.concat([path]);
+    if (wasCurrent) this.setCurrent(folder);
+    await this.save();
+    this.refresh();
+    return folder;
+  }
+
+  // 笔记本 nb 文件夹里直接放着的页（.md、.pdf，隐藏了的也算），按右栏的顺序
+  //   不算：导入的书、论文（笔记本里有 onl-outline.json）—— 这种笔记本最外层本来就放着原书 PDF 和书页，整个不动，返回空的
+  nbLoose(nb) {
+    if (this.outlineOf(nb)) return [];
+    return this.pages(nb).filter((f) => !this.isBookPdf(f) && !this.isBookPage(f));
   }
 
   // ---------- 自动编号 ----------
@@ -4221,10 +4273,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 把 from 这个分区里的页和小节全部移进 to 这个分区，然后删掉已经空了的 from 文件夹
+  //   from 是笔记本文件夹自己那个分区 → 只搬 nbLoose（导入的书的原书 PDF、书页不搬）
   // from 是笔记本文件夹自己那个分区时，只移页，不删文件夹（它下面的子文件夹是别的分区，不能搬）
+  //   to 里有小节 → from 的页放进 to 当前选中的小节（holderFor），不直接放在 to 里
+  //   搬完 to 里既有小节、又有散落的页（to 原来没有小节、from 带来了小节）→ fixLoose 把 to 自己的散落页放进空小节或和 to 同名的新小节
   async mergeSection(from, to) {
-    for (const page of this.pages(from)) await this.moveInto(page, to);
+    const pageTo = this.shownSubs(to).length ? this.holderFor(to) : to;
+    for (const page of (this.isNotebookItself(from) ? this.nbLoose(from) : this.pages(from))) await this.moveInto(page, pageTo);
     for (const sub of this.subs(from)) await this.moveInto(sub, to);
+    await this.fixLoose(to);
     // 直接问磁盘这个文件夹空了没有：刚移动完时 Obsidian 自己的文件列表可能还没更新
     if (!this.isNotebookItself(from)) {
       const left = await this.app.vault.adapter.list(from.path);
@@ -4240,7 +4297,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     for (const nb of this.shownNotebooks()) {
       const secs = this.shownSections(nb);
       // 笔记本里还没有直接放着的笔记时，sections() 不会列出笔记本自己；这里也把它列出来，可以把页直接放进笔记本文件夹
-      if (!secs.includes(nb)) out.push({ label: nb.name, folder: nb });
+      //   forPages 为 true（要放的是页）、笔记本里已经有分区 → 不列：页放进分区，不直接放在笔记本文件夹里
+      if (!secs.includes(nb) && (!forPages || !this.ordered(nb).length)) out.push({ label: nb.name, folder: nb });
       for (const s of secs) {
         // forPages 为 true（要放的是页）、这个分区里有小节 → 页只能放进小节，不列分区自己
         const subs = this.shownSubs(s);
@@ -4396,7 +4454,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }
     else if (own) add('移动到…', 'folder-input', null, '先转成普通分区');
     else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.moveInto(item, t)));
-    else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把小节"${item.name}"移动到哪个分区？`, (t) => this.moveInto(item, t)));
+    else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把小节"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
     else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
     if (kind === 'page') add('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
     if (own) add('创建副本', 'copy', null, '先转成普通分区');

@@ -18,6 +18,16 @@ printf '# 第二页\n\n正文\n' > "$V/笔记本/测试笔记本/第一章/第�
 mkdir -p "$V/笔记本/测试笔记本/第二章/甲" "$V/笔记本/测试笔记本/第二章/你"
 printf '# 散落页\n\n正文\n' > "$V/笔记本/测试笔记本/第二章/散落页.md"
 printf '# 甲里的页\n\n正文\n' > "$V/笔记本/测试笔记本/第二章/甲/甲里的页.md"
+# 笔记本"乙本"：直接放着"乙散页"，又有分区"乙一"（里面有一页）→ 启动后"乙散页"应搬进分区 乙本/乙本
+mkdir -p "$V/笔记本/乙本/乙一"
+printf '# 乙散页\n' > "$V/笔记本/乙本/乙散页.md"; printf '# 乙一的页\n' > "$V/笔记本/乙本/乙一/乙一的页.md"
+# 笔记本"丙本"：只直接放着"丙散页"，没有分区 → 启动后不动
+mkdir -p "$V/笔记本/丙本"; printf '# 丙散页\n' > "$V/笔记本/丙本/丙散页.md"
+# 分区"第三章"散落着"三散页"、没有小节；分区"第四章"有小节"丁"（里面有一页）；分区"第五章"散落着"五页"
+mkdir -p "$V/笔记本/测试笔记本/第三章" "$V/笔记本/测试笔记本/第四章/丁" "$V/笔记本/测试笔记本/第五章"
+printf '# 三散页\n' > "$V/笔记本/测试笔记本/第三章/三散页.md"
+printf '# 丁的页\n' > "$V/笔记本/测试笔记本/第四章/丁/丁的页.md"
+printf '# 五页\n' > "$V/笔记本/测试笔记本/第五章/五页.md"
 CFG="$HOME/Library/Application Support/obsidian"; mkdir -p "$CFG"
 printf '{"vaults":{"0123456789abcdef":{"path":"%s","ts":%s000,"open":true}}}' "$V" "$(date +%s)" > "$CFG/obsidian.json"
 /Applications/Obsidian.app/Contents/MacOS/Obsidian --remote-debugging-port=9222 > "$OUT/空小节-obsidian控制台.log" 2>&1 &

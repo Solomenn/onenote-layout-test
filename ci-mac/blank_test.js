@@ -98,6 +98,36 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 8. "移动到…"的目标里没有"第二章"本身（它有小节），有它的小节
   const targets = await run(`${P} return p.allSections(true).map((t) => t.label)`);
   check('8. 移动页时的目标：有小节的分区不列，只列它的小节', !targets.includes('测试笔记本 / 第二章') && targets.includes('测试笔记本 / 第二章 / 你'), targets);
+  const kids = (path) => run(`const f = app.vault.getAbstractFileByPath(${JSON.stringify(path)}); return f ? f.children.map((c) => c.name).sort() : null`);
+  const secNames = (nb) => run(`${P} return p.shownSections(app.vault.getAbstractFileByPath(${JSON.stringify(nb)})).map((x) => x.name)`);
+  // 9. 笔记本"乙本"：启动后直接放着的页搬进了同名真分区，排最前
+  let k = { 乙本: await kids('笔记本/乙本'), '乙本/乙本': await kids('笔记本/乙本/乙本'), 左栏分区: await secNames('笔记本/乙本') };
+  check('9. 笔记本里直接放着页又有分区：启动后搬进同名真分区、排最前', JSON.stringify(k) === JSON.stringify({ 乙本: ['乙一', '乙本'], '乙本/乙本': ['乙散页.md'], 左栏分区: ['乙本', '乙一'] }), k);
+  // 10. 笔记本"丙本"：启动后不动；新建分区"丙一" → "丙散页"搬进去
+  const before10 = await kids('笔记本/丙本');
+  run(`${P} p.addSection(app.vault.getAbstractFileByPath('笔记本/丙本')); return 1`);
+  await sleep(1000);
+  await send('Input.insertText', { text: '丙一' });
+  await key('Enter', 'Enter', 13);
+  await sleep(2500);
+  k = { 启动后: before10, 新建分区后: await kids('笔记本/丙本'), 丙一: await kids('笔记本/丙本/丙一'), 左栏分区: await secNames('笔记本/丙本') };
+  check('10. 只直接放着页的笔记本：启动后不动；新建分区后页搬进新分区', JSON.stringify(k) === JSON.stringify({ 启动后: ['丙散页.md'], 新建分区后: ['丙一'], 丙一: ['丙散页.md'], 左栏分区: ['丙一'] }), k);
+  // 11. 把有页的小节"丁"移进散落着"三散页"的"第三章"
+  await run(`${P} await p.moveSubTo(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第四章/丁'), app.vault.getAbstractFileByPath('笔记本/测试笔记本/第三章')); return 1`);
+  await sleep(2000);
+  k = { 第三章: await kids('笔记本/测试笔记本/第三章'), 丁: await kids('笔记本/测试笔记本/第三章/丁'), 同名小节: await kids('笔记本/测试笔记本/第三章/第三章') };
+  check('11. 小节"丁"移进散落着页的分区：散落页放进同名新小节，不和"丁"混', JSON.stringify(k) === JSON.stringify({ 第三章: ['丁', '第三章'], 丁: ['丁的页.md'], 同名小节: ['三散页.md'] }), k);
+  // 12. 合并分区"第五章"到"第二章"（有小节）：页放进第二章选中的小节
+  await run(`${P} await p.mergeSection(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第五章'), app.vault.getAbstractFileByPath('笔记本/测试笔记本/第二章')); return 1`);
+  await sleep(2000);
+  k = { 第二章: await kids('笔记本/测试笔记本/第二章'), 甲: await kids('笔记本/测试笔记本/第二章/甲'), 你: await kids('笔记本/测试笔记本/第二章/你'), 第五章还在: !!(await kids('笔记本/测试笔记本/第五章')) };
+  check('12. 合并分区到有小节的分区：页放进选中的小节，不散落', JSON.stringify(k.第二章) === '["你","甲"]' && (k.甲.includes('五页.md') || k.你.includes('五页.md')) && !k.第五章还在, k);
+  // 13. 右键笔记本"测试笔记本"→ 新建页：建在选中的分区（第二章，有小节 → 选中的小节）里
+  await run(`${P} p.setCurrent(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第二章/甲')); await p.addPage(app.vault.getAbstractFileByPath('笔记本/测试笔记本')); return 1`);
+  await sleep(2000);
+  s = await look();
+  k = { 开着: s.开着, 笔记本最外层: (await kids('笔记本/测试笔记本')).filter((x) => x.endsWith('.md')) };
+  check('13. 右键笔记本新建页：建在选中的分区的选中小节里', /测试笔记本\/第二章\/甲\/无标题页( 2)?\.md$/.test(k.开着) && k.笔记本最外层.length === 0, k);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
   fs.writeFileSync(`${out}/空小节-结果.txt`, lines.join('\n') + '\n');
