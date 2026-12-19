@@ -44,37 +44,60 @@ const log = (s) => { lines.push(s); console.log(s); };
     return { 开着: leaf.view.file && leaf.view.file.path, 标签: [...el.querySelectorAll('.onl-tab[data-path]')].map((t) => t.textContent + (t.classList.contains('is-active') ? '(选中)' : '')),
       空白页: cover ? cover.querySelector('.onl-blank-text').textContent : null, 光标在正文里: el.contains(document.activeElement) && !!document.activeElement.closest('.cm-editor'),
       右栏: [...document.querySelectorAll('.onl-pages .onl-page-item')].map((x) => x.textContent.trim()) }`);
-  const shot = (name) => execSync(`screencapture -x "${out}/空小节-${name}.png"`);
+  const shot = (name) => execSync(`screencapture -x "${out}/删除-${name}.png"`);
   const results = [];
   const check = (name, ok, s) => { results.push(ok); log(`${ok ? '对' : '不对'}  ${name}：${JSON.stringify(s)}`); };
 
   const SEC = '笔记本/测试笔记本/第一章';
-  const show = async (label) => { const s = await look(); log(label + '：' + JSON.stringify({ ...s, 提示: [...document.querySelectorAll('.notice')].map((n) => n.textContent) })); };
   const notices = () => run(`return [...document.querySelectorAll('.notice')].map((n) => n.textContent)`);
-  // 甲：分区"第一章"里小节"甲"有 第一页、第二页、第三页；小节"乙"有一页
+  const kids = (path) => run(`const f = app.vault.getAbstractFileByPath(${JSON.stringify(path)}); return f ? f.children.map((c) => c.name).sort() : null`);
+  const undo = async () => { const ok = await click(`[...document.querySelectorAll('.notice .onl-undo')].pop()`); await sleep(3500); return ok; };
+  // 分区"第一章"：小节"甲"有 第一页、第二页、第三页；小节"乙"有一页
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${SEC}/甲/第二页.md')); return 1`);
   await sleep(2500);
-  log('开始：' + JSON.stringify(await look()));
-  // 1. 删掉正开着的"第二页"
+  // 1. 删掉正开着的"第二页" → 开着"第三页"，提示里有"撤销"
   await run(`${P} await p.remove(app.vault.getAbstractFileByPath('${SEC}/甲/第二页.md'), '页'); return 1`);
-  await sleep(2000);
-  log('1. 删掉正开着的页以后：' + JSON.stringify({ ...(await look()), 提示: await notices() })); shot('看-1-删开着的页');
-  // 2. 打开第一页，删掉整个小节"甲"
+  await sleep(1500);
+  let s = await look(); let nt = await notices(); shot('1-删开着的页');
+  check('1. 删掉正开着的页：换成下面那一页，提示里有撤销', /甲\/第三页\.md$/.test(s.开着) && nt.some((x) => x.includes('已删除页"第二页"') && x.includes('撤销')) && JSON.stringify(await kids(SEC + '/甲')) === '["第一页.md","第三页.md"]', { ...s, 提示: nt });
+  // 2. 点撤销 → 第二页回来并打开
+  await undo();
+  s = await look();
+  check('2. 点撤销：第二页回到"甲"里并重新打开', /甲\/第二页\.md$/.test(s.开着) && JSON.stringify(await kids(SEC + '/甲')) === '["第一页.md","第三页.md","第二页.md"]', { ...s, 甲: await kids(SEC + '/甲') });
+  // 3. 开着"第一页"，删掉整个小节"甲" → 换到小节"乙"
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${SEC}/甲/第一页.md')); return 1`);
-  await sleep(2000);
+  await sleep(1500);
   await run(`${P} await p.remove(app.vault.getAbstractFileByPath('${SEC}/甲'), '小节'); return 1`);
   await sleep(2000);
-  log('2. 删掉正开着的小节以后：' + JSON.stringify({ ...(await look()), 提示: await notices() })); shot('看-2-删开着的小节');
-  // 3. 建小节"丙"，改名成"乙"（旁边已经有"乙"）
-  await run(`await app.vault.createFolder('${SEC}/丙'); return 1`);
-  await sleep(1000);
-  const r = await run(`try { await app.fileManager.renameFile(app.vault.getAbstractFileByPath('${SEC}/丙'), '${SEC}/乙'); return '改名成功'; } catch (e) { return '改名出错：' + (e && e.message); }`);
-  await sleep(1000);
-  log('3. 小节"丙"改名成已有的"乙"：' + r + '；提示 ' + JSON.stringify(await notices()) + '；分区里 ' + JSON.stringify(await run(`return app.vault.getAbstractFileByPath('${SEC}').children.map((c) => c.name)`)));
-  // 4. 回收站设置
-  log('4. Obsidian 的删除设置 trashOption：' + JSON.stringify(await run(`return app.vault.getConfig('trashOption')`)));
+  s = await look(); shot('3-删开着的小节');
+  check('3. 删掉正开着的小节：换到旁边的小节"乙"', /乙\/乙的页\.md$/.test(s.开着) && JSON.stringify(s.标签) === '["乙(选中)"]', s);
+  // 4. 撤销 → "甲"连同三页回来，开着第一页
+  await undo();
+  s = await look();
+  check('4. 撤销删小节：甲和三页回来，重新打开第一页', /甲\/第一页\.md$/.test(s.开着) && JSON.stringify(await kids(SEC + '/甲')) === '["第一页.md","第三页.md","第二页.md"]' && s.标签.includes('甲(选中)'), { ...s, 甲: await kids(SEC + '/甲') });
+  // 5. 开着"乙的页"（乙里只有这一页），删掉它 → 正文是空白页"「乙」里还没有页"，不是 Obsidian 的空标签页
+  await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${SEC}/乙/乙的页.md')); return 1`);
+  await sleep(1500);
+  await run(`${P} await p.remove(app.vault.getAbstractFileByPath('${SEC}/乙/乙的页.md'), '页'); return 1`);
+  await sleep(2000);
+  const cover = await run(`const c = document.querySelector('.onl-blank-cover .onl-blank-text'); return c && c.textContent`);
+  shot('5-删掉小节里最后一页');
+  check('5. 删掉小节里最后一页：正文是空白页', cover === '「乙」里还没有页', { 空白页: cover, 标签: (await look()).标签 });
+  // 6. 10 秒没撤销 → .trash 里不留（设置是系统废纸篓）
+  await sleep(10000);
+  const left6 = await run(`const a = app.vault.adapter; return (await a.exists('.trash')) ? (await a.list('.trash')).files : []`);
+  check('6. 10 秒没撤销：照设置挪进系统废纸篓，.trash 里不留', left6.length === 0, { '.trash 里': left6, 设置: await run(`return app.vault.getConfig('trashOption')`) });
+  // 7. 把小节"甲"改名成"乙"（"乙"已经有了）
+  await run(`${P} p.rename(app.vault.getAbstractFileByPath('${SEC}/甲')); return 1`);
+  await sleep(800);
+  await run(`const i = document.querySelector('.modal .onl-input'); i.value = '乙'; return 1`);
+  await key('Enter', 'Enter', 13);
+  await sleep(1200);
+  const m7 = { 提示: await notices(), 改名框还在: await run(`const i = document.querySelector('.modal .onl-input'); return i ? i.value : null`), 分区里: await kids(SEC) };
+  shot('7-改名重名');
+  check('7. 改名成已有的名字：提示、改名框留着', m7.提示.some((x) => x.includes('这里已经有叫"乙"的小节了')) && m7.改名框还在 === '乙' && JSON.stringify(m7.分区里) === '["乙","甲"]', m7);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
-  fs.writeFileSync(`${out}/观察-结果.txt`, lines.join('\n') + '\n');
+  fs.writeFileSync(`${out}/删除-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);
 })();

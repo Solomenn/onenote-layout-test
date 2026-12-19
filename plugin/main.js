@@ -3576,6 +3576,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }
     this._flip = null; // 没走到 openPage（一页都没有）时也清掉，免得下次换页响成分区的声音
     this.refresh();
+    // 正文那个窗口里不是笔记（比如开着的页刚被删掉，成了 Obsidian 的空标签页）→ decorateAll 不会管它，这里直接盖空白页
+    if (!target && this.emptyLeaf && this.emptyLeaf.view && !(this.emptyLeaf.view instanceof MarkdownView)) this.applyBlank(this.emptyLeaf.view);
   }
 
   // 在 folder（分区或小节文件夹）里新建一页"无标题页"，打开它，并选中标题方便直接改名
@@ -3872,20 +3874,122 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }).open();
   }
 
-  rename(item) {
+  // 改名：弹窗里改好按回车
+  //   同一个文件夹里已经有这个名字（大小写不同也算，Mac 的文件系统不分大小写）→ 不改，提示"已经有叫…的小节了"，改名框重新弹出来，里面是你刚打的名字
+  // 例：分区里有小节"乙"，把小节"丙"改成"乙" → 提示"这里已经有叫"乙"的小节了，换个名字"，改名框里是"乙"
+  rename(item, value) {
     const isFile = item instanceof TFile;
-    new NameModal(this.app, '重命名', isFile ? item.basename : item.name, async (name) => {
+    const word = isFile ? '页' : this.isSub(item) ? '小节' : item.parent === this.root() ? '笔记本' : '分区';
+    new NameModal(this.app, '重命名', value || (isFile ? item.basename : item.name), async (name) => {
       const parent = item.parent.path === '/' ? '' : item.parent.path + '/';
-      await this.app.fileManager.renameFile(item, normalizePath(parent + name + (isFile ? '.' + item.extension : '')));
+      const path = normalizePath(parent + name + (isFile ? '.' + item.extension : ''));
+      if (path === item.path) return;
+      const clash = item.parent.children.find((c) => c !== item && c.name.toLowerCase() === path.split('/').pop().toLowerCase());
+      if (clash) { new Notice(`这里已经有叫"${name}"的${word}了，换个名字`); this.rename(item, name); return; }
+      await this.app.fileManager.renameFile(item, path);
     }).open();
   }
 
-  // 删除页、小节、分区、笔记本：不问，直接移到废纸篓（Obsidian 设置里选的那个：系统废纸篓或者笔记库的 .trash），右上角提示一句
+  // 删除页、小节、分区、笔记本：不问，右上角提示一句，提示里有"撤销"按钮（照 OneNote：删了不问，删错了按撤销）
+  //   item 是笔记本文件夹、what 是"分区"（右键笔记本文件夹自己那个分区 → 删除分区）→ 删的是笔记本文件夹里直接放着的页（nbLoose），不删笔记本
+  //   删之前：删的东西里有你正开着的那一页 → 先换一页开着（nextAfterRemove），正文不会变成 Obsidian 的空标签页
+  //   删的时候：先放进笔记库的 .trash 文件夹；10 秒里点"撤销" → 搬回原来的路径，置顶、阅读位置、便笺颜色和大小也放回去，原来开着的那一页重新打开
+  //   10 秒到了没撤销 → 照 Obsidian 设置里的"删除文件"处理：系统废纸篓 → 从 .trash 挪进系统废纸篓；永久删除 → 从 .trash 删掉；.trash 文件夹 → 留着
+  // 例：正开着小节"甲"里的"第二页"，右键它删除 → 正文换成"第三页"，右上角"已删除页"第二页" 撤销"；点撤销 → "第二页"回到"甲"里并重新打开
   async remove(item, what) {
-    const name = item.name.replace(/\.md$/, '');
-    if (this.app.fileManager.trashFile) await this.app.fileManager.trashFile(item);
-    else await this.app.vault.trash(item, true);
-    new Notice(`已把${what}"${name}"移到废纸篓`);
+    const items = this.isNotebookItself(item) && what === '分区' ? this.nbLoose(item) : [item];
+    if (!items.length) return;
+    const name = items.length === 1 ? items[0].name.replace(/\.md$/, '') : `${items.length} 页`;
+    await this.trashWithUndo(items, `已删除${items.length === 1 ? what : ''}"${name}"`);
+  }
+
+  // 把 items（文件或文件夹，都在笔记库里）删掉，带撤销：remove 和多选删除页都走这里；msg 是右上角那句话
+  async trashWithUndo(items, msg) {
+    const adapter = this.app.vault.adapter;
+    const st = this.settings;
+    const active = this.app.workspace.getActiveFile();
+    const wasOpen = active && items.some((it) => active === it || active.path.startsWith(it.path + '/')) ? active.path : null;
+    // 置顶、阅读位置、便笺颜色和大小：删除时会被清掉（vault 的 delete 事件），先记下来，撤销时放回去
+    const under = (p) => items.some((it) => p === it.path || p.startsWith(it.path + '/'));
+    const keep = { pinned: st.pinned.filter((x) => under(x.path)), readPos: {}, stickyColors: {}, stickySizes: {} };
+    for (const k of ['readPos', 'stickyColors', 'stickySizes']) for (const [pth, v] of Object.entries(st[k] || {})) if (under(pth)) keep[k][pth] = v;
+    // 先换一页开着；没有别的页能换 → blank 是删完要显示空白页的那个文件夹
+    const blank = wasOpen ? await this.nextAfterRemove(items, active) : null;
+    // 放进 .trash：Obsidian 会自己起名（重名时加编号），所以删之前、删之后各列一次 .trash，多出来的就是刚放进去的
+    const list = async () => ((await adapter.exists('.trash')) ? (await adapter.list('.trash')) : { files: [], folders: [] });
+    const moved = [];
+    for (const it of items) {
+      const from = it.path;
+      const before = await list();
+      const had = new Set(before.files.concat(before.folders));
+      await this.app.vault.trash(it, false);
+      const after = await list();
+      const to = after.files.concat(after.folders).find((x) => !had.has(x));
+      moved.push({ from, to });
+    }
+    this.refresh();
+    // 删的是正开着的、又没有别的页能换 → 正文是空白页
+    if (blank) await this.openHolder(blank);
+    let undone = false;
+    const frag = createFragment((f) => {
+      f.appendText(msg + '  ');
+      const b = f.createEl('button', { text: '撤销', cls: 'onl-undo' });
+      b.onclick = async () => {
+        if (undone) return;
+        undone = true;
+        notice.hide();
+        for (const m of moved) if (m.to && !(await adapter.exists(m.from))) await adapter.rename(m.to, m.from);
+        st.pinned = st.pinned.concat(keep.pinned.filter((x) => !st.pinned.some((y) => y.path === x.path)));
+        for (const k of ['readPos', 'stickyColors', 'stickySizes']) st[k] = Object.assign(st[k] || {}, keep[k]);
+        await this.save();
+        // 等 Obsidian 看到搬回来的文件（最多 3 秒），再打开原来那一页
+        for (let i = 0; i < 30 && wasOpen && !this.app.vault.getAbstractFileByPath(wasOpen); i++) await new Promise((r) => setTimeout(r, 100));
+        const back = wasOpen && this.app.vault.getAbstractFileByPath(wasOpen);
+        if (back instanceof TFile) await this.openPage(back);
+        this.refresh();
+        new Notice('已撤销删除');
+      };
+    });
+    const notice = new Notice(frag, 10000);
+    window.setTimeout(async () => {
+      if (undone) return;
+      undone = true;
+      const opt = this.app.vault.getConfig('trashOption');
+      for (const m of moved) {
+        if (!m.to || !(await adapter.exists(m.to))) continue;
+        try {
+          if (opt === 'system' && adapter.trashSystem) await adapter.trashSystem(m.to);
+          else if (opt === 'none') { if ((await adapter.stat(m.to)).type === 'folder') await adapter.rmdir(m.to, true); else await adapter.remove(m.to); }
+        } catch (e) { console.warn('OneNote 布局：清理 .trash 失败', m.to, e); }
+      }
+    }, 10000);
+  }
+
+  // 删掉的东西里有你正开着的那一页（active）时，先换一页开着；在 trashWithUndo 里、真正删之前调用
+  //   删的是页 → 右栏里它下面那一页（下面没有就上面那一页）；这个文件夹里不剩页了 → 返回这个文件夹，删完显示空白页
+  //   删的是小节 → 旁边的小节（右边没有就左边）；一个小节都不剩 → 返回分区，删完显示空白页
+  //   删的是分区 → 同一个笔记本里旁边的分区；一个都不剩 → 不换
+  //   删的是笔记本 → 不换
+  //   换好了、或者不换 → 返回 null
+  async nextAfterRemove(items, active) {
+    const gone = (f) => items.some((it) => f === it || f.path.startsWith(it.path + '/'));
+    const it = items.find((x) => active === x || active.path.startsWith(x.path + '/'));
+    const pick = (list, cur) => { const i = list.indexOf(cur); return list.slice(i + 1).find((x) => !gone(x)) || list.slice(0, Math.max(i, 0)).reverse().find((x) => !gone(x)) || null; };
+    if (it instanceof TFile) {
+      const next = pick(this.shownPages(it.parent), it);
+      if (next) { await this.openPage(next); return null; }
+      return it.parent;
+    }
+    if (this.isSub(it)) {
+      const next = pick(this.shownSubs(it.parent), it);
+      if (next) { await this.openHolder(next); return null; }
+      return it.parent;
+    }
+    if (this.isSection(it) && !this.isNotebookItself(it)) {
+      const next = pick(this.shownSections(it.parent), it);
+      if (next) await this.openSection(next);
+    }
+    return null;
   }
 
 
@@ -4496,7 +4600,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 6. 删除
     m.addSeparator();
     m.addItem((i) => {
-      if (own) { i.setTitle('删除分区（先转成普通分区）').setIcon('trash'); if (i.setDisabled) i.setDisabled(true); return; }
+      // 笔记本文件夹自己那个分区（笔记本里直接放着页）→ 删的是这几页，笔记本还在（见 remove）
       i.setTitle(`删除${word}`).setIcon('trash').onClick(() => this.remove(item, word));
       if (i.setWarning) i.setWarning(true);
     });
@@ -4561,13 +4665,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       m.addSeparator();
       m.addItem((i) => i.setTitle(`隐藏这 ${n} 页`).setIcon('eye-off').onClick(() => { for (const pg of selected) this.setHidden('page', pg, true); }));
       m.addItem((i) => {
-        i.setTitle(`删除这 ${n} 页`).setIcon('trash').onClick(async () => {
-          for (const pg of selected) {
-            if (this.app.fileManager.trashFile) await this.app.fileManager.trashFile(pg);
-            else await this.app.vault.trash(pg, true);
-          }
-          new Notice(`已把 ${n} 页移到废纸篓`);
-        });
+        i.setTitle(`删除这 ${n} 页`).setIcon('trash').onClick(() => this.trashWithUndo(selected, `已删除 ${n} 页`));
         if (i.setWarning) i.setWarning(true);
       });
       m.showAtMouseEvent(evt);
