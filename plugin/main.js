@@ -112,10 +112,10 @@ const DEFAULT_SETTINGS = {
   outlineWidth: null,   // 悬浮目录面板多宽（像素）：null 表示默认 280；拖面板的左右边或四个角时改
   pdfOutlinePos: null,  // PDF 窗口的悬浮目录放在哪里：和 outlinePos 一样，只是 PDF 窗口单独记一个（读书时左 PDF、右笔记两个目录可以各放各的）
   pdfHighlights: {},    // PDF 里单独的高亮（不写进笔记）：PDF 文件路径 → [{ id, page: 第几页, sel: [起始段号, 段内第几个字, 结束段号, 段内第几个字], color: 'yellow' 等, text: 那段字 }]
+  pdfNotes: {},        // PDF 页面上的便笺（文字框、贴进来的图片）：PDF 文件路径 → [{ id, page: 第几页（从 1 数）, kind: 'text' 或 'image', x, y: 左上角离这一页左上角多远（PDF 点）, w: 宽（点）, h: 高（点；文字框的字多了会比这个高）, text: 文字框里的字, color: 颜色（STICKY_COLORS 里第几个，默认 0 黄色）, fs: 字号（点，默认 10.5）, src: 图片在笔记库里的路径 }]
   hlColor: 'yellow',
   lastExcerptPath: '',  // 上次"链接到笔记"写进的是哪篇笔记（路径）：PDF 旁边没开着笔记、又不是导入的书时，写进这一篇的最后    // 右键"高亮"用的颜色：上次在"高亮颜色"里选的那个
-  newPdfReader: true,   // 打开 PDF 时用新阅读器（PdfiumView）；false = 用 Obsidian 自带的阅读器（pdf.js）
-  pvTool: 'hand',       // 新阅读器里左键按下去：'hand' 拖动页面（默认），'select' 选字
+  pvTool: 'hand',       // 新阅读器里左键按下去：'hand' 拖动页面（默认），'select' 选字，'marker' 荧光笔
   outlineWinPinned: true, // 目录小窗口的图钉：true（默认）= 一直在所有窗口最前面、不会自动隐藏；false = 和 Obsidian 同一层，焦点离开 Obsidian 时隐藏
   outlinePdfWinSize: null, // PDF 目录单独小窗口的大小，和 outlineWinSize 一样，只是 PDF 的目录小窗口单独记
   outlineLastPath: '',  // 笔记目录小窗口上次显示的是哪篇笔记（路径）：Obsidian 刚启动、看得见的窗口里没有笔记时，显示这一篇的目录
@@ -127,6 +127,7 @@ const DEFAULT_SETTINGS = {
   sectionSort: {},      // 分区文件夹路径 → 这个分区自己的页排序方式（'manual' / 'created' / 'name'）；没设过就用上面的 sort
   bookFollow: false,    // 读书时左边 PDF 翻到下一节，右边的笔记跟着换成那一节
   pdfZoom: null,        // 论文资源库里 PDF 的放大比例（全局记一个，所有笔记本共用）：null = 没记，按 Obsidian 默认的"适合宽度"；其它的值就是 pdf.js 的 currentScaleValue（例 1.5、'page-width'）；见 applyGlobalPdfZoom
+  readPos: {},          // 文件路径 → 上次看到哪里（笔记：屏幕最上面第几行；PDF：第几页、这一页几分之几处、缩放），见 rememberPos
   pdfPlace: {},         // 笔记本路径 → {page, scale, ratio}：点笔记里的 PDF 链接重新打开时接着上次看的位置
 };
 
@@ -228,7 +229,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.repairMainTabs(), 800));
     // 新阅读器开着时：界面摆好 3 秒后在后台先备好一个引擎线程，第一次打开 PDF 也不用等引擎启动（见 takePdfWorker）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => {
-      if (this.settings.newPdfReader === false) return;
       const pool = (this._pdfPool = this._pdfPool || []);
       if (!pool.length) pool.push(this.newPdfWorker());
     }, 3000));
@@ -308,6 +308,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerView(OUTLINE_PDF_VIEW, (leaf) => new OutlineWindowView(leaf, this, 'pdf'));
     this.registerView(PDFIUM_VIEW, (leaf) => new PdfiumView(leaf, this));
     this.applyPdfReader();
+    // 上次关 Obsidian 时开着的 PDF 窗口要等界面恢复好才有：那时再查一遍，Obsidian 自带阅读器的窗口换成新阅读器
+    this.app.workspace.onLayoutReady(() => this.applyPdfReader());
     this.register(() => { const vr = this.app.viewRegistry; if (vr && vr.typeByExtension && vr.typeByExtension.pdf === PDFIUM_VIEW) vr.typeByExtension.pdf = 'pdf'; });
     // 打开一篇笔记：它在笔记本里 → 左栏换到这个笔记本所在的那一栏，并记下这一页（存进设置，重开 Obsidian 也记得）；
     // 不在任何笔记本里 → 左栏不换边，也记下这一页
@@ -375,8 +377,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       name: '插入画板',
       editorCallback: (editor, view) => this.insertBoard(editor, view),
     });
+    this.watchMdPos();   // 记住每篇笔记看到哪里，下次打开翻回去（PDF 的在 PdfiumView 里记）
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
+      // 笔记正文里右键（主窗口、便笺都是）→ 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这篇笔记所在的文件夹、选中它的 .md 文件
+      if (view && view.file && Platform.isDesktopApp) {
+        menu.addItem((i) => i.setTitle(Platform.isMacOS ? '在访达中显示' : '在资源管理器中显示').setIcon('folder-open').onClick(() => this.showInSystem(view.file)));
+      }
+      // 这篇笔记是某个分区里的一页 → 菜单最后加一项，标题是这一页的名字，鼠标移上去展开的二级菜单和页列表里右键这一页一样
+      //   （新建页、置顶、在新标签页中打开、重命名、移动到、导出为 PDF、删除页……）
+      // 例：正文里右键"测试页" → 最后一项"测试页 ›" → 导出为 PDF…
+      if (view && view.file && view.file.extension === 'md' && this.sectionOf(view.file)) {
+        const page = view.file;
+        menu.addSeparator();
+        this.addSubmenu(menu, page.basename, 'file-text', null, (sub) => this.itemMenu(null, 'page', page, null, sub));
+      }
     }));
     this.addCommand({
       id: 'global-search',
@@ -687,7 +702,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 在 win 这个桌面小窗口的最上面放一条便笺样子的细条：左边 +，右边 ⋯ 和 ×，空白处按住能拖动窗口
   // 鼠标不在窗口里时细条透明、按钮藏起来，位置不变；什么时候显示由 watchTopBar 决定；要不要用细条由 updateStickyBars 决定
-  // + ：先写标题（askStickyTitle），在这张便笺的笔记所在的文件夹里新建一篇，在旁边开一张卡片
+  // + ：马上新建一篇空白笔记（newStickyNote），不问标题，在这张便笺旁边开一张卡片
   // ⋯ ：便笺菜单（openStickyMenu）
   // × ：关掉这个桌面小窗口
   addStickyBar(win) {
@@ -703,7 +718,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       bar.appendChild(b);
       return b;
     };
-    addButton('plus', '新建', () => this.askStickyTitle(win));
+    addButton('plus', '新建', () => this.newStickyNote(win));
     const space = doc.createElement('div');
     space.className = 'onl-sticky-space';
     bar.appendChild(space);
@@ -737,7 +752,29 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.register(() => { bar.remove(); if (!win.closed) doc.body.removeClass('onl-sticky'); });
   }
 
-  // 点 + 时调用：在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题
+  // 点 + 时调用：照 Windows 便笺，马上新建一篇空白笔记，不问标题
+  // 笔记放在 win 这张便笺的笔记所在的文件夹里，名字先叫"未命名"（重名的后面加编号："未命名 2"）
+  // 在 win 这张卡片右下 24 像素的地方开出新卡片，光标放进笔记的标题里、"未命名"全选：直接打字就换成你写的标题
+  async newStickyNote(win) {
+    if (this._newingSticky) return;
+    this._newingSticky = true;
+    window.setTimeout(() => { this._newingSticky = false; }, 800);
+    const cur = this.stickyPath(win) || '';
+    const dir = cur.includes('/') ? cur.slice(0, cur.lastIndexOf('/')) : '';
+    const name = this.freeName(dir || '/', '未命名', '.md');
+    const file = await this.app.vault.create(normalizePath((dir ? dir + '/' : '') + name + '.md'), '');
+    const leaf = await this.openDesktopCard(file, win.screenX + 24, win.screenY + 24);
+    // 新窗口里的笔记标题（Obsidian 的 inlineTitleEl）：放光标、全选
+    window.setTimeout(() => {
+      const t = leaf && leaf.view && leaf.view.inlineTitleEl;
+      if (!t) return;
+      t.focus();
+      const sel = t.ownerDocument.getSelection(), r = t.ownerDocument.createRange();
+      r.selectNodeContents(t); sel.removeAllRanges(); sel.addRange(r);
+    }, 400);
+  }
+
+  // （不再用）在 win 这张卡片最上面盖一个输入框，光标放在里面，输入新卡片的标题
   // 按回车，框里写了字吗？
   //   写了 → 在这张便笺的笔记所在的文件夹里，用这个标题新建一篇笔记（重名的后面加编号），在这张卡片右下 24 像素的地方开新卡片，输入框关掉
   //   没写 → 什么都不做，继续等你写
@@ -907,6 +944,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   applyDerivedWindow(win, derived) {
     const ew = win && !win.closed && win.electronWindow;
     if (!ew || typeof ew.setMaximizable !== 'function') return;
+    // 布局每变一次就会调到这里：和上次一样就不再问系统（每问一次都要等一个来回）
+    // WindowTabs 之后又把它收进组了 → 最多 5 秒后的下一次再放出来
+    if (win.onlDerivedSet === derived && Date.now() - (win.onlDerivedAt || 0) < 5000) return;
+    win.onlDerivedSet = derived; win.onlDerivedAt = Date.now();
     try {
       if (ew.isMinimizable() === derived) ew.setMinimizable(!derived);
       if (ew.isMaximizable() === derived) ew.setMaximizable(!derived);
@@ -925,6 +966,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   fitStickyToScreen(win, path) {
     const ew = win && !win.closed && win.electronWindow;
     if (!ew) return;
+    // 布局每变一次就会调到这里，每次要问系统好几个来回 → 每个窗口 3 秒内最多量一次
+    if (Date.now() - (win.onlFitAt || 0) < 3000) return;
+    win.onlFitAt = Date.now();
     try {
       const remote = win.electron.remote;
       const disp = remote.screen.getDisplayMatching(ew.getBounds());
@@ -1154,6 +1198,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (isPopout) {
       this.registerDomEvent(doc, 'mousedown', () => { if (active() && sticky()) { window.clearTimeout(hideTimer); doc.body.addClass(peekClass); } }, true);
       this.registerDomEvent(win, 'blur', () => { if (sticky()) hide(); });
+      // 鼠标移到便笺最上面一条（32 个屏幕像素）上 → 细条就出来：能拖动窗口的区域是细条，细条在才能一按就拖
+      // （以前要先按一下细条才出来，第一下按下去拖不动，要松开再按一次；窗口一半在屏幕外面时更难拖回来）
+      this.registerDomEvent(doc, 'mousemove', (e) => { if (sticky() && e.clientY <= 36 && !doc.body.hasClass(peekClass)) show(); }, true);
     }
     this.registerDomEvent(doc, 'mouseover', (e) => {
       if (!active() || sticky()) return;
@@ -1513,6 +1560,85 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 存设置，但等 0.4 秒：这 0.4 秒里又要存 → 只存一次
+  // 记住每篇笔记、每份 PDF 看到哪里：settings.readPos 里 文件路径 → 位置
+  //   笔记（.md）：{ scroll: 屏幕最上面是第几行（可以带小数）, t: 记下的时间 }
+  //   PDF：{ p: 第几页（从 0 数）, f: 这一页的几分之几处, k: 缩放, t }
+  //   最多记 500 个文件：多了把最久没看的删掉
+  rememberPos(path, rec) {
+    const all = this.settings.readPos = this.settings.readPos || {};
+    const old = all[path];
+    if (old && JSON.stringify({ ...old, t: 0 }) === JSON.stringify({ ...rec, t: 0 })) return;
+    all[path] = { ...rec, t: Date.now() };
+    const keys = Object.keys(all);
+    if (keys.length > 500) keys.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)).slice(0, keys.length - 500).forEach((k) => delete all[k]);
+    this.saveSoon();
+  }
+
+  // 笔记（.md）看到哪里：每 2 秒看一遍所有开着的笔记（主窗口、便笺都算），屏幕最上面那一行变了就记下来（rememberPos）
+  // 打开一篇笔记（file-open）→ 0.15 秒后看它：
+  //   已经不在最上面了（点的是 [[笔记#标题]] 这种带位置的链接、插件自己跳到了某一行、Obsidian 自己恢复了位置）→ 不动
+  //   还在最上面、记过位置 → 滚到上次那一行
+  // 例：看"梯度策略定理_总结"看到第 80 行，关掉；明天再从笔记本点开它 → 停在第 80 行
+  watchMdPos() {
+    // 有人让笔记跳到某一行、某个标题（点 [[笔记#标题]]、搜索结果、插件自己翻到某一行，都走 setEphemeralState 带 line / subpath / match）
+    //   → 给这个笔记窗口记下时间（_onlJumpAt）：刚跳过的，下面就不翻回上次的位置
+    const proto = MarkdownView.prototype, origSet = proto.setEphemeralState;
+    proto.setEphemeralState = function (st) {
+      if (st && !this._onlRestoring && (st.line != null || st.subpath || st.match)) this._onlJumpAt = Date.now();
+      return origSet.call(this, st);
+    };
+    this.register(() => { proto.setEphemeralState = origSet; });
+    const viewOf = (file) => { let v = null; this.app.workspace.iterateAllLeaves((leaf) => { if (!v && leaf.view instanceof MarkdownView && leaf.view.file === file) v = leaf.view; }); return v; };
+    this.registerInterval(window.setInterval(() => {
+      this.app.workspace.iterateAllLeaves((leaf) => {
+        const v = leaf.view;
+        if (!(v instanceof MarkdownView) || !v.file || v._onlRestoring) return;
+        if (v._onlOpenedPath !== v.file.path || Date.now() - (v._onlOpenedAt || 0) < 1500) return;   // 刚换了笔记、还没翻回去 → 先不记（这时的位置是新笔记的最上面）
+        const st = v.getEphemeralState ? v.getEphemeralState() : null;
+        if (!st || typeof st.scroll !== 'number') return;
+        const old = (this.settings.readPos || {})[v.file.path];
+        if (old && Math.abs((old.scroll || 0) - st.scroll) < 0.5) return;
+        if (!old && st.scroll < 0.5) return;
+        this.rememberPos(v.file.path, { scroll: Math.round(st.scroll * 10) / 10 });
+      });
+    }, 2000));
+    // 打开一篇笔记（file-open，同一个标签页里换笔记也算）：
+    //   0.2 秒和 0.7 秒各看一次：这 1 秒里有人让它跳过（_onlJumpAt）→ 不动；没有、记过位置、现在不在那里 → 滚到上次那一行
+    this.registerEvent(this.app.workspace.on('file-open', (file) => {
+      if (!(file instanceof TFile) || file.extension !== 'md') return;
+      const t0 = Date.now();
+      const v0 = viewOf(file);
+      if (v0) { v0._onlOpenedPath = file.path; v0._onlOpenedAt = t0; }
+      const rec = (this.settings.readPos || {})[file.path];
+      if (!rec || !(rec.scroll > 0)) return;
+      const apply = () => {
+        const v = viewOf(file);
+        if (!v || !v.getEphemeralState) return;
+        v._onlOpenedPath = file.path;
+        if ((v._onlJumpAt || 0) >= t0 - 300) return;
+        // 搜索结果正在跳到这篇笔记的某一行（openAt 记下的 _jumpTo，5 秒内）→ 不翻回上次的位置
+        const j = this._jumpTo;
+        if (j && j.path === file.path && Date.now() - j.at < 5000) return;
+        const st = v.getEphemeralState();
+        if (st && Math.abs((st.scroll || 0) - rec.scroll) < 1) return;
+        v._onlRestoring = true;
+        v.setEphemeralState({ scroll: rec.scroll });
+        window.setTimeout(() => { v._onlRestoring = false; }, 300);
+      };
+      window.setTimeout(apply, 200);
+      window.setTimeout(apply, 700);
+    }));
+    // 改名、移动 → 记的位置跟着换路径；删掉 → 不再记
+    this.registerEvent(this.app.vault.on('rename', (f, oldPath) => {
+      const all = this.settings.readPos;
+      if (all && all[oldPath]) { all[f.path] = all[oldPath]; delete all[oldPath]; this.saveSoon(); }
+    }));
+    this.registerEvent(this.app.vault.on('delete', (f) => {
+      const all = this.settings.readPos;
+      if (all && all[f.path]) { delete all[f.path]; this.saveSoon(); }
+    }));
+  }
+
   saveSoon() { if (this._saveSoonT) return; this._saveSoonT = window.setTimeout(() => { this._saveSoonT = 0; this.save(); }, 400); }
 
   // 听雨来信主题：左边图标栏一个雨云图标、两条命令；上次开着 → 启动后自动开
@@ -2577,6 +2703,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       for (const [k, v] of Object.entries(this.settings.pdfHighlights)) next[swap(k)] = v;
       this.settings.pdfHighlights = next;
     }
+    // PDF 改名、移走 → 它上面的便笺也跟着换到新路径
+    if (this.settings.pdfNotes) {
+      const next = {};
+      for (const [k, v] of Object.entries(this.settings.pdfNotes)) next[swap(k)] = v;
+      this.settings.pdfNotes = next;
+    }
     // 置顶的东西改名或移走了 → 置顶区里记的路径跟着换成新路径，还留在置顶区原来的位置
     this.settings.pinned = this.settings.pinned.map((x) => ({ kind: x.kind, path: swap(x.path) }));
     this.save();
@@ -2826,6 +2958,23 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 这台电脑上开不了单独窗口（手机、平板）→ 在新标签页打开
   async openDesktopCard(file, x, y) {
     if (!Platform.isDesktopApp || !this.app.workspace.openPopoutLeaf) { await this.app.workspace.getLeaf('tab').openFile(file); return; }
+    // 这篇笔记的卡片已经开着 → 不再开第二张：把它拉回屏幕里、放到最前面
+    // 正在开（上一次点还没开好）→ 什么都不做
+    this._cardOpening = this._cardOpening || new Set();
+    if (this._cardOpening.has(file.path)) return;
+    for (const l of this.app.workspace.getLeavesOfType('markdown')) {
+      const w = l.getContainer().win;
+      if (w === window || w.closed || !l.view.file || l.view.file.path !== file.path || this.leavesOfWindow(w).length !== 1) continue;
+      try {
+        const ew = w.electronWindow, b = ew.getBounds();
+        const area = w.electron.remote.screen.getDisplayMatching(b).workArea;
+        ew.setPosition(Math.max(area.x, Math.min(b.x, area.x + area.width - b.width)), Math.max(area.y, Math.min(b.y, area.y + area.height - b.height)));
+        ew.show(); ew.focus();
+      } catch (e) { /* 拉不回来就算了 */ }
+      return;
+    }
+    this._cardOpening.add(file.path);
+    window.setTimeout(() => this._cardOpening.delete(file.path), 3000);
     // 这篇笔记的卡片以前调过大小 → 用记下的大小
     // 没调过 → Windows：屏幕上 222×482 像素；Electron 的窗口大小不是屏幕像素，要除以这块屏幕的缩放（Windows 缩放 125% → 178×386）
     //          Mac：222×482（Mac 的窗口大小本来就按"点"算，Retina 屏也不除以 2，和 Game Life 拖出来的便笺一样大）
@@ -2840,7 +2989,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       this.saveSoon();
     }
     const data = { size };
-    if (typeof x === 'number' && typeof y === 'number') { data.x = Math.max(0, Math.round(x)); data.y = Math.max(0, Math.round(y)); }
+    // 位置整个放在它所在的那块屏幕里：松手松在屏幕边上，也不会有一半窗口在屏幕外面
+    if (typeof x === 'number' && typeof y === 'number') { data.x = Math.max(area.x, Math.min(Math.round(x), area.x + area.width - size.width)); data.y = Math.max(area.y, Math.min(Math.round(y), area.y + area.height - size.height)); }
     const leaf = this.app.workspace.openPopoutLeaf(data);
     // Obsidian 开窗口时不一定用传进去的大小，宽度小于 300、高度小于 200 还会改大 → 窗口显示出来之前再设一次
     // openSize 记下这个大小：窗口因此变大变小时不算你调的，不写进 settings.stickySizes
@@ -2848,6 +2998,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     win.onlOpenSize = size;
     win.electronWindow.setSize(size.width, size.height);
     await leaf.openFile(file);
+    return leaf;
   }
 
   // 右键横幅或笔记头图"另存这张图"：把 src（https 开头的图片地址）下载下来，存进横幅设置里的 saveFolder（默认"头图收藏"，没有就新建）
@@ -3007,7 +3158,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.syncing = true;
     this._pdfZoomLockUntil = Date.now() + 2000; // 换书打开 PDF 时 Obsidian 会把比例重置成"适合宽度"，这段时间不记它
     try {
-      if (!pdfLeaf.view || pdfLeaf.view.file !== info.pdf) await pdfLeaf.openFile(info.pdf, { active: false, eState: { subpath } });
+      // 点的是书页本身（没指定章节）、这份 PDF 记过看到哪里 → 不带页码打开，新阅读器自己翻回上次的位置（PdfiumView.restorePos）
+      const back = this._jumpTo == null && this.isBookPage(file) && (this.settings.readPos || {})[info.pdf.path];
+      if (!pdfLeaf.view || pdfLeaf.view.file !== info.pdf) await pdfLeaf.openFile(info.pdf, back ? { active: false } : { active: false, eState: { subpath } });
       else this.pdfGoto(pdfLeaf, subpath);
     } finally { this.syncing = false; }
     this.setPair(pdfLeaf, noteLeaf); // 新分出来的窗口这时才打开了 PDF，再按这本书清一次重复的窗口
@@ -3143,13 +3296,17 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return `${file.basename}, page ${page}`;
   }
 
-  // 打开 PDF 时用哪个阅读器：settings.newPdfReader 为 true → 新阅读器，false → Obsidian 自带的
-  //   做法：改 Obsidian 记的"pdf 文件用哪种视图打开"（viewRegistry.typeByExtension.pdf）；插件停用时改回 'pdf'
-  //   点文件、点链接、插件自己打开 PDF 都走这里，所以都会用选中的那个阅读器
+  // PDF 一律用新阅读器（PdfiumView）打开，Obsidian 自带的阅读器（pdf.js 画页面，卡）不再用：
+  //   改 Obsidian 记的"pdf 文件用哪种视图打开"（viewRegistry.typeByExtension.pdf）；插件停用时改回 'pdf'
+  //   点文件、点链接、插件自己打开 PDF 都走这里
+  //   已经开着的 Obsidian 自带阅读器窗口（上次关 Obsidian 时开着、重启后恢复的）→ 原地换成新阅读器，同一份文件
   applyPdfReader() {
     const vr = this.app.viewRegistry;
-    if (!vr || !vr.typeByExtension) return;
-    vr.typeByExtension.pdf = this.settings.newPdfReader ? PDFIUM_VIEW : 'pdf';
+    if (vr && vr.typeByExtension) vr.typeByExtension.pdf = PDFIUM_VIEW;
+    for (const l of this.app.workspace.getLeavesOfType('pdf')) {
+      const f = l.view && l.view.file;
+      if (f) l.setViewState({ type: PDFIUM_VIEW, state: { file: f.path }, active: l === this.app.workspace.activeLeaf });
+    }
   }
 
   pdfViewerOf(leaf) {
@@ -3179,6 +3336,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   restorePdfPlace(leaf, delay = 400) {
     const file = leaf && leaf.view && leaf.view.file;
     if (!(file instanceof TFile)) return;
+    if (leaf.view.getViewType() === PDFIUM_VIEW && (this.settings.readPos || {})[file.path]) {
+      if (Date.now() >= (this.pdfPlaceSkipUntil || 0)) setTimeout(() => leaf.view.restorePos && leaf.view.restorePos(), delay);
+      return;
+    }
     if (Date.now() < (this.pdfPlaceSkipUntil || 0)) return;
     if (this.pairValid() && this.pair.pdfLeaf !== leaf) return;
     const nb = this.notebookOf(file.parent);
@@ -3221,6 +3382,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 比例跟笔记本绑定（不是跟某一份 PDF 文件、也不是全局）：这本书上次看多大，下次打开还是多大
   applyGlobalPdfZoom(leaf, attempt = 0) {
     const f = leaf && leaf.view && leaf.view.file;
+    if (f && leaf.view.getViewType() === PDFIUM_VIEW && (this.settings.readPos || {})[f.path]) return;   // 这份 PDF 自己记过缩放（见 PdfiumView.restorePos）
     const nb = f instanceof TFile ? this.notebookOf(f.parent) : null;
     const want = nb && ((this.settings.pdfPlace || {})[nb.path] || {}).scale;
     if (!want) return;
@@ -3313,6 +3475,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   async openAt(page, line, range) {
     // 记下搜到的那一行的文字：开头被写进属性、多出几行以后，靠这行文字找回它现在在第几行
     const want = (await this.app.vault.cachedRead(page)).split('\n')[line];
+    // 记下"正要跳到 page 的某一行"：watchMdPos 在打开后 0.2 秒、0.7 秒会把笔记翻回上次看到的地方，
+    //   看到这个记录就不翻，不然刚跳到的那一行又被翻走（以前要搜两次才停在那一行：第二次笔记已经开着，不会再翻回去）
+    this._jumpTo = { path: page.path, at: Date.now() };
     this._openedLeaf = null;
     await this.openPage(page);
     // 在哪个窗口里滚：openPage 刚刚打开这一页的那个窗口（读书时是右边的笔记窗口）
@@ -3357,6 +3522,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     editor.setSelection(from, to);
     editor.scrollIntoView({ from, to }, true);
     editor.focus();
+    // 刚打开的长笔记，下面的行还没画出来，编辑器只是估了它们的高度；第一次滚完、画出来以后高度变了，那一行就不在正中间
+    //   → 等两帧（画完）再滚一次
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    editor.scrollIntoView({ from, to }, true);
   }
 
   // page 的 cover 属性；没有返回 ''
@@ -4122,8 +4291,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // top：可选，在菜单最上面先加几项（归档项目的"复原这个项目"）
-  itemMenu(evt, kind, item, top) {
-    const m = new Menu();
+  // into：可选，一个已有的菜单（正文右键里"这一页"的二级菜单）→ 各项加进它里面，不另弹菜单
+  itemMenu(evt, kind, item, top, into) {
+    const m = into || new Menu();
     if (top) top(m);
     const nb = kind === 'notebook' ? item : this.notebookOf(kind === 'page' ? this.sectionOf(item) || item.parent : item);
     // 笔记本同名的那个分区：它的文件夹就是笔记本文件夹本身
@@ -4239,7 +4409,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       i.setTitle(`删除${word}`).setIcon('trash').onClick(() => this.remove(item, word));
       if (i.setWarning) i.setWarning(true);
     });
-    m.showAtMouseEvent(evt);
+    if (!into) m.showAtMouseEvent(evt);
   }
 
   // 颜色二级菜单的每一项：colors 是颜色值，names 是颜色名，map[key] 记着选的是第几个
@@ -4372,6 +4542,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   鼠标在窗格右半边 → 同样，右边一半打开拖过来的页
   //   拖的不是右栏的页（是笔记本、分区、小节，或者从别处拖来的文字、文件）→ 照常，交给 Obsidian 自己处理
   //   鼠标在左栏、右栏上 → 照常，不分开
+  //   鼠标在正文上方的小节标签那一排上 → 不分开，松手把页移进那个小节
   // 例：正文开着 2.3 概率公理，从右栏把 2.4 条件概率拖到正文右半边松手 → 左边 2.3、右边 2.4，两页并排
   // 浏览器拖动松手时默认会把这一页的路径当文字插进笔记，所以在 document 上抢先接住（捕获阶段）、不让编辑器收到
   setupSplitDrop() {
@@ -4379,8 +4550,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     let shade = null;
     const hide = () => { if (shade) { shade.remove(); shade = null; } };
     // 鼠标下面是哪个正文窗格、在它的哪半边；不在正文窗格上 → null
+    //   鼠标在正文上方的小节标签那一排上 → 不分开：交给小节标签自己（dropOnSub，松手就把页移进那个小节）
     const spot = (e) => {
       if (!this.drag || this.drag.kind !== 'page' || !(e.target instanceof Element)) return null;
+      if (e.target.closest('.onl-tabs')) return null;
       const content = e.target.closest('.workspace-leaf');
       if (!content || content.closest('.modal-container')) return null;
       let hit = null;
@@ -4796,261 +4969,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return this._cjkFont;
   }
 
-  // 流畅阅读开关（见 pdfTools 里的 fastBtn）：
-  //   没开 → 在原来的阅读区上面盖一个 iframe，里面是 Edge 自带的 PDF 查看器，打开这个文件、翻到原来那一页；view.onlFast 记着 { el: iframe, file }
-  //   开着 → 拿掉 iframe，露出原来的查看器
-  togglePdfFast(view) {
-    if (view.onlFast) {
-      view.onlFast.el.remove();
-      view.onlFast = null;
-      view.containerEl.querySelectorAll('.onl-pdf-fastbtn').forEach((b) => b.removeClass('is-active'));
-      return;
-    }
-    const pv = this.pdfViewerOf(view.leaf);
-    const box = pv && pv.container;
-    if (!box || !view.file) return;
-    const page = pv.currentPageNumber || 1;
-    // 盖在 .pdf-container 上（工具栏下面整块阅读区，含左边的缩略图栏）；它里面那一层 pdf-content-container 的高度可能量出来是 0
-    const host = box.closest('.pdf-container') || box.parentElement;
-    host.addClass('onl-pdf-fasthost');
-    const el = host.createEl('iframe', { cls: 'onl-pdf-fast' });
-    el.src = `${this.app.vault.getResourcePath(view.file)}#page=${page}`;
-    view.onlFast = { el, file: view.file };
-  }
-
-  pdfTools(view) {
-    const pv = view.viewer && view.viewer.child && view.viewer.child.pdfViewer && view.viewer.child.pdfViewer.pdfViewer;
-    const box = pv && pv.container;
-    const nums = view.containerEl.querySelector('.pdf-toolbar .pdf-page-numbers');
-    if (!box || !nums) return;
-    if (!nums.parentElement.querySelector(':scope > .onl-pdf-tool')) {
-      const div = createDiv('pdf-toolbar-divider onl-pdf-tool');
-      const arrow = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '选字、翻页' } });
-      const hand = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '拖动、滚轮缩放' } });
-      // 第二种手形：滚轮一样放大缩小，但拖动只改上下（宽页放大后不会被横向拖跑）
-      const handV = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '手形（只上下拖）：滚轮缩放，拖动只改上下' } });
-      // 🔄 中文 / 中英对照 切换：同一个窗口里换文件，页码、比例、页内位置都不动
-      const nb0 = view.file ? this.notebookOf(view.file.parent) : null;
-      const ol0 = nb0 ? this.outlineOf(nb0) : null;
-      let swap = null;
-      if (ol0 && ol0.dualPdf && ol0.zhPdf) {
-        swap = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '切换：中文 / 中英对照（保持页码和比例）' } });
-        setIcon(swap, 'refresh-cw');
-        swap.onclick = () => this.togglePdfLang(view.leaf || this.app.workspace.getMostRecentLeaf());
-      }
-      // 显示 / 隐藏这本书配套的笔记本（书页），默认不显示
-      const noteBtn = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '显示/隐藏这本书的笔记本' } });
-      setIcon(noteBtn, 'notebook-pen');
-      noteBtn.onclick = () => this.toggleBookNote(view.leaf || this.app.workspace.getMostRecentLeaf());
-      noteBtn.toggleClass('is-active', !!this.settings.showBookNote);
-      // 流畅阅读：点一下，这个窗口改用 Edge 自带的 PDF 查看器看（从现在这一页开始）；再点一下回到原来的查看器
-      //   Edge 的查看器把页切成小块交给显卡画，拖动、滚动跟手；但插件看不到它里面：划重点、摘录、跟页、悬浮目录在它里面都不起作用
-      //   回到原来的查看器时停在点进去时的那一页（插件读不到你在 Edge 查看器里翻到了哪一页）
-      const fastBtn = createDiv({ cls: 'clickable-icon onl-pdf-tool onl-pdf-fastbtn', attr: { 'aria-label': '流畅阅读（Edge 查看器，划重点、摘录不可用）' } });
-      setIcon(fastBtn, 'zap');
-      // 新阅读器（PDFium 引擎，试用）：这个窗口换成新阅读器打开同一份 PDF（见 PdfiumView）
-      const newBtn = createDiv({ cls: 'clickable-icon onl-pdf-tool', attr: { 'aria-label': '新阅读器（试用）' } });
-      setIcon(newBtn, 'book-open');
-      newBtn.onclick = () => { if (view.file) view.leaf.setViewState({ type: PDFIUM_VIEW, state: { file: view.file.path } }); };
-      fastBtn.onclick = () => { this.togglePdfFast(view); fastBtn.toggleClass('is-active', !!view.onlFast); };
-      setIcon(arrow, 'mouse-pointer-2');
-      setIcon(hand, 'hand');
-      setIcon(handV, 'arrow-up-down');
-      if (swap) nums.after(div, arrow, hand, handV, noteBtn, swap, fastBtn, newBtn);
-      else nums.after(div, arrow, hand, handV, noteBtn, fastBtn, newBtn);
-      const show = () => {
-        arrow.toggleClass('is-active', !view.onlHand);
-        hand.toggleClass('is-active', !!view.onlHand && !view.onlLockV);
-        handV.toggleClass('is-active', !!view.onlHand && !!view.onlLockV);
-        box.toggleClass('onl-pdf-hand', !!view.onlHand);
-        if (box._onlSetWheel) box._onlSetWheel(!!view.onlHand);
-      };
-      arrow.onclick = () => { view.onlHand = false; show(); };
-      hand.onclick = () => { view.onlHand = true; view.onlLockV = false; show(); };
-      handV.onclick = () => { view.onlHand = true; view.onlLockV = true; show(); };
-      show();
-    }
-    // 流畅阅读开着，但这个窗口换了文件（换中文/中英对照、点了别的 PDF）→ 关掉流畅阅读，回到原来的查看器
-    if (view.onlFast && view.onlFast.file !== view.file) this.togglePdfFast(view);
-    this.deferPdfTextLayers(pv, box);
-    // 刚打开/换到这份 PDF（含点笔记里的链接、换（译文））：等它加载好，把这本书上次的页码和比例套回去
-    if (view.leaf && box._onlPlaceFile !== (view.file && view.file.path)) {
-      box._onlPlaceFile = view.file && view.file.path;
-      setTimeout(() => this.restorePdfPlace(view.leaf, 500), 0);
-    }
-    if (box._onlHand) return;
-    box._onlHand = true;
-    let drag = null, pending = null, frame = 0, wheelAcc = 0, wheelRaf = 0, wheelAt = null;
-    const pdfViewerEl = () => {
-      const child = view.viewer && view.viewer.child;
-      const app = child && child.pdfViewer;
-      return (app && app.pdfViewer) || app || null;
-    };
-    const zoomBy = (deltaY) => {
-      const pv2 = pdfViewerEl();
-      if (!pv2) return;
-      let cur = parseFloat(pv2.currentScale);
-      if (!cur || !isFinite(cur)) cur = parseFloat(pv2.currentScaleValue) || 1;
-      const next = Math.min(5, Math.max(0.25, cur * Math.exp(-deltaY * 0.0015)));
-      if (Math.abs(next - cur) < 0.001) return;
-      const origin = wheelAt && wheelAt.length === 2 ? wheelAt : undefined;
-      const before = pv2.currentScale;
-      try { pv2.updateScale({ scale: next, origin }); } catch (err) { console.warn('[onenote-layout] PDF 缩放', err); }
-      // 有的 Obsidian 版本只认 steps（不认 scale）→ 过一会儿发现没变，就按老办法一级一级缩放
-      setTimeout(() => {
-        try { if (pv2.currentScale === before) pv2.updateScale({ steps: deltaY < 0 ? 1 : -1, origin }); } catch (err) { /* 忽略 */ }
-      }, 40);
-    };
-    // 滚轮缩放的监听只在手形模式时挂上（_onlSetWheel，pdfTools 里的 show 切模式时调用）：
-    //   这个监听会拦下滚轮（preventDefault），挂着的时候浏览器每滚一下都要先等它跑完才能滚，主线程一忙就滚得发涩
-    //   箭头模式不挂 → 滚轮滚动交给浏览器直接滚，不用等页面上的脚本
-    const onWheel = (e) => {
-      if (!view.onlHand || e.ctrlKey) return;
-      e.preventDefault();
-      wheelAcc += e.deltaY;
-      wheelAt = [e.clientX, e.clientY];
-      // 一帧只改一次比例：触控板一次滑动会来很多个小的滚动量，逐个改会一顿一顿的
-      if (!wheelRaf) wheelRaf = requestAnimationFrame(() => {
-        wheelRaf = 0;
-        const d = wheelAcc; wheelAcc = 0;
-        if (d) zoomBy(d);
-      });
-    };
-    let wheelOn = false;
-    box._onlSetWheel = (on) => {
-      if (on === wheelOn) return;
-      wheelOn = on;
-      if (on) box.addEventListener('wheel', onWheel, { passive: false, capture: true });
-      else box.removeEventListener('wheel', onWheel, { capture: true });
-    };
-    box._onlSetWheel(!!view.onlHand);
-    // 手形拖动：按住拖 → 直接改阅读区的滚动位置，浏览器把已经画好的页整块平移（页边框、页间分隔线、阴影都是原样）
-    //   每收到一次鼠标移动就改一次 scrollLeft、scrollTop，鼠标移多少页面就移多少
-    //   鼠标移动听的是 pointerrawupdate：鼠标一动马上送到；平常的 mousemove 要等到下一帧开始才送，会多慢一帧
-    //   （Obsidian 太老、没有 pointerrawupdate → 还是听 mousemove）
-    // 拖到新的一页时卡一下的原因不在这里，在 pdf.js 给新页铺文字层；见 deferPdfTextLayers
-    // 例：放大到 150%，按住往上拖 300 像素 → 页面跟着手往上走 300 像素
-    let grab = null;
-    const moveEvent = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'mousemove';
-    const grabBlocked = (node) => !!(node && node.closest && node.closest('a[href], input, textarea, button, button *, select, option'));
-    // 手正在动的时候，pdf.js 先别画新露出来的页：
-    //   pdf.js 画一页是一段一段画的，每画完一段（约 15 毫秒）问一次 renderTask.onContinue"要不要接着画"
-    //   这里把这个问题换成：手在 0.15 秒内动过吗？
-    //     动过 → 先等，每 50 毫秒再问一次；这一帧的时间都留给页面跟手
-    //     没动（手停住了）或者已经松手 → 接着画
-    //   为什么：密的页一段 15 毫秒，加上挪页面的时间，一帧放不下，页面就比手慢半拍、一顿一顿地追
-    //   例：按住往上拖过 3 页 → 拖的时候新露出来的页先空着，手停下 0.15 秒 → 这几页画出来
-    const holdRender = () => {
-      const pv2 = pdfViewerEl();
-      if (!pv2 || !pv2._pages) return;
-      for (const pg of pv2._pages) {
-        const rt = pg && pg.renderTask;
-        if (!rt || rt._onlHold) continue;
-        rt._onlHold = true;
-        const orig = rt.onContinue;
-        rt.onContinue = (cont) => {
-          const go = () => (orig ? orig(cont) : cont());
-          const wait = () => { if (grab && performance.now() - grab.movedAt < 150) setTimeout(wait, 50); else go(); };
-          wait();
-        };
-      }
-    };
-    const grabMove = (e) => {
-      if (!grab) return;
-      if (!(e.buttons & 1)) { grabEnd(); return; }
-      grab.movedAt = performance.now();
-      // 每一帧最多查一次有没有新开始画的页（拖动时一帧会收到好几次鼠标移动）
-      if (!grab.holdRaf) grab.holdRaf = requestAnimationFrame(() => { if (grab) grab.holdRaf = 0; holdRender(); });
-      // 锁定左右时只改上下：横向滚动条不动，宽页放大后也不会被拖到旁边
-      if (!view.onlLockV) box.scrollLeft = grab.left - (e.clientX - grab.x);
-      box.scrollTop = grab.top - (e.clientY - grab.y);
-      if (e.cancelable) e.preventDefault();
-      e.stopPropagation();
-    };
-    const grabUp = () => { grabEnd(); };
-    function grabEnd() {
-      if (!grab) return;
-      const g = grab;
-      grab = null;
-      window.removeEventListener(moveEvent, grabMove, true);
-      window.removeEventListener('mouseup', grabUp, true);
-      box.removeClass('onl-pdf-dragging');
-    }
-    box.addEventListener('mousedown', (e) => {
-      if (!view.onlHand || e.button !== 0) return;
-      if (grabBlocked(e.target)) return;
-      grab = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop, movedAt: 0, holdRaf: 0 };
-      box.addClass('onl-pdf-dragging');
-      window.addEventListener(moveEvent, grabMove, true);
-      window.addEventListener('mouseup', grabUp, true);
-      e.preventDefault();
-      e.stopPropagation();
-    }, true);
-
-    // ← → 翻上一页/下一页：保持现在的比例和"页里的位置"不变，只换到下一页
-    //   例：现在看到第 10 页的 40% 处、放大 150% → 按 → 变成第 11 页的 40% 处，还是 150%，不居中、不跳页顶
-    //   只在"当前就在这个 PDF 上"时管：在笔记里打字的左右键、别的窗口的左右键都不受影响
-    const pageEl = (n) => box.querySelector(`.page[data-page-number="${n}"]`);
-    // 页元素在 viewer 内容里的位置（offsetParent 就是放所有页的那一层）
-    const pageOff = (el) => ({ top: el.offsetTop, left: el.offsetLeft });
-    const flipPage = (dir) => {
-      const pv2 = pdfViewerEl();
-      if (!pv2 || !pv2.pdfDocument) return;
-      const cur = pv2.currentPageNumber || 1;
-      const total = pv2.pagesCount || cur;
-      const n = Math.min(total, Math.max(1, cur + dir));
-      if (n === cur) return;
-      const from = pageEl(cur), to = pageEl(n);
-      this.followTarget = n;
-      this.followLockUntil = Date.now() + 1500;
-      if (!from || !to) {
-        if (typeof pv2.scrollPageIntoView === 'function') pv2.scrollPageIntoView({ pageNumber: n });
-        else pv2.currentPageNumber = n;
-        return;
-      }
-      // 记下现在离这一页左上角多远（滚到哪儿就看页里的哪一块），下一页照这个距离摆
-      const dy = box.scrollTop - pageOff(from).top;
-      const dx = box.scrollLeft - pageOff(from).left;
-      const apply = () => {
-        const t = pageEl(n);
-        if (!t) return;
-        const o = pageOff(t);
-        box.scrollTop = Math.round(o.top + dy);
-        box.scrollLeft = Math.round(o.left + dx);
-        try { if (pv2.currentPageNumber !== n) pv2.currentPageNumber = n; } catch (err) { /* 忽略 */ }
-      };
-      apply();
-      // 下一页可能还在渲染：再补两次，位置以最后那次为准
-      requestAnimationFrame(apply);
-      setTimeout(apply, 120);
-    };
-    const onKey = (e) => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (!box.isConnected) { window.removeEventListener('keydown', onKey, true); view._onlKeys = false; return; }
-      const t = e.target;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
-      let dir = 0;
-      if (e.key === 'ArrowRight') dir = 1;
-      else if (e.key === 'ArrowLeft') dir = -1;
-      else return;
-      const ws = this.app.workspace;
-      if (ws.activeLeaf !== view.leaf && ws.getMostRecentLeaf && ws.getMostRecentLeaf() !== view.leaf) return;
-      e.preventDefault();
-      e.stopPropagation();
-      flipPage(dir);
-    };
-    if (!view._onlKeys) {
-      view._onlKeys = true;
-      window.addEventListener('keydown', onKey, true);
-    }
-  }
-
   // 给一个打开的页加上：上方的小节标签栏、标题下的日期时间、右上角的按钮（搜索、全页视图、关闭这个窗口）
   // 这一页不在任何分区里（比如你原来的笔记）→ 把加过的东西拿掉，照常显示
   // 传进来的可以是笔记视图，也可以是 PDF 视图；PDF 视图没有页标题，所以不加日期
   decorateMarkdownView(view) {
     if (!view || !view.containerEl || !(view instanceof MarkdownView || this.isPdfView(view))) return;
-    if (view.getViewType() === 'pdf') this.pdfTools(view);
     // 桌面小窗口（拖到桌面、或右键"在桌面小窗口里打开"的那种单独窗口）里的笔记 → 和浮动窗口一样，照 Obsidian 原样显示：
     // 不加小节标签栏、右上角按钮、日期、头图；以前加过的拿掉
     const el0 = view.containerEl;
@@ -6022,10 +5945,6 @@ class OneNoteSettingTab extends PluginSettingTab {
 
     new Setting(box).setName('读书').setHeading();
     new Setting(box)
-      .setName('打开 PDF 时用新阅读器')
-      .setDesc('新阅读器拖动、缩放更顺；关掉就用 Obsidian 自带的阅读器。两个阅读器的工具栏上都有按钮可以临时换到另一个。')
-      .addToggle((t) => t.setValue(s.newPdfReader).onChange((v) => { s.newPdfReader = v; p.save(); p.applyPdfReader(); }));
-    new Setting(box)
       .setName('左边 PDF 翻到下一节时，右边笔记跟着换')
       .setDesc('关着时，你自己在左边翻页，右边的笔记不动；点右栏的页才会一起换。')
       .addToggle((t) => t.setValue(s.bookFollow).onChange((v) => { s.bookFollow = v; p.save(); }));
@@ -6939,6 +6858,10 @@ class SearchModal extends Modal {
       this.timer = setTimeout(() => this.run(), 120);
     });
     this.input.addEventListener('keydown', (e) => {
+      // 正在用输入法打字吗（拼音还在候选框里，没上屏）？
+      //   是 → 这次的回车、上下键是给输入法的（例：打 "grpo" 按回车上屏英文），搜索框不管，不跳转
+      //   不是 → 照常：上下键选结果，回车跳到选中的那一条
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); this.select(this.sel + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); this.select(this.sel - 1); }
       else if (e.key === 'Enter') { e.preventDefault(); const r = this.results[Math.max(0, this.sel)]; if (r) this.choose(r); }
@@ -7857,7 +7780,9 @@ Object.assign(module.exports.prototype, {
     const range = child.getTextSelectionRangeStr(pageEl);
     if (!range) return null;
     const page = Number(pageEl.dataset.pageNumber);
-    const text = sel.toString().replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+    // 新阅读器：按字在页面上的位置拼（中文之间不加空格，折行的一句话接回去）；原来的阅读器：换行都换成空格
+    const doc = pageEl.closest('.onl-pv-doc');
+    const text = doc ? pvSelectedText(sel.getRangeAt(0), doc).replace(/\s*\n+\s*/g, ' ').trim() : sel.toString().replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
     const link = child.getMarkdownLink(`#page=${page}&selection=${range}`, child.getPageLinkAlias(page));
     return { view: leaf.view, page, text, link, range };
   },
@@ -7924,6 +7849,7 @@ Object.assign(module.exports.prototype, {
   // 例：只想标一下重点 → 选字、右键"高亮"；以后想记进笔记 → 右键那块高亮"链接到笔记"
   onPdfContextMenu(e) {
     if (!(e.target instanceof Element) || !e.target.closest('.workspace-leaf-content[data-type="pdf"], .workspace-leaf-content[data-type="onenote-pdfium"]')) return;
+    if (e.target.closest('.onl-pv-note')) return; // 在便笺上右键、选字：便笺自己管（见 PdfiumView.noteEl），不出高亮、摘录
     const info = this.pdfSelection();
     const hit = info ? null : this.hlHitAt(e);
     if (!info && !hit) return;
@@ -8080,6 +8006,7 @@ Object.assign(module.exports.prototype, {
   // 在 PDF 里松开鼠标、选中了文字 → 在选区上方出现一个小小的"摘录"按钮
   onPdfMouseUp(e) {
     if (!(e.target instanceof Element) || !e.target.closest('.workspace-leaf-content[data-type="pdf"], .workspace-leaf-content[data-type="onenote-pdfium"]')) return;
+    if (e.target.closest('.onl-pv-note')) return; // 在便笺上右键、选字：便笺自己管（见 PdfiumView.noteEl），不出高亮、摘录
     if (e.target.closest('.onl-pv-scroll.is-marker')) { this.hideExcerptButton(); return; } // 新阅读器的荧光笔模式：松开就高亮了，不出"摘录"按钮
     setTimeout(() => {
       const info = this.pdfSelection();
@@ -8193,39 +8120,66 @@ Object.assign(module.exports.prototype, {
         continue;
       }
       let text = await this.app.vault.read(file);
-      // 第一种链接：[[名字]]、[[名字|显示的字]]、![[图.png]]、[[书.pdf#page=3|第 3 页]]
+      // 改好的链接先换成占位符 \u0000编号\u0000，三种写法都处理完再填回去：免得改出来的 ![](<附件/a.png>) 被下一种写法再处理一遍
+      const done = [];
+      const keep = (s) => { done.push(s); return `\u0000${done.length - 1}\u0000`; };
+      // 笔记里写的一个路径（可以带 %20 之类的编码、#后缀）→ 笔记库里的文件；先按 Obsidian 找链接的办法，再按相对这篇笔记的路径；找不到 → null
+      const resolve = (raw) => {
+        let t = raw;
+        try { t = decodeURI(t); } catch (e) { /* 原样用 */ }
+        const [p0] = t.split('#');
+        let dest = mc.getFirstLinkpathDest(p0, file.path);
+        if (!dest && file.parent) dest = this.app.vault.getAbstractFileByPath(normalizePath(joinRelative(file.parent.path, p0)));
+        return dest instanceof TFile ? dest : null;
+      };
+      // 第一种链接：[[名字]]、[[名字|显示的字]]、![[图.png]]、![[图.png|300]]（宽 300）、[[书.pdf#page=3|第 3 页]]
       text = text.replace(/(!?)\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (all, bang, link, sub, alias) => {
         const dest = mc.getFirstLinkpathDest(link.trim(), file.path);
         const shown = alias || (sub ? `${link}${sub}` : link);
         if (!dest) return shown;
         if (dest.extension === 'md') return alias || dest.basename;
         const name = copyAsset(dest);
-        if (bang && IMAGE_EXTS.includes(dest.extension)) return `![${alias && !/^\d+(x\d+)?$/.test(alias) ? alias : ''}](<附件/${name}>)`;
-        return `[${alias || dest.basename}](<附件/${name}>)`;
+        if (bang && IMAGE_EXTS.includes(dest.extension.toLowerCase())) {
+          // 带宽度（|300 或 |300x200）→ 写成 <img>，导出后图还是这么大
+          const size = alias && /^(\d+)(?:x(\d+))?$/.exec(alias.trim());
+          if (size) return keep(`<img src="附件/${encodeURI(name)}" width="${size[1]}"${size[2] ? ` height="${size[2]}"` : ''}>`);
+          return keep(`![${alias || ''}](<附件/${name}>)`);
+        }
+        return keep(`[${alias || dest.basename}](<附件/${name}>)`);
       });
-      // 第二种链接：![说明](路径)、[说明](路径)，路径可以带尖括号；网址（http 开头）不动
+      // 第二种链接：![说明](路径)、[说明](路径)，路径可以带尖括号、%20；网址（http 开头）不动
+      //   例：![](附件/c.png)（笔记库里的"附件"文件夹）→ c.png 拷进导出的 附件/ 里，链接写成 ![](<附件/c.png>)
       text = text.replace(/(!?)\[([^\]]*)\]\((<[^>]+>|[^)\s]+)(\s+"[^"]*")?\)/g, (all, bang, label, target, title) => {
-        let t = target.startsWith('<') ? target.slice(1, -1) : target;
-        if (/^[a-z]+:/i.test(t) || t.startsWith('附件/')) return all;
-        try { t = decodeURI(t); } catch (e) { /* 原样用 */ }
-        const [p0] = t.split('#');
-        let dest = mc.getFirstLinkpathDest(p0, file.path);
-        if (!dest && file.parent) dest = this.app.vault.getAbstractFileByPath(normalizePath(joinRelative(file.parent.path, p0)));
-        if (!(dest instanceof TFile)) return all;
+        const t = target.startsWith('<') ? target.slice(1, -1) : target;
+        if (/^[a-z]+:/i.test(t)) return all;
+        const dest = resolve(t);
+        if (!dest) return all;
         if (dest.extension === 'md') return label || dest.basename;
-        const name = copyAsset(dest);
-        return `${bang}[${label}](<附件/${name}>${title || ''})`;
+        return keep(`${bang}[${label}](<附件/${copyAsset(dest)}>${title || ''})`);
       });
+      // 第三种：HTML 图片 <img src="路径" ...>：图拷出去，src 换成 附件/文件名，别的属性（宽、高）照旧；网址不动
+      text = text.replace(/(<img\b[^>]*?\bsrc\s*=\s*)(["'])([^"']+)\2/gi, (all, head, q, src) => {
+        if (/^[a-z]+:/i.test(src)) return all;
+        const dest = resolve(src);
+        if (!dest) return all;
+        return keep(`${head}${q}附件/${encodeURI(copyAsset(dest))}${q}`);
+      });
+      text = text.replace(/\u0000(\d+)\u0000/g, (all, k) => done[+k]);
       fs.writeFileSync(path.join(destDir, `${file.basename}.md`), text, 'utf8');
       n++;
     }
     return n;
   },
 
-  // 导出为 PDF：打开这一页，用 Obsidian 自带的"导出为 PDF"
+  // 导出为 PDF：打开这一页，用 Obsidian 自带的"导出为 PDF"（workspace:export-pdf）
+  //   这个命令只导出"当前激活的笔记视图"那一页：当前激活的是页面列表（onenote-pages）时它什么都不做，
+  //   所以先找到显示这一页的笔记视图（markdown），把它设成激活，再执行命令
+  //   例：在页面列表里右键"测试页"→ 导出为 PDF… → 打开测试页 → 激活测试页的笔记视图 → 弹出 Obsidian 的导出设置窗口
   async exportPdf(file) {
     await this.openPage(file);
-    this.app.commands.executeCommandById('workspace:export-pdf');
+    const leaf = this.app.workspace.getLeavesOfType('markdown').find((l) => l.view.file?.path === file.path);
+    if (leaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
+    if (!this.app.commands.executeCommandById('workspace:export-pdf')) new Notice('没能导出为 PDF：没找到这一页的笔记视图');
   },
 });
 
@@ -10406,12 +10360,14 @@ class PdfiumView extends FileView {
       return el;
     });
     this.layout(this.fitK());
+    this.drawNotes();
     if (this.pending) { const p = this.pending; this.pending = null; this.applySubpath(p); }
+    else this.restorePos();
     this.plugin.watchPdfPages(this.leaf);
     this.plugin.hookPdfViews();
   }
 
-  // 工具栏：页码框 / 总页数、选字、手形、缩小、比例、放大、适合宽度、（这本书有配套笔记本时）显示笔记本、（有中文/对照两份时）切换、换回原来的阅读器
+  // 工具栏：页码框 / 总页数、选字、手形、荧光笔、缩小、比例、放大、适合宽度、（这本书有配套笔记本时）显示笔记本、（有中文/对照两份时）切换
   buildBar() {
     const bar = this.contentEl.createDiv('onl-pv-bar');
     this.pageInput = bar.createEl('input', { cls: 'onl-pv-pagein', attr: { type: 'text', value: '1' } });
@@ -10456,10 +10412,6 @@ class PdfiumView extends FileView {
       nbBtn.toggleClass('is-active', !!this.plugin.settings.showBookNote);
       if (ol.dualPdf && ol.zhPdf) btn('refresh-cw', '切换：中文 / 中英对照（保持页码和比例）', () => this.plugin.togglePdfLang(this.leaf));
     }
-    bar.createDiv('onl-pv-space');
-    btn('file-text', '换回原来的 PDF 阅读器', () => {
-      if (this.file) this.leaf.setViewState({ type: 'pdf', state: { file: this.file.path } });
-    });
   }
 
   // 鼠标左键按下去做什么：settings.pvTool（'select' 选字 / 'hand' 拖动 / 'marker' 荧光笔，默认 'hand'），所有窗口共用
@@ -10470,6 +10422,7 @@ class PdfiumView extends FileView {
   }
 
   applyTool() {
+    if (this.plugin.settings.pvTool === 'note') this.plugin.settings.pvTool = 'hand'; // 以前的版本有过"注释"工具，现在改成右键添加便笺
     const tool = this.plugin.settings.pvTool || 'hand';
     const color = this.plugin.settings.hlColor || 'yellow';
     if (this.selBtn) {
@@ -10502,6 +10455,7 @@ class PdfiumView extends FileView {
     sc.addEventListener('pointerdown', userInput, true);
     sc.addEventListener('scroll', () => {
       this.scrollAt = performance.now();
+      this.savePosSoon();
       this.updateSoon();
       if (!this.grabbing && !this.zg && performance.now() - (this.userInputAt || 0) < 1000) this.plugin.pvTouch();
       this.textSoon();
@@ -10509,6 +10463,7 @@ class PdfiumView extends FileView {
     let grab = null, space = false;
     // 拖动页面时不让浏览器开始选字：选字是从 mousedown 开始的（pointerdown 上拦不住），所以 mousedown 也拦一下
     sc.addEventListener('mousedown', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 便笺上按下去：让文字框能点进去打字，不当成拖页面
       const hand = (this.plugin.settings.pvTool || 'hand') === 'hand';
       if (e.button === 1 || (e.button === 0 && (hand || space))) e.preventDefault();
     }, true);
@@ -10564,12 +10519,24 @@ class PdfiumView extends FileView {
     // 荧光笔：选字松开鼠标 → 选中了字就按现在的颜色加成单独的高亮（见 plugin.addHighlight），选区清掉
     sc.addEventListener('mouseup', (e) => {
       if (e.button !== 0 || this.plugin.settings.pvTool !== 'marker' || space) return;
+      if (performance.now() - (this.pickDoneAt || 0) < 500) return; // 刚用自己算的选区选完（bindPick 松手时已经加了高亮）
       setTimeout(() => {
         const info = this.plugin.pdfSelection();
         if (info && info.view === this) this.plugin.addHighlight(info, this.plugin.settings.hlColor || 'yellow');
       }, 0);
     });
     sc.addEventListener('pointercancel', end);
+    this.bindPick(() => space);
+    // ⌘C：选中的是 PDF 里的字 → 按字在页面上的位置拼回原来的句子（一句话折到下一行不再断开），见 pvSelectedText
+    sc.addEventListener('copy', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
+      const sel = document.getSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed || !sel.getRangeAt(0).intersectsNode(this.docEl)) return;
+      const text = pvSelectedText(sel.getRangeAt(0), this.docEl);
+      if (!text) return;
+      e.clipboardData.setData('text/plain', text);
+      e.preventDefault();
+    });
     // 按住时鼠标被别的东西抢走（例：拖动中弹出了窗口）→ 也算松手，免得一直当成在拖、该做的事一直不做
     sc.addEventListener('lostpointercapture', end);
     // 滚轮：手形工具时 → 以鼠标为中心放大缩小（往上滚放大），滚轮转一格（滚动量约 100）约 10%；选字工具时 → 照常上下滚
@@ -10582,18 +10549,140 @@ class PdfiumView extends FileView {
       this.zoomTo(this.targetK() * Math.exp(-e.deltaY * (e.ctrlKey ? 0.002 : 0.001)), [e.clientX - r.left, e.clientY - r.top]);
     }, { passive: false });
     sc.addEventListener('keydown', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return; // 在便笺里打字：空格、方向键都是打字用的，不翻页、不拖动
       if (e.key === ' ' && !space) { space = true; sc.addClass('is-space'); e.preventDefault(); }
       else if (e.key === 'ArrowLeft') { this.goToPage(this.curPage - 1); e.preventDefault(); }
       else if (e.key === 'ArrowRight') { this.goToPage(this.curPage + 1); e.preventDefault(); }
     });
     sc.addEventListener('keyup', (e) => { if (e.key === ' ') { space = false; sc.removeClass('is-space'); e.preventDefault(); } });
     sc.addEventListener('blur', () => { space = false; sc.removeClass('is-space'); });
+    this.bindNotes();
     // 选区自己画（浏览器自己的选区在文字层上是一段一段高矮不一的块，还会叠在一起；这里改成每行一块，和高亮一样整齐）
     //   选区变了 → 画；荧光笔模式时颜色是荧光笔的颜色，别的时候是蓝色
     this.registerDomEvent(document, 'selectionchange', () => this.drawSelSoon());
     if (this.ro) this.ro.disconnect(); // 换了文件会重搭阅读区：旧阅读区的监听先停掉
     this.ro = new ResizeObserver(() => { if (this.fit && this.pages.length) this.setK(this.fitK()); else this.updateSoon(); });
     this.ro.observe(sc);
+  }
+
+  // 选字、荧光笔时按住左键拖：不用浏览器自己的拖选，自己算选区
+  //   浏览器自己的：只有按在字上才开始选；按在两行中间、页边空白处 → 选不上，或者一下子选到页尾
+  //   这里：按下去的地方 → 离它最近的那个字（先找同一行，再找上下最近的一行）；拖的时候每一帧把选区的另一头放到鼠标最近的那个字
+  //   鼠标拖到阅读区上下边 40 像素以内 → 自动往那边滚，越靠边滚得越快
+  //   双击选词、三击选一行：照常交给浏览器
+  //   这一页的文字层还没铺好 → 马上开始铺，这一次照常交给浏览器
+  // 松开：荧光笔 → 选中的字加成高亮；选字 → 出"摘录"按钮（和浏览器自己选完一样）
+  bindPick(spaceDown) {
+    const sc = this.scroller;
+    let pick = null, raf = 0;
+    // 上一次按下的时间和位置：0.5 秒内在 5 像素以内又按一下 = 双击（三击）→ 交给浏览器选词、选一行（PointerEvent 的 detail 一直是 0，不能用它判断）
+    let lastDown = { t: 0, x: 0, y: 0 };
+    const step = () => {
+      raf = 0;
+      if (!pick) return;
+      // 靠近上下边：自动滚
+      const r = sc.getBoundingClientRect();
+      let dy = 0;
+      if (pick.y < r.top + 40) dy = -Math.ceil((r.top + 40 - pick.y) / 3);
+      else if (pick.y > r.bottom - 40) dy = Math.ceil((pick.y - (r.bottom - 40)) / 3);
+      if (dy) sc.scrollTop += dy;
+      const c = this.caretAt(pick.x, Math.max(r.top + 1, Math.min(r.bottom - 1, pick.y)));
+      if (c) document.getSelection().setBaseAndExtent(pick.a.node, pick.a.off, c.node, c.off);
+      if (dy) raf = requestAnimationFrame(step);
+    };
+    sc.addEventListener('pointerdown', (e) => {
+      const tool = this.plugin.settings.pvTool || 'hand';
+      if (e.button !== 0 || tool === 'hand' || spaceDown()) return;
+      const now = performance.now(), again = now - lastDown.t < 500 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 5;
+      lastDown = { t: now, x: e.clientX, y: e.clientY };
+      if (again) return;
+      if (e.target.closest && (e.target.closest('.onl-pv-note') || !e.target.closest('.onl-pv-page'))) return;
+      const a = this.caretAt(e.clientX, e.clientY);
+      if (!a) { this.busyRelease(); this.textSoon(0); return; }
+      e.preventDefault();
+      sc.focus({ preventScroll: true });
+      this.plugin.hideExcerptButton();
+      pick = { id: e.pointerId, a, x: e.clientX, y: e.clientY };
+      sc.setPointerCapture(e.pointerId);
+      document.getSelection().setBaseAndExtent(a.node, a.off, a.node, a.off);
+    });
+    sc.addEventListener('pointermove', (e) => {
+      if (!pick || e.pointerId !== pick.id) return;
+      pick.x = e.clientX; pick.y = e.clientY;
+      if (!raf) raf = requestAnimationFrame(step);
+    });
+    const done = (e) => {
+      if (!pick || e.pointerId !== pick.id) return;
+      pick = null;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      this.pickDoneAt = performance.now();
+      if (this.plugin.settings.pvTool === 'marker') {
+        const info = this.plugin.pdfSelection();
+        if (info && info.view === this) this.plugin.addHighlight(info, this.plugin.settings.hlColor || 'yellow');
+      } else this.plugin.onPdfMouseUp(e);
+    };
+    sc.addEventListener('pointerup', done);
+    sc.addEventListener('pointercancel', done);
+  }
+
+  // 屏幕上 (cx, cy) 离得最近的那个字：返回 { node: 字所在的文字节点, off: 第几个字前面 }；那一页文字层还没铺好、这一页没有字 → null
+  // 每页文字层里每段字的位置量一次记下（相对这一页左上角），比例变了再量；之后每次只算距离，不再问浏览器
+  // 怎么算"最近"：先定是哪一行——竖直方向离得最近的那些段（鼠标在这段字的上下之间就是 0；差不到 2 像素算一样近）；
+  //   再在这一行里找水平方向最近的那段。例：在第 3 行右边的空白处松手 → 还是第 3 行的最后一个字，不会因为第 2 行更长、水平方向更近就跳到第 2 行
+  // 落在哪个字前面：把鼠标的横坐标夹到这段字左右之间、纵坐标放到这段字中间，问浏览器那里是第几个字（caretRangeFromPoint）
+  caretAt(cx, cy) {
+    let i = -1;
+    for (let j = 0; j < this.pageEls.length; j++) {
+      const r = this.pageEls[j].getBoundingClientRect();
+      if (cy >= r.top - PV_GAP / 2 && cy <= r.bottom + PV_GAP / 2) { i = j; break; }
+    }
+    if (i < 0) return null;
+    const pageEl = this.pageEls[i];
+    const pr = pageEl.getBoundingClientRect();
+    const boxes = this.spanBoxesOf(pageEl, pr);
+    if (!boxes || !boxes.list.length) return null;
+    const px = cx - pr.left, py = cy - pr.top;
+    let minDy = Infinity;
+    for (const b of boxes.list) minDy = Math.min(minDy, Math.max(0, b.top - py, py - b.bot));
+    let best = null, bestDx = Infinity;
+    for (const b of boxes.list) {
+      if (Math.max(0, b.top - py, py - b.bot) > minDy + 2) continue;
+      const dx = Math.max(0, b.l - px, px - b.r);
+      if (dx < bestDx) { bestDx = dx; best = b; }
+    }
+    const qx = Math.max(best.l + 0.5, Math.min(best.r - 0.5, px)), qy = (best.top + best.bot) / 2;
+    // 落在这段字最左边以左 → 第 0 个字前面；最右边以右 → 最后一个字后面
+    if (px <= best.l) return { node: best.t, off: 0 };
+    if (px >= best.r) return { node: best.t, off: best.t.length };
+    const cr = document.caretRangeFromPoint ? document.caretRangeFromPoint(pr.left + qx, pr.top + qy) : null;
+    if (cr && cr.startContainer === best.t) return { node: best.t, off: cr.startOffset };
+    // 浏览器那里不是这段字（被别的东西盖住）→ 按横坐标在这段字里占的比例算第几个字
+    return { node: best.t, off: Math.round(best.t.length * (qx - best.l) / (best.r - best.l)) };
+  }
+
+  // pageEl 这一页文字层里每段字的位置（相对这一页左上角，CSS 像素），量一次记下；比例变了（页宽变了）再量
+  // 返回 { w: 量的时候的页宽, list: [{ el: 这段字的 span, t: 它的文字节点, l, r, top, bot }]（按文字层里的顺序）, at: span → 在 list 里第几个 }；没有文字层 → null
+  // 例：翻译过的中文 PDF 常常一个字一段，一页一千多段；量一遍要好几毫秒，所以只量一次，拖选的每一帧都用记下的
+  spanBoxesOf(pageEl, pr) {
+    const layer = pageEl.querySelector(':scope > .textLayer');
+    if (!layer) return null;
+    pr = pr || pageEl.getBoundingClientRect();
+    this.spanBoxes = this.spanBoxes || new WeakMap();
+    let boxes = this.spanBoxes.get(layer);
+    if (!boxes || Math.abs(boxes.w - pr.width) > 0.5) {
+      const list = [], at = new Map();
+      for (const el of layer.querySelectorAll('.textLayerNode')) {
+        const t = el.firstChild;
+        if (!t || t.nodeType !== 3 || !t.length) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width < 0.5 || b.height < 0.5) continue;
+        at.set(el, list.length);
+        list.push({ el, t, l: b.left - pr.left, r: b.right - pr.left, top: b.top - pr.top, bot: b.bottom - pr.top });
+      }
+      boxes = { w: pr.width, list, at };
+      this.spanBoxes.set(layer, boxes);
+    }
+    return boxes;
   }
 
   drawSelSoon() {
@@ -10616,11 +10705,32 @@ class PdfiumView extends FileView {
     if (!here) return;
     this.selDrawn = true;
     const color = this.plugin.settings.pvTool === 'marker' ? (HL_COLORS[this.plugin.settings.hlColor] || HL_COLORS.yellow) : 'rgba(40, 110, 255, 0.28)';
+    // 选区开头、结尾所在的那段字（span）
+    const spanOf = (n) => { const e = n && (n.nodeType === 1 ? n : n.parentElement); return e && e.closest ? e.closest('.textLayerNode') : null; };
+    const s0 = spanOf(range.startContainer), s1 = spanOf(range.endContainer);
     for (const pageEl of this.pageEls) {
       if (!range.intersectsNode(pageEl)) continue;
       const box = pageEl.getBoundingClientRect();
       const rects = [];
-      for (const span of pageEl.querySelectorAll('.textLayer .textLayerNode')) {
+      // 快的办法：用记下的每段字的位置（spanBoxesOf），选区开头到结尾之间整段选中的直接用；只有开头、结尾那两段（可能只选了一部分）现量
+      //   开头不在这一页 → 从这一页第一段算起；结尾不在这一页 → 算到最后一段
+      //   开头或结尾在这一页、但不在任何一段字上（例：按在文字层空白处）→ 用下面慢的办法
+      const boxes = this.spanBoxesOf(pageEl, box);
+      const in0 = s0 && pageEl.contains(s0), in1 = s1 && pageEl.contains(s1);
+      const fast = boxes && (!pageEl.contains(range.startContainer) || (in0 && boxes.at.has(s0))) && (!pageEl.contains(range.endContainer) || (in1 && boxes.at.has(s1)));
+      if (fast) {
+        const a = in0 ? boxes.at.get(s0) : 0, z = in1 ? boxes.at.get(s1) : boxes.list.length - 1;
+        for (let j = a; j <= z; j++) {
+          const b = boxes.list[j];
+          if (b.el !== s0 && b.el !== s1) { rects.push({ l: b.l, t: b.top, r: b.r, b: b.bot }); continue; }
+          const r = document.createRange();
+          r.selectNodeContents(b.el);
+          if (b.el === s0) r.setStart(range.startContainer, range.startOffset);
+          if (b.el === s1) r.setEnd(range.endContainer, range.endOffset);
+          for (const c of r.getClientRects()) if (c.width >= 1 && c.height >= 1) rects.push({ l: c.left - box.left, t: c.top - box.top, r: c.right - box.left, b: c.bottom - box.top });
+        }
+      }
+      if (!fast) for (const span of pageEl.querySelectorAll('.textLayer .textLayerNode')) {
         if (!range.intersectsNode(span)) continue;
         const r = document.createRange();
         r.selectNodeContents(span);
@@ -10780,6 +10890,38 @@ class PdfiumView extends FileView {
     return Math.max(0, lo);
   }
 
+  // 记住这份 PDF 看到哪里（按文件记，存进 settings.readPos，见 plugin.rememberPos）：
+  //   滚动停下 0.5 秒 → 记下屏幕最上面是第几页（p，从 0 数）、在这一页的几分之几处（f）、缩放（k；跟着窗口宽度时记 null）
+  //   正在套回上次的位置（restoringPos）→ 不记
+  // 例：看到第 12 页一半、放大到 150% → 记成 { p: 11, f: 0.5, k: 1.5 × 96 ÷ 72 }
+  savePosSoon() {
+    if (this.restoringPos || !this.pages.length || !this.file) return;
+    clearTimeout(this.posTimer);
+    this.posTimer = setTimeout(() => {
+      if (this.restoringPos || !this.pages.length || !this.file) return;
+      const top = this.scroller.scrollTop;
+      const i = this.pageAt(top + PV_PAD / 2);
+      const f = Math.max(0, (top - this.tops[i]) / (this.pages[i].h * this.k));
+      this.plugin.rememberPos(this.file.path, { p: i, f: Math.round(f * 1000) / 1000, k: this.fit ? null : this.k });
+    }, 500);
+  }
+
+  // 打开这份 PDF 时（onOpened）翻回上次看到的地方：
+  //   打开它的是一个带页码的链接（pending）、插件自己正让它翻到某一页（pdfPlaceSkipUntil 没过）、没记过 → 不翻
+  //   记过 → 先套缩放（记的是 null 就保持跟着窗口宽度），再滚到那一页的那个位置
+  // 例：上次看到第 12 页一半 → 重新打开这份 PDF，停在第 12 页一半
+  restorePos() {
+    if (!this.file || Date.now() < (this.plugin.pdfPlaceSkipUntil || 0)) return;
+    const rec = (this.plugin.settings.readPos || {})[this.file.path];
+    if (!rec || rec.p == null || !this.pages.length) return;
+    this.restoringPos = true;
+    if (rec.k) { this.fit = false; this.layout(Math.min(8, Math.max(0.15, rec.k))); }
+    const i = Math.max(0, Math.min(this.pages.length - 1, rec.p));
+    this.scroller.scrollTop = this.tops[i] + (rec.f || 0) * this.pages[i].h * this.k;
+    this.update();
+    setTimeout(() => { this.restoringPos = false; }, 300);
+  }
+
   goToPage(i) {
     if (!this.pages.length) return;
     i = Math.max(0, Math.min(this.pages.length - 1, i));
@@ -10906,6 +11048,256 @@ class PdfiumView extends FileView {
   //   所以原来摘录的链接（selection=段号,字号,段号,字号）在这里也指向同一段字
   //   什么时候铺：滚动停下 0.25 秒以后（铺一页要量每段字的宽度，滚动时铺会卡），一次铺一页，先铺屏幕上的页、再铺上下各一页
   //   铺好一页 → 发 textlayerrendered，插件在这一页画划重点；这一页有等着闪的选区（链接跳转）→ 闪一下
+  // ---------- 便笺：PDF 页面上的文字框和贴进来的图片 ----------
+  // 存在 settings.pdfNotes[这份 PDF 的路径] 里（格式见 DEFAULT_SETTINGS），位置、大小、字号都用 PDF 的点记：
+  //   画到屏幕上 = 点 × k（CSS 里写成 calc(var(--total-scale-factor) * 点数px)，放大缩小时浏览器自己跟着变，不用重画）
+  // 怎么加：
+  //   页面上（不在高亮、选中的字上）右键 → "添加便笺"：在右键的地方放一个空文字框，光标在里面，直接打字
+  //   右键 → "粘贴图片"，或者点一下页面再 ⌘V：剪贴板里的图片存进附件文件夹（照 Obsidian 的"新附件的默认位置"），贴在那里
+  //   ⌘V 时剪贴板里是字 → 放一个写着这些字的文字框
+  // 怎么改：
+  //   文字框里点一下就能打字；打完点别处；字全删光再点别处 → 这个文字框没了
+  //   鼠标移到便笺上，右上角出现 ⠿：按住拖动（图片按住哪里都行）；右下角的小角：按住拖，改宽和高（图片按原来的比例）
+  //   右键便笺 → 颜色（和桌面便笺一样的 7 种）、字号（小、中、大、特大）、删除；图片点一下选中，按 Delete 或 Backspace 也删
+  // 例：在第 3 页右边空白处右键 → 添加便笺，打"这里的推导见附录 B" → 第 3 页那里多一个黄色小框；放大到 200%，框和字一起变大，还在原处
+  notesOf() {
+    if (!this.file) return [];
+    const all = this.plugin.settings.pdfNotes || (this.plugin.settings.pdfNotes = {});
+    return all[this.file.path] || (all[this.file.path] = []);
+  }
+
+  saveNotes() {
+    const all = this.plugin.settings.pdfNotes;
+    if (all && this.file && all[this.file.path] && !all[this.file.path].length) delete all[this.file.path];
+    this.plugin.saveSoon();
+  }
+
+  // 每页上的便笺都重新放一遍（打开 PDF、页面重新搭好以后）
+  drawNotes() {
+    if (!this.docEl) return;
+    this.docEl.querySelectorAll('.onl-pv-note').forEach((el) => el.remove());
+    for (const n of this.notesOf()) this.noteEl(n);
+  }
+
+  // 屏幕上的一点（clientX, clientY）在哪一页的什么位置（点）；不在任何一页上 → null
+  pointAt(cx, cy) {
+    for (let i = 0; i < this.pageEls.length; i++) {
+      const r = this.pageEls[i].getBoundingClientRect();
+      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+        const k = r.width / this.pages[i].w;
+        return { page: i + 1, x: (cx - r.left) / k, y: (cy - r.top) / k };
+      }
+    }
+    return null;
+  }
+
+  // 在页面上放好 n 这条便笺的 div，返回它
+  noteEl(n) {
+    const pageEl = this.pageEls[n.page - 1];
+    if (!pageEl) return null;
+    const el = pageEl.createDiv({ cls: `onl-pv-note is-${n.kind}`, attr: { 'data-id': n.id } });
+    const px = (v) => `calc(var(--total-scale-factor) * ${v}px)`;
+    const place = () => {
+      el.style.left = px(n.x); el.style.top = px(n.y); el.style.width = px(n.w);
+      // 图片：高就是记下的高；文字框：至少这么高，字多了往下长，不会被切掉
+      if (n.kind === 'image') el.style.height = px(n.h);
+      else el.style.minHeight = n.h ? px(n.h) : '';
+    };
+    // 文字框的颜色、字号：颜色照桌面便笺（STICKY_COLORS），纸色做底、色块的颜色做边
+    const paint = () => {
+      if (n.kind !== 'text') return;
+      const c = STICKY_COLORS[n.color || 0] || STICKY_COLORS[0];
+      el.style.background = c.paper; el.style.borderColor = c.swatch; el.style.color = c.ink;
+      el.style.fontSize = px(n.fs || 10.5);
+    };
+    place();
+    paint();
+    const remove = () => {
+      const list = this.notesOf();
+      const i = list.indexOf(n);
+      if (i >= 0) list.splice(i, 1);
+      el.remove();
+      this.saveNotes();
+    };
+    if (n.kind === 'text') {
+      const body = el.createDiv({ cls: 'onl-pv-note-text', attr: { contenteditable: 'true', spellcheck: 'false' } });
+      body.innerText = n.text || '';
+      body.addEventListener('input', () => { n.text = body.innerText.replace(/\n$/, ''); this.saveNotes(); });
+      // 点别处：一个字都没有 → 这个文字框不要了
+      body.addEventListener('blur', () => { if (!(n.text || '').trim()) remove(); });
+      body.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') body.blur(); });
+      // 在文字框里 ⌘V：是图片 → 图片贴在文字框下面；是字 → 只贴纯文字（不带网页上的格式）
+      body.addEventListener('paste', (e) => {
+        e.stopPropagation();
+        const img = [...(e.clipboardData ? e.clipboardData.items : [])].find((it) => it.type.startsWith('image/'));
+        e.preventDefault();
+        if (img) { this.addImageNote(img.getAsFile(), { page: n.page, x: n.x, y: n.y + el.offsetHeight / this.k + 6 }); return; }
+        document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+      });
+    }
+    let img = null;
+    if (n.kind === 'image') {
+      const f = this.app.vault.getAbstractFileByPath(n.src);
+      img = el.createEl('img', { attr: { draggable: 'false' } });
+      if (f) img.src = this.app.vault.getResourcePath(f);
+      el.setAttr('tabindex', '0');
+      el.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); } });
+    }
+    // 拖动：文字框按住右上角的 ⠿，图片按住哪里都行；改大小：按住右下角的小角
+    const grip = el.createDiv({ cls: 'onl-pv-note-grip', attr: { 'aria-label': '拖动' } });
+    setIcon(grip, 'grip-vertical');
+    const size = el.createDiv({ cls: 'onl-pv-note-size', attr: { 'aria-label': '拖动改大小' } });
+    const drag = (e, what) => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      if (n.kind === 'image') el.focus({ preventScroll: true });
+      const k = this.k, pg = this.pages[n.page - 1];
+      const st = { cx: e.clientX, cy: e.clientY, x: n.x, y: n.y, w: n.w, h: n.kind === 'image' ? n.h : el.offsetHeight / k };
+      el.addClass('is-dragging');
+      const move = (ev) => {
+        const dx = (ev.clientX - st.cx) / k, dy = (ev.clientY - st.cy) / k;
+        if (what === 'move') {
+          n.x = Math.max(0, Math.min(pg.w - 10, st.x + dx));
+          n.y = Math.max(0, Math.min(pg.h - 10, st.y + dy));
+        } else {
+          n.w = Math.max(24, Math.min(pg.w - n.x, st.w + dx));
+          // 图片：高按原来的比例跟着宽变；文字框：高跟着往下拖的距离变（从现在看到的高开始算）
+          if (n.kind === 'image') n.h = st.h * n.w / st.w;
+          else n.h = Math.max(14, Math.min(pg.h - n.y, st.h + dy));
+        }
+        place();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', up, true);
+        el.removeClass('is-dragging');
+        this.saveNotes();
+      };
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', up, true);
+    };
+    grip.addEventListener('pointerdown', (e) => drag(e, 'move'));
+    size.addEventListener('pointerdown', (e) => drag(e, 'size'));
+    if (n.kind === 'image') el.addEventListener('pointerdown', (e) => { if (e.target === img || e.target === el) drag(e, 'move'); });
+    // 便笺上按下去：不当成拖页面、不开始选字
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.addEventListener('dblclick', (e) => e.stopPropagation());
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const m = new Menu();
+      if (n.kind === 'text') {
+        // 颜色：7 种，现在的那种打勾
+        STICKY_COLORS.forEach((c, ci) => m.addItem((i) => {
+          i.setTitle(['黄色', '绿色', '粉色', '紫色', '蓝色', '灰色', '深灰'][ci]).setChecked((n.color || 0) === ci)
+            .onClick(() => { n.color = ci; paint(); this.saveNotes(); });
+          const dot = i.dom.querySelector('.menu-item-icon');
+          if (dot) dot.innerHTML = `<span class="onl-menu-dot" style="background:${c.swatch}"></span>`;
+        }));
+        m.addSeparator();
+        this.plugin.addSubmenu(m, '字号', 'type', e, (sub) => {
+          for (const [name, fs] of [['小', 9], ['中', 10.5], ['大', 13], ['特大', 16]]) {
+            sub.addItem((i) => i.setTitle(name).setChecked((n.fs || 10.5) === fs).onClick(() => { n.fs = fs; paint(); this.saveNotes(); }));
+          }
+        });
+        m.addSeparator();
+      }
+      m.addItem((i) => { i.setTitle('删除这张便笺').setIcon('trash-2').onClick(remove); if (i.setWarning) i.setWarning(true); });
+      m.showAtMouseEvent(e);
+    });
+    return el;
+  }
+
+  // 在 at（{ page, x, y }，点）放一个文字框，里面是 text；光标放进去
+  addTextNote(at, text) {
+    const pg = this.pages[at.page - 1];
+    const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: at.page, kind: 'text', color: 0, fs: 10.5,
+      x: Math.max(0, Math.min(at.x, pg.w - 40)), y: Math.max(0, Math.min(at.y, pg.h - 16)), w: Math.min(180, pg.w - Math.min(at.x, pg.w - 40)), text: text || '' };
+    this.notesOf().push(n);
+    const el = this.noteEl(n);
+    this.saveNotes();
+    const body = el && el.querySelector('.onl-pv-note-text');
+    if (body) {
+      body.focus({ preventScroll: true });
+      const r = document.createRange(); r.selectNodeContents(body); r.collapse(false);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+    return n;
+  }
+
+  // 把 blob（贴进来的图片）存进附件文件夹，在 at 那里放一张图（宽最多是这一页宽度的三分之一，按原图比例；放在页边空白处不挡正文，要大再拖右下角）
+  // 例：截图 1200×800 像素贴在 A4 的第 2 页 → 附件里多一个"Pasted image 20261208093000.png"，第 2 页上一张宽约 198 点的图
+  async addImageNote(blob, at) {
+    if (!blob || !this.file) return;
+    try {
+      const ext = ((blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '')) || 'png';
+      const path = await this.plugin.attachmentPath(`Pasted image ${moment().format('YYYYMMDDHHmmss')}.${ext}`, this.file.path);
+      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+      if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
+      await this.app.vault.createBinary(path, await blob.arrayBuffer());
+      let iw = 400, ih = 300;
+      try { const bmp = await createImageBitmap(blob); iw = bmp.width; ih = bmp.height; bmp.close(); } catch (e) { /* 量不出大小就用 4:3 */ }
+      const pg = this.pages[at.page - 1];
+      // 图片原来的像素按 100% 缩放时的大小算（1 点 = 96/72 像素），太宽就缩到这一页宽度的三分之一
+      let w = iw * 72 / 96 / (window.devicePixelRatio > 1 ? window.devicePixelRatio : 1);
+      w = Math.min(w, pg.w / 3);
+      const h = w * ih / iw;
+      const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: at.page, kind: 'image',
+        x: Math.max(0, Math.min(at.x, pg.w - w)), y: Math.max(0, Math.min(at.y, pg.h - h)), w, h, src: path };
+      this.notesOf().push(n);
+      const el = this.noteEl(n);
+      this.saveNotes();
+      if (el) el.focus({ preventScroll: true });
+    } catch (e) {
+      new Notice('图片没贴上：' + ((e && e.message) || e));
+    }
+  }
+
+  // 便笺用到的鼠标、键盘：
+  //   在页面上按下鼠标 → 记下位置（lastNoteAt），⌘V 贴图片就贴在那里；没点过 → 贴在屏幕中间那一页的左上角附近
+  //   页面上右键（没落在便笺、高亮、选中的字上：那些有自己的菜单）→ 菜单："添加便笺"、"粘贴图片"
+  //   ⌘V（不是在文字框里）：图片 → 贴图；字 → 放一个写着这些字的文字框
+  bindNotes() {
+    const sc = this.scroller;
+    sc.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target.closest && e.target.closest('.onl-pv-note'))) return;
+      const at = this.pointAt(e.clientX, e.clientY);
+      if (at) this.lastNoteAt = at;
+    }, true);
+    sc.addEventListener('contextmenu', (e) => {
+      if (e.defaultPrevented || (e.target.closest && e.target.closest('.onl-pv-note'))) return;
+      const at = this.pointAt(e.clientX, e.clientY);
+      if (!at) return;
+      e.preventDefault();
+      this.lastNoteAt = at;
+      const m = new Menu();
+      m.addItem((i) => i.setTitle('添加便笺').setIcon('sticky-note').onClick(() => this.addTextNote(at)));
+      m.addItem((i) => i.setTitle('粘贴图片').setIcon('image-plus').onClick(async () => {
+        try {
+          for (const item of await navigator.clipboard.read()) {
+            const type = item.types.find((t) => t.startsWith('image/'));
+            if (type) { await this.addImageNote(await item.getType(type), at); return; }
+          }
+        } catch (err) { /* 读不了剪贴板 → 当作没有图片 */ }
+        new Notice('剪贴板里没有图片');
+      }));
+      // 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这个 PDF 所在的文件夹、选中它
+      if (this.file && Platform.isDesktopApp) {
+        m.addSeparator();
+        m.addItem((i) => i.setTitle(Platform.isMacOS ? '在访达中显示' : '在资源管理器中显示').setIcon('folder-open').onClick(() => this.plugin.showInSystem(this.file)));
+      }
+      m.showAtMouseEvent(e);
+    });
+    sc.addEventListener('paste', (e) => {
+      if (e.target.closest && e.target.closest('.onl-pv-note')) return;
+      if (!this.pages.length || !e.clipboardData) return;
+      const at = this.lastNoteAt || { page: this.curPage + 1, x: 40, y: 40 };
+      const img = [...e.clipboardData.items].find((it) => it.type.startsWith('image/'));
+      if (img) { e.preventDefault(); this.addImageNote(img.getAsFile(), at); return; }
+      const text = e.clipboardData.getData('text/plain');
+      if (text && text.trim()) { e.preventDefault(); this.addTextNote(at, text); }
+    });
+  }
+
   textSoon(delay = 250) {
     clearTimeout(this.textTimer);
     this.textTimer = setTimeout(() => this.buildText(), delay);
@@ -10913,8 +11305,10 @@ class PdfiumView extends FileView {
 
   async buildText() {
     if (!this.pdfDoc || !this.pages.length || this.textBusy) return;
-    // 拖动、放大、滚动停下还没满 5 秒（pvGrabbing 还是 true）→ 等；满了，或者被提前放行（busyRelease）→ 铺
-    if (performance.now() - this.scrollAt < 240 || this.plugin.pvGrabbing) { this.textSoon(); return; }
+    // 手形工具：拖动、放大、滚动停下还没满 5 秒（pvGrabbing 还是 true）→ 等；满了，或者被提前放行（busyRelease）→ 铺
+    // 选字、荧光笔：滚动停下 0.24 秒就铺（要马上能选字，不等 5 秒）
+    const selTool = (this.plugin.settings.pvTool || 'hand') !== 'hand';
+    if (performance.now() - this.scrollAt < 240 || (this.plugin.pvGrabbing && !selTool)) { this.textSoon(); return; }
     const sc = this.scroller;
     const vTop = sc.scrollTop, vBot = vTop + sc.clientHeight;
     const first = this.pageAt(vTop), last = this.pageAt(vBot);
@@ -11021,6 +11415,78 @@ function pvResetLayer(layer, end) {
   end.style.userSelect = '';
   layer.classList.remove('selecting');
 }
+// 选区 range 在新阅读器（doc 是 .onl-pv-doc）里选中的字，按字在页面上的位置拼成文字：
+//   1. 一页一页、一段一段（文字层里的 span）取选中的那部分字，同时记下它在屏幕上的位置
+//   2. 分行：和上一段在竖直方向上重叠超过一半 → 同一行；否则新的一行
+//   3. 同一行里两段之间：中间空出来超过字高的 15%，并且两边都不是中文 → 加一个空格；否则直接接上
+//   4. 行和行之间，是同一段话（折行）还是新的一段：
+//      这几种算新的一段，中间放一个换行：上一行比这一栏的右边短了 2 个字高以上、并且末尾是句号问号这类（话说完了，行没写满）；两行之间空出来超过 0.8 个字高；
+//        下一行比这一栏的左边往右缩进超过 1 个字高
+//      别的都是折行：上一行末尾是"字母-"、下一行开头是小写字母 → 去掉连字符直接接上（ex-\nample → example）；开头是大写字母、数字 → 留着连字符直接接上；
+//        汉字挨着英文字母、数字 → 中间一个空格；两边有一边是中文（汉字、中文标点）→ 直接接上；都是英文 → 中间加一个空格
+//      "这一栏的左边、右边"：选区里和这一行左边差不多（相差不到页宽的 30%）的那些行里最左、最右（第一行从选区开头算起，不算它的左边）
+// 例：选中"The model is trained on a large\ncorpus of text.\n\nWe then fine-"（PDF 里本来折成三行）→ "The model is trained on a large corpus of text.\nWe then fine-"
+function pvSelectedText(range, doc) {
+  const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u303F]/;
+  const HAN = /[\u3400-\u9FFF\uF900-\uFAFF]/;   // 汉字本身（不含中文标点）
+  const out = [];
+  for (const pageEl of doc.querySelectorAll('.onl-pv-page')) {
+    if (!range.intersectsNode(pageEl)) continue;
+    const lines = [];
+    for (const span of pageEl.querySelectorAll(':scope > .textLayer .textLayerNode')) {
+      if (!range.intersectsNode(span)) continue;
+      const r = document.createRange();
+      r.selectNodeContents(span);
+      if (span.contains(range.startContainer)) r.setStart(range.startContainer, range.startOffset);
+      if (span.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
+      const text = r.toString();
+      if (!text) continue;
+      const b = span.getBoundingClientRect();
+      const h = b.height || 1;
+      const ln = lines[lines.length - 1];
+      const overlap = ln ? Math.min(ln.bot, b.bottom) - Math.max(ln.top, b.top) : -1;
+      if (ln && overlap > 0.5 * Math.min(h, ln.bot - ln.top)) {
+        const gap = b.left - ln.r;
+        const a = ln.text.slice(-1), c = text[0];
+        if (gap > 0.15 * h && !/\s/.test(a) && !/\s/.test(c) && !CJK.test(a) && !CJK.test(c)) ln.text += ' ';
+        ln.text += text;
+        ln.r = Math.max(ln.r, b.right); ln.l = Math.min(ln.l, b.left);
+        ln.top = Math.min(ln.top, b.top); ln.bot = Math.max(ln.bot, b.bottom); ln.h = Math.max(ln.h, h);
+      } else lines.push({ text, l: b.left, r: b.right, top: b.top, bot: b.bottom, h, first: !lines.length && !out.length });
+    }
+    if (lines.length) out.push({ lines, pageW: pageEl.getBoundingClientRect().width });
+  }
+  let res = '';
+  let prev = null;
+  for (const { lines, pageW } of out) {
+    lines.forEach((ln) => {
+      ln.text = ln.text.replace(/\s+$/, '');
+      if (!prev) { res = ln.text; prev = { ln, lines, pageW }; return; }
+      const p = prev.ln;
+      const col = prev.lines.filter((x) => Math.abs(x.l - p.l) < prev.pageW * 0.3 || x === p);
+      const colR = Math.max(...col.map((x) => x.r));
+      const colL = Math.min(...col.filter((x) => !x.first).map((x) => x.l).concat(col.length > 1 ? [] : [p.l]));
+      const sameCol = prev.lines === lines;
+      const h = Math.max(p.h, ln.h);
+      // 上一行比这一栏短：话说完了（末尾是句号、问号这类）才算一段结束；中英混排时英文单词放不下会提前折行，行也会短，那不算
+      const ended = /[。！？.!?:：…"”」』]$/.test(p.text);
+      const para = (p.r < colR - 2 * h && ended) || (sameCol && ln.top - p.bot > 0.8 * h) || (sameCol && Number.isFinite(colL) && ln.l - colL > 1 * h);
+      const a = res.slice(-1), c = (ln.text.replace(/^\s+/, '')[0]) || '';
+      const body = ln.text.replace(/^\s+/, '');
+      if (para) res += '\n' + body;
+      // 行末"字母-"：下一行小写字母开头 → 断开的单词，去掉连字符接上（exam-ple → example）；大写字母开头 → 本来就带连字符的词，留着、不加空格（DeepSeek-Math）
+      else if (a === '-' && /[A-Za-z]/.test(res.slice(-2, -1)) && /[a-z]/.test(c)) res = res.slice(0, -1) + body;
+      else if (a === '-' && /[A-Za-z]/.test(res.slice(-2, -1)) && /[A-Z0-9]/.test(c)) res += body;
+      // 中文字和英文字母、数字挨着 → 中间一个空格（"创建了 DeepSeekMath"，和中文排版里的习惯一样）；中文和中文、中文标点 → 直接接上
+      else if ((HAN.test(a) && /[A-Za-z0-9]/.test(c)) || (/[A-Za-z0-9]/.test(a) && HAN.test(c))) res += ' ' + body;
+      else if (CJK.test(a) || CJK.test(c)) res += body;
+      else res += ' ' + body;
+      prev = { ln, lines, pageW };
+    });
+  }
+  return res;
+}
+
 function pvTrackTextLayer(layer) {
   const end = layer.createDiv('endOfContent');
   layer.addEventListener('mousedown', () => layer.classList.add('selecting'));

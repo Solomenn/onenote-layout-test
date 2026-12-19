@@ -1,0 +1,28 @@
+name: search-test
+# 全局搜索跳转的实测：旧插件、新插件各跑一遍（ci-mac/search_test.sh），结果和截图推到 search-shots 分支
+# 什么时候跑：推到 search-test 分支，或手动点 Run workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [search-test]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 搜索跳转：旧插件、新插件各跑一遍
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          bash ci-mac/search_test.sh "$RUNNER_TEMP/out" ci-mac/main-old.js
+      - name: 结果和截图推到 search-shots 分支
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q -b search-shots
+          git config user.name Solomenn
+          git config user.email 134912997+Solomenn@users.noreply.github.com
+          git add -A && git commit -qm "搜索跳转实测 ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" search-shots
