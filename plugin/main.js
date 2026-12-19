@@ -3487,8 +3487,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (!view) return;
     this.app.workspace.setActiveLeaf(leaf, { focus: true });
     // 阅读样式开着、这一页还没有头图 → 先等它取好头图、写进 cover 属性（开头多出 3 行），再等 Obsidian 读到这个属性
-    if (this.readStyle.ready && !this.coverOf(page)) {
-      await this.readStyle.assign(page);
+    //   没取到图（没设图源、没网）→ 什么也没写，不用再等（以前这时也白等 1 秒，页面先停在最上面，看着像没跳）
+    if (this.readStyle.ready && !this.coverOf(page) && (await this.readStyle.assign(page))) {
       for (let i = 0; i < 20 && !this.coverOf(page); i++) await new Promise((r) => setTimeout(r, 50));
     }
     this.decorateMarkdownView(view);
@@ -9340,20 +9340,25 @@ class ReadStyle {
 
   // 给 file 取一张头图，写进它的 cover（和 coverCredit）属性；同一篇正在取 → 不再重复取
   // force 为 true（右键"换一张"）→ 不管原来有没有，都重新取
+  // 返回：这次真的写进了 cover → true；没取到图、出错、原来已经有了 → false（openAt 看它决定要不要等 Obsidian 读到 cover）
   assign(file, force) {
     if (this.jobs.has(file.path)) return this.jobs.get(file.path);
     const job = (async () => {
       try {
         const fm0 = (this.plugin.app.metadataCache.getFileCache(file) || {}).frontmatter || {};
         const pic = await this.pick(file, force ? String(fm0.cover || '') : '');
-        if (!pic) return;
+        if (!pic) return false;
+        let wrote = false;
         await this.plugin.writeFrontmatterQuietly(file, (fm) => {
           if (!force && fm.cover !== undefined && fm.cover !== null && fm.cover !== '') return;
           fm.cover = pic.cover;
           if (pic.credit) fm.coverCredit = pic.credit; else delete fm.coverCredit;
+          wrote = true;
         });
+        return wrote;
       } catch (e) {
         if (force) new Notice(`取头图失败：${e.message || e}`);
+        return false;
       } finally { this.jobs.delete(file.path); }
     })();
     this.jobs.set(file.path, job);

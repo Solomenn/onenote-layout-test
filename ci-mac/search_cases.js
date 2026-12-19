@@ -65,8 +65,10 @@ const log = (s) => { lines.push(s); console.log(s); };
     const top = Math.round(v.getEphemeralState().scroll || 0);
     if (v.getMode() !== 'source') {
       const sc = v.previewMode.containerEl.querySelector('.markdown-preview-view');
-      const el = [...sc.querySelectorAll('p, h1, h2, h3')].find((x) => x.textContent.includes(${JSON.stringify(text)}));
-      const box = sc.getBoundingClientRect(); const r = el && el.getBoundingClientRect();
+      // 量那几个字本身（测试笔记的行之间没有空行，阅读模式里 600 行是一整段，量整段永远超出窗口）
+      const tw = document.createTreeWalker(sc, NodeFilter.SHOW_TEXT); let node, r = null;
+      while ((node = tw.nextNode())) { const at = node.data.indexOf(${JSON.stringify(text)}); if (at >= 0) { const rg = document.createRange(); rg.setStart(node, at); rg.setEnd(node, at + ${JSON.stringify(text)}.length); r = rg.getBoundingClientRect(); if (r.height) break; } }
+      const box = sc.getBoundingClientRect();
       return { open: true, mode: 'preview', top, visible: !!r && r.top >= box.top && r.bottom <= box.bottom };
     }
     const cm = v.editor.cm; const cur = v.editor.getCursor().line; const c = cm.coordsAtPos(cm.state.doc.line(cur + 1).from); const box = cm.scrollDOM.getBoundingClientRect();
@@ -114,7 +116,11 @@ const log = (s) => { lines.push(s); console.log(s); };
       const rows = await search(q);
       let ok;
       if (opts.keys != null) {
-        for (let i = 0; i < opts.keys; i++) { await key('ArrowDown', 'ArrowDown', 40); await sleep(100); }
+        const sel = () => run(`return (document.querySelector('.onl-search-item.is-selected') || {}).textContent || '（没有选中的）'`);
+        await run(`window._onlKeys = []; document.querySelector('.onl-search-input').addEventListener('keydown', (e) => window._onlKeys.push(e.key + (e.defaultPrevented ? '(已被拦)' : '')), true); return 1`);
+        const seen = [await sel()];
+        for (let i = 0; i < opts.keys; i++) { await key('ArrowDown', 'ArrowDown', 40); await sleep(150); seen.push(await sel()); }
+        log(`  ${name} 第 ${t} 次：选中的依次是 ${JSON.stringify(seen)}；搜索框收到的键 ${JSON.stringify(await run('return window._onlKeys'))}`);
         await key('Enter', 'Enter', 13);
         ok = true;
       } else ok = await clickRow(must, k, opts.group);
