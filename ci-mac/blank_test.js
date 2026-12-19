@@ -84,6 +84,20 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(2500);
   s = await look(); shot('5-点添加页');
   check('5. 点空白页上的"添加页"：在"项目"里建一页并打开', !s.空白页 && JSON.stringify(s.标签) === '["你","项目(选中)"]' && /第一章\/项目\/无标题页\.md$/.test(s.开着) && s.右栏.length === 1, s);
+  // 6. 以前留下的"总述"：启动后第二章的散落页应该已经搬进空的小节"你"
+  const files2 = await run(`const f = (p) => app.vault.getAbstractFileByPath(p); return { 第二章: f('笔记本/测试笔记本/第二章').children.map((c) => c.name).sort(), 你: f('笔记本/测试笔记本/第二章/你').children.map((c) => c.name), 甲: f('笔记本/测试笔记本/第二章/甲').children.map((c) => c.name) }`);
+  await run(`${P} await p.openSection(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第二章')); return 1`);
+  await sleep(2000);
+  s = await look(); shot('6-以前留下的总述');
+  check('6. 启动后第二章的散落页搬进了空小节"你"，没有"总述"', JSON.stringify(files2) === JSON.stringify({ 第二章: ['你', '甲'], 你: ['散落页.md'], 甲: ['甲里的页.md'] }) && !s.标签.some((t) => t.startsWith('总述')), { ...s, 文件: files2 });
+  // 7. 右键分区"第二章"→ 新建页：建在选中的小节里，不直接放在分区里
+  await run(`${P} await p.addPage(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第二章')); return 1`);
+  await sleep(2000);
+  s = await look();
+  check('7. 给有小节的分区新建页：建在选中的小节里', /第二章\/(你|甲)\/无标题页\.md$/.test(s.开着) && !s.标签.some((t) => t.startsWith('总述')), s);
+  // 8. "移动到…"的目标里没有"第二章"本身（它有小节），有它的小节
+  const targets = await run(`${P} return p.allSections(true).map((t) => t.label)`);
+  check('8. 移动页时的目标：有小节的分区不列，只列它的小节', !targets.includes('测试笔记本 / 第二章') && targets.includes('测试笔记本 / 第二章 / 你'), targets);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
   fs.writeFileSync(`${out}/空小节-结果.txt`, lines.join('\n') + '\n');

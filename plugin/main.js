@@ -242,6 +242,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 以前的版本把浮动笔记窗口的标签页直接挂在中间分栏下，"藏起来"的 class（onl-modal-host）因此加到了中间分栏上，一直没拿掉 → 拿掉
     this.app.workspace.onLayoutReady(() => { const r = this.app.workspace.rootSplit; if (r && r.containerEl) r.containerEl.removeClass('onl-modal-host'); });
     this.app.workspace.onLayoutReady(() => this.applyFrameStyle());
+    // 启动 3 秒后（等 Obsidian 读完所有文件）把以前留下的"总述"清掉：既有小节又有散落页的分区，散落的页搬进小节（见 fixLoose）
+    this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.checkAllLoose(), 3000));
     // 每秒记一下右栏是你收着还是开着（见 syncRightMemory）
     this.registerInterval(window.setInterval(() => this.syncRightMemory(), 1000));
     // PDF 工作台（pdf2zh.exe）导入的书：工作台在库里建好笔记本以后，在笔记本文件夹里留一个 onl-import.json（说明见 pickupImport）
@@ -2083,18 +2085,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 在 section 这个分区里，右栏该列哪个文件夹里的页（不传 section 就用当前分区）
   // 这个分区里有没有小节？
   //   没有 → 分区自己（右栏列分区里直接放着的页，和没有小节这一层时一样）
-  //   有 → 上次在这个分区里选的那个（settings.currentSub 里记的）；没记过或者已经不在了 →
-  //        分区里有直接放着的页 → 分区自己（标签栏上的"总述"标签）；没有 → 第一个小节
+  //   有 → 上次在这个分区里选的那个小节（settings.currentSub 里记的）；没记过或者已经不在了 → 第一个小节
   // 例：点左栏的"2 基本概率"，上次在里面选的是"2.2 公理" → 右栏列"2.2 公理"里的页
   holderFor(section) {
     const sec = section || this.currentSection();
     if (!sec) return null;
     const subs = this.shownSubs(sec);
     if (!subs.length) return sec;
-    const hasLoose = this.shownPages(sec).length > 0;
     const remembered = this.app.vault.getAbstractFileByPath(this.settings.currentSub[sec.path] || '');
-    if (remembered && (subs.includes(remembered) || (remembered === sec && hasLoose))) return remembered;
-    return hasLoose ? sec : subs[0];
+    if (remembered && subs.includes(remembered)) return remembered;
+    return subs[0];
   }
 
   // 把 holder（分区文件夹或者小节文件夹）记成当前选中的：左栏选中它所在的分区，标签栏选中它
@@ -3587,6 +3587,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //     都没有 → 新页是空的
   //   例：在"1 引言"（原书 attention.pdf，页码 2-3）上点"添加页" → 无标题页.md 里写着 原书: "[[attention.pdf]]"、页码: 2-3
   async addPage(folder) {
+    // 分区里有小节 → 页不直接放在分区里，建在这个分区选中的小节里（holderFor）
+    if (this.isSection(folder) && this.shownSubs(folder).length) folder = this.holderFor(folder);
     const name = this.freeName(folder.path, '无标题页', '.md');
     // 新页连不连着 PDF（抄不抄"原书""页码"这两个属性）？按顺序找一页连着 PDF 的页，找到就抄它的：
     //   1. 你正在看的页就在 folder 里、连着 PDF → 抄它
@@ -3633,8 +3635,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 把分区 section 里散落的页（直接放在分区里的 .md 和 .pdf，隐藏了的也算；导入的书的原书 PDF 不算）全部搬进小节 sub
-  //   顺序：搬之前右栏怎么排，搬进去还怎么排（记进 pageOrder[小节路径]，小节的排序方式记成 'manual'）
-  //   上次在这些页里看的是哪一页（lastPage[分区路径]）→ 记成这个小节上次看的那一页
+  //   顺序：搬进来的页排在最前面，按搬之前右栏的顺序；小节里原来的页接在后面，顺序不变（记进 pageOrder[小节路径]，小节的排序方式记成 'manual'）
+  //   上次在这些页里看的是哪一页（lastPage[分区路径]）→ 小节原来是空的时，记成这个小节上次看的那一页
   //   子页缩进、收起状态记在每一页的路径上，搬页时 movePaths 已经跟着换了
   // 返回搬了几页；没有散落的页 → 0，什么都不动
   async absorbLoose(section, sub) {
@@ -3642,14 +3644,45 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const loose = this.pages(section).filter((f) => !this.isBookPdf(f));
     if (!loose.length) return 0;
     const last = this.app.vault.getAbstractFileByPath(st.lastPage[section.path] || '');
+    const had = this.pages(sub);
     for (const f of loose) await this.moveInto(f, sub);
     // moveInto 改了文件名以后，f 还是同一个文件，f.path 已经是新路径
-    st.pageOrder[sub.path] = loose.map((f) => f.path);
+    st.pageOrder[sub.path] = loose.concat(had).map((f) => f.path);
     st.sectionSort[sub.path] = 'manual';
-    if (last instanceof TFile && loose.includes(last)) st.lastPage[sub.path] = last.path;
+    if (last instanceof TFile && loose.includes(last) && !had.length) st.lastPage[sub.path] = last.path;
     await this.save();
     if (loose.length > 1) new Notice(`已把 ${loose.length} 页搬进小节"${sub.name}"`);
     return loose.length;
+  }
+
+  // 分区 section 既有小节、又有散落的页（以前的版本留下的：那时新建小节不搬页，散落的页显示在"总述"标签下）→ 把散落的页搬进一个小节
+  //   搬进哪个小节？
+  //     有空的小节（一页都没有）→ 最后一个空的小节（一般是最近新建的那个）
+  //     没有 → 第一个小节，搬进来的页排在最前面
+  //   谁调用：标签栏画到这个分区时（decorateView）、插件启动后把所有分区查一遍（checkAllLoose）
+  //   同一个分区正在搬 → 不重复搬
+  // 例：分区里散落着"主流大模型公司技术报告与论文清单"，还有一个空的小节"你" → 这一页搬进"你"，标签栏上只有"你"
+  async fixLoose(section) {
+    if (!this.isSection(section) || this.isNotebookItself(section)) return;
+    this._fixing = this._fixing || new Set();
+    if (this._fixing.has(section.path)) return;
+    const subs = this.shownSubs(section);
+    if (!subs.length || !this.pages(section).some((f) => !this.isBookPdf(f))) return;
+    this._fixing.add(section.path);
+    try {
+      const empty = subs.filter((sub) => !this.pages(sub).length);
+      const target = empty.length ? empty[empty.length - 1] : subs[0];
+      const n = await this.absorbLoose(section, target);
+      if (n === 1) new Notice(`已把 1 页搬进小节"${target.name}"`);
+      // 你正在看的是这个分区：选中那个小节
+      if (this.settings.currentSection === section.path) this.setCurrent(target);
+    } finally { this._fixing.delete(section.path); }
+    this.refresh();
+  }
+
+  // 插件启动后把所有笔记本的所有分区查一遍（fixLoose），以前留下的"总述"一次清掉
+  async checkAllLoose() {
+    for (const nb of this.shownNotebooks()) for (const sec of this.shownSections(nb)) await this.fixLoose(sec);
   }
 
   // 右键笔记本"新建小节"：小节只能建在普通分区里（笔记本里的子文件夹），所以先看这个笔记本里有几个普通分区（隐藏了的不算）
@@ -4201,15 +4234,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 所有能放页的地方，给"移动到…"弹窗用；每个是 { label: "笔记本 / 分区"（或"笔记本 / 分区 / 小节"）, folder }
-  allSections() {
+  // forPages：可选，为 true 时是给"移动页"用的（见上面循环里的说明）
+  allSections(forPages) {
     const out = [];
     for (const nb of this.shownNotebooks()) {
       const secs = this.shownSections(nb);
       // 笔记本里还没有直接放着的笔记时，sections() 不会列出笔记本自己；这里也把它列出来，可以把页直接放进笔记本文件夹
       if (!secs.includes(nb)) out.push({ label: nb.name, folder: nb });
       for (const s of secs) {
-        out.push({ label: s === nb ? nb.name : `${nb.name} / ${s.name}`, folder: s });
-        for (const sub of this.shownSubs(s)) out.push({ label: `${nb.name} / ${s.name} / ${sub.name}`, folder: sub });
+        // forPages 为 true（要放的是页）、这个分区里有小节 → 页只能放进小节，不列分区自己
+        const subs = this.shownSubs(s);
+        if (!forPages || !subs.length) out.push({ label: s === nb ? nb.name : `${nb.name} / ${s.name}`, folder: s });
+        for (const sub of subs) out.push({ label: `${nb.name} / ${s.name} / ${sub.name}`, folder: sub });
       }
     }
     return out;
@@ -4276,58 +4312,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   6. 删除
   // 某一层做不到的那一项不藏起来，灰着显示，括号里写为什么
   // 例：右键笔记本 → "移动到…（笔记本已经在最外层）"是灰的；右键页 → "颜色（页跟着分区的颜色）"是灰的
-  // kind：'notebook' 笔记本、'section' 分区、'sub' 小节、'page' 页；标签栏上的"总述"标签单独一个菜单（见 tabOverviewMenu）
+  // kind：'notebook' 笔记本、'section' 分区、'sub' 小节、'page' 页
   notebookMenu(evt, notebook) { this.itemMenu(evt, 'notebook', notebook); }
   sectionMenu(evt, section) { this.itemMenu(evt, 'section', section); }
-  subMenu(evt, holder) { if (this.isSub(holder)) this.itemMenu(evt, 'sub', holder); else this.tabOverviewMenu(evt, holder); }
-
-  // 右键标签栏上的"总述"标签：它不是真的小节，代表分区 sec 里直接放着的那几页（不在任何小节里的页），菜单里的每一项只管这几页，不动整个分区
-  //   新建页 → 建在分区里（也放在"总述"下）；新建小节 → 在分区里建一个新小节
-  //   重命名 → 见 renameOverview：这几页放进一个新小节，"总述"变成一个真的小节
-  //   分区颜色 → 小节跟着分区的颜色，改的是分区的
-  //   移动到… → 这几页移到另一个分区（或小节）里
-  //   导出 → 只导出这几页
-  //   删除 → 只删这几页（不问，直接移到废纸篓）
-  // 例：分区"log in"里直接放着"proton""github"两页 → 右键"总述"→ 删除 → 问"删除"总述"里的 2 页？"→ 只删这两页，分区和别的小节都还在
-  tabOverviewMenu(evt, sec) {
-    const m = new Menu();
-    const pages = () => this.shownPages(sec);
-    const add = (title, icon, run) => m.addItem((i) => i.setTitle(title).setIcon(icon).onClick(run));
-    add('新建页', 'square-pen', async () => { this.setCurrent(sec); await this.addPage(sec); });
-    add('新建小节', 'folder-plus', () => this.addSub(sec));
-    m.addSeparator();
-    add('重命名…', 'pencil', () => this.renameOverview(sec));
-    this.addSubmenu(m, '分区颜色（小节跟着分区）', 'palette', evt, (sm) => this.colorChoices(sm, PALETTE.map((x) => x.pill), PALETTE.map((x) => x.name), this.settings.colors, sec.path));
-    add('移动到…', 'folder-input', () => new PickModal(this.app, this.allSections().filter((t) => t.folder !== sec).map((t) => t), `把"总述"里的 ${pages().length} 页移动到哪里？`, (t) => this.moveMany(pages(), t.folder)).open());
-    m.addSeparator();
-    add('导出这几页为 Markdown（带图片）…', 'download', () => { const list = pages(); if (list.length) this.exportMarkdownTo(list); else new Notice('"总述"里没有页'); });
-    m.addSeparator();
-    m.addItem((i) => {
-      i.setTitle('删除"总述"里的页').setIcon('trash').onClick(async () => {
-        const list = pages();
-        if (!list.length) { new Notice('"总述"里没有页'); return; }
-        for (const f of list) { if (this.app.fileManager.trashFile) await this.app.fileManager.trashFile(f); else await this.app.vault.trash(f, true); }
-        new Notice(`已把"总述"里的 ${list.length} 页移到废纸篓`);
-      });
-      if (i.setWarning) i.setWarning(true);
-    });
-    m.showAtMouseEvent(evt);
-  }
-
-  // 给"总述"标签改名：问一个名字（先填着"总述"），在分区 sec 里建一个这个名字的小节（同名的已经有了 → 后面加" 2"），
-  //   再把分区里直接放着的页全部移进去 → 标签栏上不再有"总述"，多了一个叫这个名字的小节标签
-  // 例：分区"log in"里直接放着"proton"一页 → 右键"总述"→ 重命名 → 输入"邮箱" → 有了小节 log in/邮箱，"proton"在里面
-  renameOverview(sec) {
-    new NameModal(this.app, '重命名', '总述', async (name) => {
-      name = (name || '').trim();
-      if (!name) return;
-      const path = normalizePath(`${sec.path}/${this.freeName(sec.path, name, '')}`);
-      await this.app.vault.createFolder(path);
-      const sub = this.app.vault.getAbstractFileByPath(path);
-      await this.absorbLoose(sec, sub);
-      await this.openHolder(sub);
-    }).open();
-  }
+  subMenu(evt, holder) { this.itemMenu(evt, 'sub', holder); }
 
   // top：可选，在菜单最上面先加几项（归档项目的"复原这个项目"）
   // into：可选，一个已有的菜单（正文右键里"这一页"的二级菜单）→ 各项加进它里面，不另弹菜单
@@ -4409,12 +4397,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     else if (own) add('移动到…', 'folder-input', null, '先转成普通分区');
     else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.moveInto(item, t)));
     else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把小节"${item.name}"移动到哪个分区？`, (t) => this.moveInto(item, t)));
-    else add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
+    else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
     if (kind === 'page') add('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
     if (own) add('创建副本', 'copy', null, '先转成普通分区');
     else add('创建副本', 'copy', () => (kind === 'page' ? this.duplicatePage(item) : this.duplicateFolder(item)));
     if (kind === 'section') add('合并到另一个分区…', 'merge', () => pick(this.allSections().filter((t) => t.folder !== item && !this.isSub(t.folder)), `把分区"${item.name}"里的页和小节全部移到哪个分区？`, (t) => this.mergeSection(item, t)));
-    else if (kind === 'sub') add('合并到…', 'merge', () => pick(this.allSections().filter((t) => t.folder !== item), `把小节"${item.name}"里的页全部移到哪里？`, (t) => this.mergeSub(item, t)));
+    else if (kind === 'sub') add('合并到…', 'merge', () => pick(this.allSections(true).filter((t) => t.folder !== item), `把小节"${item.name}"里的页全部移到哪里？`, (t) => this.mergeSub(item, t)));
     else add('合并到…', 'merge', null, `${word}不能合并，只有分区、小节能`);
     if (own) add('转成普通分区…', 'folder-output', () => this.convertToSection(item));
     if (kind !== 'page') this.addNumberMenu(m, evt, nb);
@@ -4501,7 +4489,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (selected && selected.length > 1 && selected.includes(page)) {
       const n = selected.length;
       m.addItem((i) => i.setTitle(`移动这 ${n} 页到…`).setIcon('folder-input').onClick(() => {
-        const items = this.allSections().filter((t) => !selected.every((pg) => pg.parent === t.folder));
+        const items = this.allSections(true).filter((t) => !selected.every((pg) => pg.parent === t.folder));
         new PickModal(this.app, items, `把这 ${n} 页移动到哪个分区？`, (t) => this.moveMany(selected, t.folder)).open();
       }));
       m.addItem((i) => i.setTitle(`移动这 ${n} 页到新分区…`).setIcon('folder-plus').onClick(() => this.moveToNewSection(selected)));
@@ -5084,9 +5072,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 小节标签栏：放在 Obsidian 的标题栏和正文之间
     // 这一页所在的分区里有没有小节？
     //   有 → 每个小节一个标签（颜色都用这个分区的颜色）；同时记下"这个分区有过小节"（settings.tabbed）
-    //        分区里还有散落的页（以前的版本留下的：那时新建小节不搬页）→ 最前面再加一个"总述"标签，点它右栏列出这些页，免得这些页找不到
-    //          双击"总述"或右键它"重命名" → 这些页搬进一个新小节，"总述"就没了
-    //   没有，但这个分区有过小节（小节都删光了），分区里还有直接放着的页 → 照样画标签栏，只有"+"（没有"总述"）：点"+"新建小节，这些页就搬进去
+    //        分区里还有散落的页（以前的版本留下的：那时新建小节不搬页）→ 交给 fixLoose 搬进一个小节；标签栏上从来不画"总述"
+    //   没有，但这个分区有过小节（小节都删光了），分区里还有直接放着的页 → 照样画标签栏，只有"+"：点"+"新建小节，这些页就搬进去
     //   没有，也没有过 → 不画标签栏（左栏已经能选分区了），右上角按钮和悬浮目录往上挪（styles.css 里的 .onl-no-tabs）
     // 例：分区"2 基本概率"里有小节"2.0 总述"、"2.1 样本空间" → 两个标签，选中的是这一页所在的那个
     // 例：分区"面试"里直接放着"面试速记卡"，建了"新小节 1"又删掉（删之前把页拖回了分区）→ 标签栏还在，只剩"+"
@@ -5108,7 +5095,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         }, { passive: false });
         el.insertBefore(bar, el.querySelector(':scope > .view-content'));
       }
-      const tabs = (subs.length && this.shownPages(sec).length ? [sec] : []).concat(subs);
+      if (subs.length && this.pages(sec).some((f) => !this.isBookPdf(f))) this.fixLoose(sec);
+      const tabs = subs;
       // 这些标签（名字、颜色、顺序）和上次画的一样吗？
       //   一样 → 不重画，只把选中的标签换过来：标签的高度和下面色条的颜色会有过渡动画
       //   不一样 → 整排重画
@@ -5118,17 +5106,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         bar.dataset.sig = sig;
         bar.empty();
         for (const t of tabs) {
-          const isSub = t !== sec;
-          const name = isSub ? this.displayName(t) : '总述';
+          const name = this.displayName(t);
           // title：名字太长、标签里显示成"…"时，鼠标停在标签上能看到完整的名字
           const tab = bar.createDiv({ cls: 'onl-tab', text: name, attr: { title: name } });
           tab.dataset.path = t.path;
           tab.style.setProperty('--onl-tab', this.color(sec).tab);
           tab.onclick = () => { this._flip = 'sub'; this.openHolder(t); };
           tab.oncontextmenu = (e) => this.subMenu(e, t);
-          // 双击标签改名：小节 → 改小节的名字；"总述" → 这几页放进一个新小节（见 renameOverview），不会改分区的名字
-          tab.ondblclick = () => (isSub ? this.rename(t) : this.renameOverview(sec));
-          if (isSub) this.makeDraggable(tab, 'sub', t);
+          // 双击标签改小节的名字
+          tab.ondblclick = () => this.rename(t);
+          this.makeDraggable(tab, 'sub', t);
           this.makeDropTarget(tab, true, (drag, side) => this.dropOnSub(t, drag, side));
         }
         const add = bar.createDiv({ cls: 'onl-tab onl-tab-add', attr: { 'aria-label': '新建小节' } });
@@ -5618,7 +5605,7 @@ class PagesView extends ItemView {
     };
     btn('folder-input', '移动到…', () => {
       const sel = this.selectedPages();
-      const items = p.allSections().filter((t) => !sel.every((pg) => pg.parent === t.folder));
+      const items = p.allSections(true).filter((t) => !sel.every((pg) => pg.parent === t.folder));
       new PickModal(this.app, items, `把这 ${sel.length} 页移动到哪个分区？`, (t) => p.moveMany(sel, t.folder)).open();
     });
     btn('folder-plus', '移动到新分区…', () => p.moveToNewSection(this.selectedPages()));
