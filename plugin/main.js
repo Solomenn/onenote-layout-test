@@ -6530,7 +6530,9 @@ class FloatingOutline {
           this.applyState();
         };
       }
-      row.createDiv({ cls: 'fo-text', text: node.h.heading });
+      // 笔记的标题：**加粗**、==高亮== 照正文的样子画出来；PDF 的书签名字原样放
+      const text = row.createDiv('fo-text');
+      if (this.isPdf) text.setText(node.h.heading); else headingInto(text, node.h.heading);
       row.onclick = () => this.jump(node);
       node.rowEl = row;
       if (this.flashKey === node.key) {
@@ -7097,6 +7099,21 @@ class SearchModal extends Modal {
     // 鼠标左键一按下就跳转，不等松开：按下和松开之间列表重画了（正文结果是后补上来的）也不会丢掉这次点击
     row.onmousedown = (e) => { if (e.button !== 0) return; e.preventDefault(); this.choose(r); };
   }
+}
+
+// 把标题原文放进 el：**字** 画成加粗（<strong>），==字== 画成高亮（<mark>），其余的字原样放
+// 两种可以套着用：**==字==** → 加粗里面套高亮
+// 例："策略 **梯度** 与 ==重要性采样==" → 策略 <strong>梯度</strong> 与 <mark>重要性采样</mark>
+function headingInto(el, text) {
+  const re = /\*\*(.+?)\*\*|==(.+?)==/g;
+  let i = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > i) el.appendText(text.slice(i, m.index));
+    if (m[1] != null) headingInto(el.createEl('strong'), m[1]);
+    else headingInto(el.createEl('mark'), m[2]);
+    i = m.index + m[0].length;
+  }
+  if (i < text.length) el.appendText(text.slice(i));
 }
 
 // 把一行 Markdown 原文变成屏幕上看到的字，同时记下看到的每个字在原文里是第几个字
