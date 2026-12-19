@@ -5,7 +5,7 @@
 //   笔记本/测试笔记本/第一章/长笔记.md：600 行，第 450 行（从 0 数）是"这里是要找的目标词甲"
 //   笔记本/测试笔记本/第一章/另一页.md：短笔记
 // 做法：
-//   1. 打开长笔记，滚到第 50 行附近，等 4 秒，让插件记下"上次看到第 50 行"
+//   1. 打开长笔记，滚到第 50 行附近，等 5 秒，让插件记下"上次看到第 50 行"（没记下就直接写进 settings.readPos）
 //   2. 打开另一页（这样下一步打开长笔记时会触发"翻回上次看到的地方"）
 //   3. 点放大镜打开搜索窗口，输入"目标词甲"，等结果出来，用真的鼠标事件按下正文那一组里的那条结果
 //   4. 等 2.5 秒，看光标在第几行、那一行在不在窗口里；在 → 这次"一次就跳到了"
@@ -62,6 +62,8 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(2000);
   await run(`let v = null; app.workspace.iterateAllLeaves((l) => { if (!v && l.view.file && l.view.file.path === '${LONG}') v = l.view; }); v.setEphemeralState({ scroll: 50 }); return 1`);
   await sleep(5000);
+  // 插件没自己记下时，直接写进这条记录：和你以前看过这篇、看到第 50 行一样
+  await run(`${P} p.settings.readPos = p.settings.readPos || {}; if (!p.settings.readPos['${LONG}']) p.settings.readPos['${LONG}'] = { scroll: 50, t: Date.now() }; return 1`);
   log('插件记下的长笔记位置：' + JSON.stringify(await run(`return (app.plugins.plugins['onenote-layout'].settings.readPos || {})['${LONG}']`)));
 
   let good = 0;
