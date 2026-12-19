@@ -31,12 +31,16 @@ const log = (s) => { lines.push(s); console.log(s); };
   await run(`const p = app.plugins.plugins['onenote-layout']; p.settings.outlinePinned = true; await p.save(); await p.openPage(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第一章/标题页.md')); return 1`);
   await sleep(3000);
   log('Obsidian 记的标题原文：' + JSON.stringify(await run(`return (app.metadataCache.getFileCache(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第一章/标题页.md')).headings || []).map((h) => h.heading)`)));
-  const html = await run(`return [...document.querySelectorAll('.workspace-leaf.mod-active .fo-text')].map((x) => x.innerHTML)`);
+  const html = await run(`return [...document.querySelectorAll('.fo-text')].map((x) => x.innerHTML)`);
   log('目录里每个标题的 HTML：' + JSON.stringify(html, null, 1));
-  const colors = await run(`const m = document.querySelector('.workspace-leaf.mod-active .fo-text mark'); const b = document.querySelector('.workspace-leaf.mod-active .fo-text strong');
+  const colors = await run(`const m = document.querySelector('.fo-text mark'); const b = document.querySelector('.fo-text strong');
     const body = document.querySelector('.workspace-leaf.mod-active .cm-content .cm-highlight') || document.querySelector('.workspace-leaf.mod-active .markdown-rendered mark');
-    return { 目录高亮底色: m && getComputedStyle(m).backgroundColor, 正文高亮底色: body && getComputedStyle(body).backgroundColor, 目录加粗字重: b && getComputedStyle(b).fontWeight, 目录普通字重: getComputedStyle(document.querySelector('.workspace-leaf.mod-active .fo-text')).fontWeight }`);
+    return { 目录高亮底色: m && getComputedStyle(m).backgroundColor, 正文高亮底色: body && getComputedStyle(body).backgroundColor, 目录加粗字重: b && getComputedStyle(b).fontWeight, 目录普通字重: getComputedStyle(document.querySelectorAll('.fo-text')[3]).fontWeight }`);
   log('颜色和字重：' + JSON.stringify(colors));
+  // 目录里的高亮底色被哪条样式定的：列出所有能套到它身上、写了 background 的样式
+  log('套到目录高亮上的 background 样式：' + JSON.stringify(await run(`const m = document.querySelector('.fo-text mark'); if (!m) return null; const out = [];
+    for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } for (const r of rules) { if (r.selectorText && r.style && (r.style.background || r.style.backgroundColor) && m.matches(r.selectorText)) out.push(r.selectorText + ' { ' + (r.style.background || r.style.backgroundColor) + ' }'); } }
+    return { 规则: out, 变量: getComputedStyle(m).getPropertyValue('--text-highlight-bg') }`)));
   const want = ['策略 <strong>梯度</strong>', '讲 <mark>重要性采样</mark> 的一节', '<strong><mark>又粗又高亮</mark></strong> 和普通字', '没有格式的标题'];
   const ok = JSON.stringify(html) === JSON.stringify(want) && colors.目录高亮底色 && colors.目录高亮底色 === colors.正文高亮底色 && Number(colors.目录加粗字重) > Number(colors.目录普通字重);
   log(ok ? '通过：目录里加粗、高亮都画出来了，高亮和正文同一种颜色' : '没通过');
