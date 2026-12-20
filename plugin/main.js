@@ -7180,6 +7180,16 @@ class FloatingOutline {
     this.levelsEl.querySelectorAll('.fo-level').forEach((b) => b.toggleClass('is-on', !markOnly && Number(b.dataset.level) === lv));
     this.defaultBtn.toggleClass('is-shown', !!this.level && this.level !== this.plugin.settings.outlineLevel);
     this.pin.setAttr('aria-label', this.plugin.settings.outlinePinned ? '取消固定' : '固定');
+    // 目录里标成"正在读"（蓝色加粗）的是哪个标题：平时就是你正在读的那个（this.current）
+    //   只显示标黄的标题时，正在读的那个可能没标黄、不在列表里 → 标它前面最近的一个标黄标题（它自己标黄就是它自己）
+    // 例：读到"怎么做到8线程并行的？"（没标黄），它前面最近的标黄标题是"为什么每题采样 4 次？"→ 目录里这一条蓝色加粗
+    let cur = this.current;
+    if (markOnly && cur && !cur.marked) {
+      const i = this.nodes.indexOf(cur);
+      cur = null;
+      for (let k = i - 1; k >= 0; k--) if (this.nodes[k].marked) { cur = this.nodes[k]; break; }
+    }
+    this.shownCurrent = cur;  // scrollToCurrent 滚到它
     for (const node of this.nodes) {
       const expanded = this.isExpanded(node);
       if (node.kidsEl) {
@@ -7191,17 +7201,19 @@ class FloatingOutline {
       let shown = true;
       if (!markOnly) for (let n = node.parent; n; n = n.parent) if (!this.isExpanded(n)) { shown = false; break; }
       node.barEl.toggleClass('is-hidden', !shown);
-      node.barEl.toggleClass('is-current', node === this.current);
-      node.rowEl.toggleClass('is-current', node === this.current);
+      node.barEl.toggleClass('is-current', node === cur);
+      node.rowEl.toggleClass('is-current', node === cur);
     }
   }
 
   // 让面板和横线滚到你正在读的标题那里（smooth 为 true 时平滑滚动）
+  //   滚到的是目录里标成"正在读"的那一条（shownCurrent，见 applyState）
   scrollToCurrent(smooth) {
-    if (!this.current) return;
+    const cur = this.shownCurrent;
+    if (!cur) return;
     const behavior = smooth ? 'smooth' : 'auto';
-    if (this.root.hasClass('is-open')) this.current.rowEl.scrollIntoView({ block: 'nearest', behavior });
-    else this.current.barEl.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    if (this.root.hasClass('is-open')) cur.rowEl.scrollIntoView({ block: 'nearest', behavior });
+    else cur.barEl.scrollIntoView({ block: 'nearest', behavior: 'auto' });
   }
 
   // 把 moving 这个标题的整节挪到 target 的前面（after 为 false）或者 target 整节的后面（after 为 true）

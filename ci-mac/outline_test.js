@@ -67,6 +67,12 @@ const log = (s) => { lines.push(s); console.log(s); };
   log('点荧光笔后目录里看得见的标题：' + JSON.stringify(m1));
   const ok2 = !!(btn && btn.看得见) && JSON.stringify(m1) === JSON.stringify(['讲 重要性采样 的一节', '又粗又高亮 和普通字']);
   log(ok2 ? '通过：点荧光笔只剩标黄的两个标题' : '没通过：点荧光笔' + JSON.stringify(btn));
+  // 正在读"没有格式的标题"（没标黄）→ 只显示标黄时，标成正在读的是它前面最近的标黄标题"又粗又高亮 和普通字"，蓝色加粗
+  const cur1 = await run(`const p = app.plugins.plugins['onenote-layout']; const o = [...p.outlines.values()].find((x) => !x.isPdf && x.nodes.length); const n = o.nodes.find((x) => x.h.heading === '没有格式的标题'); o.setCurrent(n, true); await new Promise((r) => setTimeout(r, 400));
+    const e = document.querySelector('.fo-root .fo-item.is-current'); if (!e) return null; const cs = getComputedStyle(e); return { 标题: e.textContent.trim(), 颜色: cs.color, 字重: cs.fontWeight }`);
+  await outlineShot('目录-只显示标黄-正在读');
+  log('只显示标黄时标成正在读的：' + JSON.stringify(cur1));
+  log(cur1 && cur1.标题 === '又粗又高亮 和普通字' && cur1.颜色 === 'rgb(26, 111, 214)' && Number(cur1.字重) >= 700 ? '通过：标的是前面最近的标黄标题，蓝色加粗' : '没通过：正在读的提醒');
   await clickAt('.fo-root .fo-level');
   const m2 = await shown(); await outlineShot('目录-点数字回到层级');
   log('点数字"1"后目录里看得见的标题：' + JSON.stringify(m2));

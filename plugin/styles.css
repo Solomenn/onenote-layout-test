@@ -613,7 +613,8 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 }
 .fo-item:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .fo-item:active { transform: scale(0.985); }
-.fo-item.is-current { color: #7719aa; font-weight: 600; background: rgba(119, 25, 170, 0.08); }
+/* 目录里你正在读的标题：蓝色加粗 */
+.fo-item.is-current { color: #1a6fd6; font-weight: 700; background: rgba(26, 111, 214, 0.1); }
 .fo-arrow { flex: none; width: 16px; height: 19px; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
 .fo-arrow:hover { background: var(--background-modifier-hover); }
 .fo-arrow svg { width: 13px; height: 13px; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
