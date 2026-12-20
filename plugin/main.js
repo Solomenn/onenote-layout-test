@@ -5800,7 +5800,7 @@ class NavView extends ItemView {
       t.addEventListener('dragleave', (e) => { if (e.relatedTarget && t.contains(e.relatedTarget)) return; window.clearTimeout(hover); hover = 0; });
     }
     // 选项多了一行放不下 → 这一行可以左右滚：鼠标滚轮上下滚也会左右移（竖着滚的滚轮默认不会让横向的东西动）
-    //   当前选中的那个选项自动滚到看得见的位置；新建库的加号放在滚动那一行外面，永远在右边看得见
+    //   当前选中的那个选项自动滚到看得见的位置；滚动那一行右边是"+"（新建笔记本）
     tabs.addEventListener('wheel', (e) => {
       if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
@@ -5812,15 +5812,12 @@ class NavView extends ItemView {
       if (on.offsetLeft < tabs.scrollLeft) tabs.scrollLeft = on.offsetLeft;
       else if (on.offsetLeft + on.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = on.offsetLeft + on.offsetWidth - tabs.clientWidth;
     });
-    const addLib = head.createDiv({ cls: 'onl-nav-addtab', attr: { 'aria-label': '新建库' } });
-    setIcon(addLib, 'plus');
-    addLib.onclick = () => p.addLib();
+    // 库名后面只有一个"+"：新建笔记本
+    //   以前还有一个浅色的"+"（新建库，看不出和新建笔记本有什么不同）和一个图钉（点了是收起左栏，和图钉"固定住"的意思相反），都去掉了
+    //   新建库：在库名上右键（libMenu）；收起左栏：Obsidian 左上角自带的侧栏按钮
     const add = head.createDiv({ cls: 'onl-icon-btn', attr: { 'aria-label': '新建笔记本' } });
     setIcon(add, 'plus');
     add.onclick = () => p.addNotebook();
-    const pin = head.createDiv({ cls: 'onl-icon-btn onl-pin', attr: { 'aria-label': '收起左栏' } });
-    setIcon(pin, 'pin');
-    pin.onclick = () => this.app.workspace.leftSplit.collapse();
 
     // 每一栏最上面都画"置顶"区：同一个置顶列表，哪一栏都看得到（见 buildPinned）
     this.buildPinned(box);
