@@ -79,7 +79,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   log(m2.length === 5 ? '通过：点数字回到按层级显示，5 个标题都在' : '没通过：点数字');
   // 彩色标记：4 个 #### 问题，光标放在每个标题行上，依次标黄、浅红、深红、暗红
   await run(`const p = app.plugins.plugins['onenote-layout']; p.settings.outlineMarkOnly = false;
-    const f = await app.vault.create('笔记本/测试笔记本/第一章/颜色页.md', '#### 问题一 #暂停\n答一\n\n#### 问题二\n答二\n\n#### 问题三\n答三\n\n#### 问题四\n答四\n\n最后一行\n');
+    const f = await app.vault.create('笔记本/测试笔记本/第一章/颜色页.md', '#### 问题一 #暂停\\n答一\\n\\n#### 问题二\\n答二\\n\\n#### 问题三\\n答三\\n\\n#### 问题四\\n答四\\n\\n最后一行\\n');
     await p.openPage(f); await new Promise((r) => setTimeout(r, 1500));
     const v = app.workspace.getMostRecentLeaf().view; const e = v.editor;
     const cs = ['黄', '浅红', '深红', '暗红']; const lines = [0, 3, 6, 9];
