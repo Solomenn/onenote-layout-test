@@ -248,6 +248,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => this.applyFrameStyle());
     // Obsidian 自带的文件列表、搜索、书签：你关掉过的，Obsidian 下次启动会重新打开 → 启动 1.5 秒后再关掉（closeSideTabs）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.closeSideTabs(), 1500));
+    // 单击选中、按回车改名（照 Mac 访达）；⌘F 打开插件自己的搜索
+    this.setupRenameKeys();
     // 启动 3 秒后（等 Obsidian 读完所有文件）把以前留下的"总述"清掉：既有小节又有散落页的分区，散落的页搬进小节（见 fixLoose）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.checkAllLoose(), 3000));
     // 每秒记一下右栏是你收着还是开着（见 syncRightMemory）
@@ -2152,6 +2154,39 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // ---------- 隐藏 ----------
   // settings.hidden 分三类记：notebook（笔记本文件夹路径）、section（分区文件夹路径）、page（页文件路径）
   // 笔记本文件夹自己那个分区和笔记本是同一个路径，所以分开记：隐藏这个分区不会把整个笔记本藏掉
+  // 改名照 Mac 访达：单击一个笔记本、分区、小节标签、页 → 记成选中的（renamePick）；焦点不在能打字的地方时按回车 → 改它的名字（rename）
+  //   pane：点的那一栏（左栏、标签栏、右栏）；点完把焦点留在这一栏（keepFocus），回车才不会打进正文
+  //   超过 1 分钟没再点 → 不算选中了
+  // 例：单击右栏"QA-RSI"，按回车 → 弹改名框，里面是"QA-RSI"
+  pickForRename(item, pane) { this.renamePick = { item, at: Date.now(), pane }; }
+  keepFocus(pane) {
+    if (!pane) return;
+    if (!pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
+    pane.focus({ preventScroll: true });
+  }
+  setupRenameKeys() {
+    this.registerDomEvent(document, 'keydown', (e) => {
+      // ⌘F（Windows 上 Ctrl+F）→ 插件自己的搜索窗口，不用 Obsidian 的页内查找
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && !document.querySelector('.modal-container')) {
+        e.preventDefault(); e.stopPropagation();
+        new SearchModal(this.app, this).open();
+        return;
+      }
+      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+      const pick = this.renamePick;
+      if (!pick || Date.now() - pick.at > 60000) return;
+      const a = document.activeElement;
+      // 焦点在能打字的地方（正文、输入框）、开着菜单或弹窗 → 回车是给它们的，不改名
+      if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      if (document.querySelector('.modal-container, .menu')) return;
+      if (!pick.pane || !(pick.pane.contains(a) || a === document.body)) return;
+      if (!this.app.vault.getAbstractFileByPath(pick.item.path)) return;
+      e.preventDefault(); e.stopPropagation();
+      this.renamePick = null;
+      this.rename(pick.item);
+    }, true);
+  }
+
   // Obsidian 自带的三个左栏标签：文件列表（file-explorer）、搜索（search）、书签（bookmarks）
   //   你关掉其中一个 → 记进 settings.closedSideTabs；你自己又打开它（比如命令"打开文件列表"、右键"在文件列表中显示"）→ 从里面去掉
   //   Obsidian 每次启动，这三个插件发现左栏里没有自己，就会重新开一个 → 插件启动 1.5 秒后把记着的关掉
@@ -2763,10 +2798,17 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     m.showAtMouseEvent(evt);
   }
 
-  // 右键右栏页列表的空白处（不是哪一页上）：新建页；显示隐藏的页（这个分区或小节里的）
+  // 右键右栏页列表的空白处（不是哪一页上）：新建页；排序方式 ›（手动、按创建时间、按名称，只改这个分区或小节）；显示隐藏的页（这个分区或小节里的）
   pagesBlankMenu(evt, holder) {
     const m = new Menu();
     m.addItem((i) => i.setTitle('新建页').setIcon('square-pen').onClick(() => this.addPage(holder)));
+    // 排序记在右栏列的这个文件夹上（分区，或者小节），和以前右栏顶上的排序按钮一样
+    const sec = holder;
+    this.addSubmenu(m, '排序方式', 'arrow-down-wide-narrow', evt, (sub) => {
+      const cur = this.sortOf(sec);
+      [['manual', '手动排序（拖动页）'], ['created', '按创建时间'], ['name', '按名称']].forEach(([key, label]) => sub.addItem((i) =>
+        i.setTitle(label).setChecked(cur === key).onClick(() => { this.settings.sectionSort[sec.path] = key; this.save(); this.refresh(); })));
+    });
     m.addSeparator();
     this.hiddenSubmenu(m, evt, '显示隐藏的页', this.pages(holder).filter((x) => this.isHidden('page', x)), 'page', (x) => x.basename);
     m.showAtMouseEvent(evt);
@@ -5647,10 +5689,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
           const tab = bar.createDiv({ cls: 'onl-tab', text: name, attr: { title: name } });
           tab.dataset.path = t.path;
           tab.style.setProperty('--onl-tab', this.color(sec).tab);
-          tab.onclick = () => { this._flip = 'sub'; this.openHolder(t); };
+          // 单击 → 打开这个小节，并记成选中的：再按回车改名（pickForRename）
+          tab.onclick = async () => { this.pickForRename(t, bar); this._flip = 'sub'; await this.openHolder(t); this.keepFocus(bar); };
           tab.oncontextmenu = (e) => this.subMenu(e, t);
-          // 双击标签改小节的名字
-          tab.ondblclick = () => this.rename(t);
           this.makeDraggable(tab, 'sub', t);
           this.makeDropTarget(tab, true, (drag, side) => this.dropOnSub(t, drag, side));
         }
@@ -5948,6 +5989,10 @@ class NavView extends ItemView {
     //   收起只靠箭头：点名字不会收起（以前点名字收起，双击就收起再展开，闪一下）
     // 例：左栏"面试"收着，上次看的是"八股" → 点"面试" → 展开，正文换成"八股"上次看的那一页
     row.onclick = async (e) => {
+      // 记下这一下点之前收没收着（双击时按它来折叠或展开，见下面 ondblclick）；记成选中的（按回车改名，见 pickForRename）
+      if (Date.now() - (row._t || 0) > 450) row._pre = p.nbCollapsed(nb);
+      row._t = Date.now();
+      p.pickForRename(nb, this.contentEl);
       if (e.target instanceof Element && e.target.closest('.onl-chev')) { setOpen(p.nbCollapsed(nb)); return; }
       if (p.nbCollapsed(nb) && !p.pdfLeafOfNotebook(nb)) {
         const opened = await p.openNotebookPdf(nb);
@@ -5958,9 +6003,11 @@ class NavView extends ItemView {
       const last = p.app.vault.getAbstractFileByPath(p.settings.lastSection[nb.path] || '');
       const sec = secs.includes(last) ? last : secs[0];
       if (p.currentSection() !== sec) await p.openSection(sec);
+      p.keepFocus(this.contentEl);
     };
-    // 双击笔记本这一行 → 改名（和分区、小节、页一样）
-    row.ondblclick = (e) => { if (!(e.target instanceof Element && e.target.closest('.onl-chev'))) p.rename(nb); };
+    // 双击笔记本这一行 → 折叠或展开它的分区：双击之前收着 → 展开；开着 → 收起（双击前面的箭头不算，箭头单击就是折叠）
+    //   改名：单击选中，再按回车（和 Mac 访达一样，见 pickForRename）
+    row.ondblclick = (e) => { if (!(e.target instanceof Element && e.target.closest('.onl-chev'))) setOpen(!!row._pre); };
     row.oncontextmenu = (e) => p.notebookMenu(e, nb);
     p.makeDraggable(row, 'notebook', nb);
     p.makeDropTarget(row, false, (drag, side) => p.dropOnNotebook(nb, drag, side));
@@ -5972,9 +6019,8 @@ class NavView extends ItemView {
       s.dataset.path = sec.path;
       s.createSpan('onl-pill').style.background = p.color(sec).pill;
       s.createSpan({ cls: 'onl-name', text: p.displayName(sec) });
-      s.onclick = () => p.openSection(sec);
-      // 双击 → 改名；笔记本文件夹自己那个分区和笔记本同名，改的是笔记本的名字（和右键"重命名…（和笔记本一起改）"一样）
-      s.ondblclick = () => p.rename(sec);
+      // 单击 → 打开，并记成选中的：再按回车改名（pickForRename）；笔记本文件夹自己那个分区和笔记本同名，改的是笔记本的名字
+      s.onclick = async () => { p.pickForRename(sec, this.contentEl); await p.openSection(sec); p.keepFocus(this.contentEl); };
       s.oncontextmenu = (e) => p.sectionMenu(e, sec);
       if (!p.isNotebookItself(sec)) p.makeDraggable(s, 'section', sec);
       p.makeDropTarget(s, false, (drag, side) => p.dropOnSection(sec, drag, side));
@@ -6149,25 +6195,7 @@ class PagesView extends ItemView {
     box.empty();
     box.addClass('onl-pages');
 
-    const head = box.createDiv('onl-pages-head');
-    const add = head.createDiv('onl-add');
-    setIcon(add.createSpan('onl-add-icon'), 'square-pen');
-    add.createSpan({ text: '添加页' });
-    add.onclick = () => sec && p.addPage(sec);
-    const sort = head.createDiv({ cls: 'onl-icon-btn', attr: { 'aria-label': '排序' } });
-    setIcon(sort, 'arrow-down-wide-narrow');
-    sort.onclick = (e) => {
-      const m = new Menu();
-      // 排序只改当前这个分区；没有分区时改全局默认
-      const cur = sec ? p.sortOf(sec) : p.settings.sort;
-      [['manual', '手动排序（拖动页）'], ['created', '按创建时间'], ['name', '按名称']].forEach(([key, label]) => m.addItem((i) =>
-        i.setTitle(label).setChecked(cur === key).onClick(() => {
-          if (sec) p.settings.sectionSort[sec.path] = key; else p.settings.sort = key;
-          p.save();
-          this.render();
-        })));
-      m.showAtMouseEvent(e);
-    };
+    // 以前最上面一排是"添加页"大按钮和排序按钮，占地方 → 添加页改成页列表最下面一行浅色的"+ 添加页"；排序挪进右键空白处的菜单（pagesBlankMenu）
 
     // 选中两页以上时出现的一条：已选几页 + 三个按钮（移动到…、移动到新分区…、取消选择）
     this.selBar = box.createDiv('onl-selbar');
@@ -6188,16 +6216,21 @@ class PagesView extends ItemView {
     if (!sec) return;
     // 单击页列表下面的空白处（不是哪一页、不是上面的按钮）→ 取消多选
     box.onclick = (e) => {
-      if (!(e.target instanceof Element) || e.target.closest('.onl-page-item, .onl-pages-head, .onl-selbar')) return;
+      if (!(e.target instanceof Element) || e.target.closest('.onl-page-item, .onl-page-add, .onl-selbar')) return;
       if (this.selected.size) { this.selected.clear(); this.applySelection(); }
     };
     // 右键页列表下面的空白处（不是哪一页、不是上面的按钮）→ pagesBlankMenu
     box.oncontextmenu = (e) => {
-      if (!(e.target instanceof Element) || e.target.closest('.onl-page-item, .onl-pages-head, .onl-selbar')) return;
+      if (!(e.target instanceof Element) || e.target.closest('.onl-page-item, .onl-page-add, .onl-selbar')) return;
       e.preventDefault();
       p.pagesBlankMenu(e, sec);
     };
     const list = box.createDiv('onl-page-list' + (switched ? ' is-fresh' : ''));
+    // 页列表最下面一行浅色的"+ 添加页"：点了在这个分区（或小节）里新建一页（addPage）；一页都没有时它就在最上面
+    const addRow = box.createDiv('onl-page-add');
+    setIcon(addRow.createSpan('onl-page-add-icon'), 'plus');
+    addRow.createSpan({ text: '添加页' });
+    addRow.onclick = () => p.addPage(sec);
     for (const page of pages) {
       const row = list.createDiv({ cls: 'onl-page-item' });
       // 子页往右缩进：每一级多缩进一格（styles.css 里的 --onl-lvl）
@@ -6244,16 +6277,11 @@ class PagesView extends ItemView {
         this.selected.clear();
         this.anchor = page.path;
         this.applySelection();
-        p.openPage(page);
+        // 单击 → 打开，并记成选中的：再按回车改名（pickForRename）；焦点留在右栏，回车才不会打进正文
+        p.pickForRename(page, this.contentEl);
+        p.openPage(page).then(() => p.keepFocus(this.contentEl));
       };
-      // 双击 → 改名（和笔记本、分区、小节一样）：
-      //   笔记 → 打开它，正文最上面的标题整个选中，直接打字就是改名（和新建页时一样）
-      //   PDF → 没有标题可改，弹改名框
-      //   按着 Ctrl / Command / Shift（在多选）→ 不改名
-      row.ondblclick = (e) => {
-        if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-        if (page.extension === 'md') p.openPage(page, true); else p.rename(page);
-      };
+      // 改名：单击选中，再按回车（和 Mac 访达一样，见 pickForRename）；双击不改名
       row.oncontextmenu = (e) => p.pageMenu(e, page, this.selectedPages());
       p.makeDraggable(row, 'page', page);
       // 拖的这一页在多选里、并且选了不止一页 → 选中的页一起拖；拖动时鼠标旁边显示"N 页"

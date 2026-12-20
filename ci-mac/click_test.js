@@ -78,26 +78,57 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 3. 单击箭头 → 收起，正文不换
   await press(await at(`${nbName('测试笔记本')}.querySelector('.onl-chev')`), 1);
   check('3. 单击箭头：收起，正文不换', (await collapsed(NB)) && /测试笔记本\/第二章\//.test(await cur()), { 收着: await collapsed(NB), 开着: await cur() });
-  // 4. 双击"乙本"名字 → 弹改名框，里面是"乙本"
+  // 4. 双击"乙本"名字 → 折叠或展开（不改名）；单击选中再按回车 → 改名框
+  const c4a = await collapsed('笔记本/乙本');
   await press(await at(`${nbName('乙本')}.querySelector('.onl-name')`), 2);
-  const v4 = await modalVal(); shot('4-双击笔记本改名');
-  check('4. 双击笔记本名字：弹出改名框', v4 === '乙本', v4);
+  const c4b = await collapsed('笔记本/乙本'); const m4 = await modalVal();
+  await press(await at(`${nbName('乙本')}.querySelector('.onl-name')`), 2);
+  const c4c = await collapsed('笔记本/乙本'); shot('4-双击笔记本折叠');
+  check('4a. 双击笔记本名字：折叠和展开来回换，不弹改名框', c4b === !c4a && c4c === c4a && m4 === null, { 原来收着: c4a, 双击一次: c4b, 双击两次: c4c, 改名框: m4 });
+  await press(await at(`${nbName('乙本')}.querySelector('.onl-name')`), 1);
+  await key('Enter', 'Enter', 13); await sleep(800);
+  const v4 = await modalVal(); shot('4-回车改名');
+  check('4b. 单击笔记本、再按回车：弹出改名框', v4 === '乙本', v4);
   await key('Escape', 'Escape', 27); await sleep(500);
   // 5. 单击空笔记本"空本" → 它下面出现"新建分区"的输入框
   await press(await at(`${nbName('空本')}.querySelector('.onl-name')`), 1);
   const ph5 = await run(`const i = document.querySelector('.onl-inline-input'); return i ? i.placeholder : null`); shot('5-点空笔记本');
   check('5. 单击空笔记本：下面出现新建分区的输入框', /分区名字/.test(ph5 || ''), ph5);
   await key('Escape', 'Escape', 27); await sleep(600);
-  // 6. 双击右栏里的"第二章的页" → 打开它，正文标题整个选中
-  await run(`${P} await p.openPage(${F(NB + '/第二章/第二章的页.md')}); return 1`); await sleep(1500);
+  // 6. 单击右栏里的"第二章的页"，按回车 → 改名框；双击不改名
+  await run(`${P} await p.openPage(${F(NB + '/第二章/第一页.md')} || ${F(NB + '/第二章/第二章的页.md')}); return 1`); await sleep(1500);
   await press(await at(`[...document.querySelectorAll('.onl-page-item')].find((x) => x.textContent.includes('第二章的页'))`), 2);
-  const sel6 = await run(`return window.getSelection().toString()`); shot('6-双击页改名');
-  check('6. 双击右栏里的页：正文标题整个选中，直接打字就是改名', sel6 === '第二章的页', sel6);
-  // 7. 双击"丙本"笔记本下面那一行同名分区 → 改的是笔记本的名字
+  const m6a = await modalVal();
+  await key('Enter', 'Enter', 13); await sleep(800);
+  const v6 = await modalVal(); shot('6-单击页回车改名');
+  check('6. 双击页不改名；单击页、再按回车：弹出改名框', m6a === null && v6 === '第二章的页', { 双击后改名框: m6a, 回车后改名框: v6 });
+  await key('Escape', 'Escape', 27); await sleep(500);
+  // 7. 单击"丙本"下面那一行同名分区、再按回车 → 改的是笔记本的名字
   await run(`${P} p.settings.collapsed['笔记本/丙本'] = false; p.save(); p.refresh(); return 1`); await sleep(1000);
-  await press(await at(`[...document.querySelectorAll('.onl-sec')].find((x) => x.dataset.path === '笔记本/丙本')`), 2);
+  await press(await at(`[...document.querySelectorAll('.onl-sec')].find((x) => x.dataset.path === '笔记本/丙本')`), 1);
+  await key('Enter', 'Enter', 13); await sleep(800);
   const v7 = await modalVal();
-  check('7. 双击笔记本自己那个分区：弹出改笔记本名字的框', v7 === '丙本', v7);
+  check('7. 单击笔记本自己那个分区、再按回车：弹出改笔记本名字的框', v7 === '丙本', v7);
+  await key('Escape', 'Escape', 27); await sleep(500);
+  // 8. 正文里按 ⌘F → 插件自己的搜索窗口，不是 Obsidian 的页内查找
+  await run(`${P} await p.openPage(${F(NB + '/第二章/第二章的页.md')}); app.workspace.getMostRecentLeaf().view.editor.focus(); return 1`); await sleep(1200);
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers: 4 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers: 4 });
+  await sleep(1000);
+  const s8 = await run(`return { 插件搜索: !!document.querySelector('.onl-search-modal'), Obsidian页内查找: !!document.querySelector('.document-search-container:not([style*="display: none"])') && getComputedStyle(document.querySelector('.document-search-container')).display !== 'none' }`);
+  shot('8-cmdF');
+  check('8. ⌘F：打开插件自己的搜索窗口，没有 Obsidian 的页内查找', s8.插件搜索 && !s8.Obsidian页内查找, s8);
+  await key('Escape', 'Escape', 27); await sleep(500);
+  // 9. 右栏：顶上没有"添加页"大按钮和排序按钮；最下面一行"+ 添加页"；右键空白处有"排序方式"
+  const s9 = await run(`return { 顶上那一排: !!document.querySelector('.onl-pages-head'), 添加页那一行: document.querySelector('.onl-page-add')?.textContent.trim() }`);
+  const blank9 = await run(`const b = document.querySelector('.onl-pages'); const r = b.getBoundingClientRect(); return { x: r.left + 60, y: r.bottom - 40 }`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: blank9.x, y: blank9.y });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: blank9.x, y: blank9.y, button: 'right', buttons: 2, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: blank9.x, y: blank9.y, button: 'right', buttons: 0, clickCount: 1 });
+  await sleep(800);
+  s9.右键空白处 = await run(`return [...document.querySelectorAll('.menu .menu-item')].map((x) => x.textContent.trim())`);
+  shot('9-右栏');
+  check('9. 右栏：顶上那一排没了，最下面"+ 添加页"，右键空白处有"排序方式"', !s9.顶上那一排 && s9.添加页那一行 === '添加页' && s9.右键空白处.includes('排序方式'), s9);
   await key('Escape', 'Escape', 27);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');

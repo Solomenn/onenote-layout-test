@@ -1595,3 +1595,9 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-stash-nb { width: calc(28 * var(--onl-u, 1px)); height: calc(28 * var(--onl-u, 1px)); display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; }
 .onl-stash-nb:hover { background: rgba(0, 0, 0, 0.06); }
 .onl-stash-nb svg { width: calc(20 * var(--onl-u, 1px)); height: calc(20 * var(--onl-u, 1px)); }
+
+/* 右栏页列表最下面一行"+ 添加页"：浅色、和页一样靠左，不占顶上一排（以前顶上是大按钮"添加页"和排序按钮） */
+.onl-page-add { display: flex; align-items: center; gap: calc(6 * var(--onl-u, 1px)); height: calc(34 * var(--onl-u, 1px)); padding-left: calc(16 * var(--onl-u, 1px)); margin: calc(2 * var(--onl-u, 1px)) calc(8 * var(--onl-u, 1px)) 0; border-radius: calc(6 * var(--onl-u, 1px)); color: #9a9a9a; font-size: calc(13.5 * var(--onl-u, 1px)); cursor: pointer; }
+.onl-page-add:hover { color: #7719aa; background: rgba(119, 25, 170, 0.06); }
+.onl-page-add-icon { display: flex; }
+.onl-page-add-icon svg { width: calc(15 * var(--onl-u, 1px)); height: calc(15 * var(--onl-u, 1px)); }
