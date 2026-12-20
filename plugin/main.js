@@ -7359,11 +7359,20 @@ class SearchModal extends Modal {
 
     this.list = box.createDiv('onl-search-results');
     // 打字时不搜；按回车才搜（run）
+    // 框里的字改得和上次搜的不一样了 → 上次的结果清掉，只留一行"按回车搜"，免得把旧结果当成新的
+    this.input.addEventListener('input', () => {
+      if (this.input.value.trim() === this.searched || !this.results.length) return;
+      this.runId++;
+      this.list.empty();
+      this.results = [];
+      this.sel = -1;
+      this.list.createDiv({ cls: 'onl-search-empty', text: '按回车搜' });
+    });
     this.input.addEventListener('keydown', (e) => {
       // 正在用输入法打字吗（拼音还在候选框里，没上屏）？
       //   是 → 这次的回车、上下键是给输入法的（例：打 "grpo" 按回车上屏英文），搜索框不管
       //   不是 → 上下键选结果；回车：
-      //     框里的字和上次搜的不一样（刚打完字）→ 搜，列出结果
+      //     框里的字和上次搜的不一样（刚打完字），或者现在没列着结果 → 搜，列出结果
       //     一样（结果已经列出来了）→ 跳到选中的那一条（没选 → 第一条）
       // 例：打"梯度"按回车 → 列出结果；按下键选第 3 条，再按回车 → 跳过去
       if (e.isComposing || e.keyCode === 229) return;
@@ -7371,7 +7380,7 @@ class SearchModal extends Modal {
       else if (e.key === 'ArrowUp') { e.preventDefault(); this.select(this.sel - 1); }
       else if (e.key === 'Enter') {
         e.preventDefault();
-        if (this.input.value.trim() !== this.searched) { this.run(); return; }
+        if (this.input.value.trim() !== this.searched || !this.results.length) { this.run(); return; }
         const r = this.results[Math.max(0, this.sel)];
         if (r) this.choose(r);
       }
