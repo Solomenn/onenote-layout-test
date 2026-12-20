@@ -1624,14 +1624,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     //   这段时间里有人让它跳过（_onlJumpAt）、或者你在这个窗口里动过（_onlTouchedAt）→ 不再看
     //   正文里还不是这篇的内容（Obsidian 先报"打开了"、后换内容；这时正文还是上一篇）→ 下一帧再看
     //   已经是这篇的内容 → 不在上次那一行就滚过去；排版可能还在变，接下来 3 帧再各对一次，然后不再看
-    //   同一个窗口 3 秒内又报一次打开同一篇（Obsidian 有时会重复报）→ 不理，不重新翻
+    //   这个窗口里本来就开着这篇（_onlOpenedPath 就是它）→ 不理，不重新翻
+    //     Obsidian 什么时候会这样报：你从右栏点开笔记，焦点还在右栏；你一点正文，这个窗口变成当前窗口，Obsidian 再报一次"打开了这篇"
+    //     以前插件当成新打开，又翻回上次的位置 → 你一点正文就被拽到中间
     // 以前是 0.2 秒、0.7 秒各翻一次：前 0.2 秒先显示开头再跳；0.7 秒那次会落在你点正文之后，把你拽回上次的位置
     // 例：打开很长的 QA-RSI（上次看到第 300 行）→ 内容一出来的那一帧就停在第 300 行；你点正文以后，插件不再动它
     this.registerEvent(this.app.workspace.on('file-open', async (file) => {
       if (!(file instanceof TFile) || file.extension !== 'md') return;
       const t0 = Date.now();
       const v0 = viewOf(file);
-      if (v0 && v0._onlOpenedPath === file.path && t0 - (v0._onlOpenedAt || 0) < 3000) return;
+      if (v0 && v0._onlOpenedPath === file.path) return;
       if (v0) { v0._onlOpenedPath = file.path; v0._onlOpenedAt = t0; }
       // 这时还找不到显示这篇的窗口（窗口还没换成这篇）→ 下一帧再记；不记的话，上面每 2 秒一次的记录不会记这篇看到哪里
       else window.requestAnimationFrame(() => { const v = viewOf(file); if (v && v._onlOpenedPath !== file.path) { v._onlOpenedPath = file.path; v._onlOpenedAt = t0; } });
@@ -1653,8 +1655,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       };
       let ready = 0;
       const tick = () => {
+        if (Date.now() - t0 > 2000) return;
         const v = viewOf(file);
-        if (!v || !v.getEphemeralState || Date.now() - t0 > 2000) return;
+        // 还没有窗口换成这篇 → 下一帧再看
+        if (!v || !v.getEphemeralState) { window.requestAnimationFrame(tick); return; }
         if ((v._onlJumpAt || 0) >= t0 - 300 || (v._onlTouchedAt || 0) >= t0) return;
         // 搜索结果正在跳到这篇笔记的某一行（openAt 记下的 _jumpTo，5 秒内）→ 不翻回上次的位置
         const j = this._jumpTo;
