@@ -68,6 +68,7 @@ const DEFAULT_SETTINGS = {
   pageOrder: {},       // 分区文件夹路径 → 这个分区里页的顺序（页文件路径列表），右栏拖动排序时写进来
   lastPage: {},        // 页所在的文件夹（分区或小节）的路径 → 上次在这里打开的页的路径，点分区、点小节标签时回到这一页
   currentSub: {},
+  lastSection: {},     // 笔记本文件夹路径 → 这个笔记本里上次看的分区路径；点左栏笔记本那一行时打开它
   tabbed: {},          // 分区文件夹路径 → true：这个分区建过小节（或者打开时看到它有小节）；小节都删光以后，标签栏和"+"还留着
                        //   例：分区"面试"里建了"新小节 1"又删掉 → 标签栏上还有"+"，点它新建小节，分区里直接放着的页都搬进去
   pageLevel: {},       // 页文件路径 → 这一页在右栏里往右缩进几级（1 或 2，就是子页、子页的子页）；没记的是 0
@@ -404,46 +405,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       id: 'open-panels',
       name: '打开笔记本和页列表',
       callback: () => this.openPanels(true),
-    });
-    // ---------- 四层结构上的常用操作：每个都是一条命令，能在 设置 → 快捷键 里改 ----------
-    // 默认快捷键照 OneNote for Mac（⌘N 新建页、⌘T 新建分区、⌘⇧{ ⌘⇧} 换分区、⌘⌥M 移页）再加 ⌥：
-    //   ⌘N、⌘T 是 Obsidian 自己的"新建笔记""新标签页"，⌘⇧[ ⌘⇧] 是"上一个/下一个标签页"，⌘[ ⌘] 是正文里的缩进，都不抢
-    // "当前"指什么：正文里开着的那一页（getActiveFile）；正文是空白页时用左栏选中的分区和小节
-    const cmd = (id, name, hotkeys, run) => this.addCommand({ id, name, hotkeys, callback: run });
-    cmd('new-page', '新建页（在当前小节里）', [{ modifiers: ['Mod', 'Alt'], key: 'N' }], () => {
-      const h = this.currentHolder();
-      if (h) this.addPage(h); else new Notice('先在左栏选一个分区');
-    });
-    cmd('new-sub', '新建小节（在当前分区里）', [{ modifiers: ['Mod', 'Alt'], key: 'T' }], () => {
-      const sec = this.currentSection();
-      if (!sec) { new Notice('先在左栏选一个分区'); return; }
-      if (this.isNotebookItself(sec)) this.addSubToOwnSection(sec); else this.addSub(sec);
-    });
-    cmd('new-section', '新建分区（在当前笔记本里）', [], () => {
-      const sec = this.currentSection();
-      if (sec) this.addSection(this.notebookOf(sec)); else new Notice('先在左栏选一个笔记本');
-    });
-    cmd('prev-page', '上一页', [{ modifiers: ['Mod', 'Alt'], key: 'ArrowUp' }], () => this.stepPage(-1));
-    cmd('next-page', '下一页', [{ modifiers: ['Mod', 'Alt'], key: 'ArrowDown' }], () => this.stepPage(1));
-    cmd('prev-sub', '上一个小节（没有小节时：上一个分区）', [{ modifiers: ['Mod', 'Alt'], key: '[' }], () => this.stepHolder(-1));
-    cmd('next-sub', '下一个小节（没有小节时：下一个分区）', [{ modifiers: ['Mod', 'Alt'], key: ']' }], () => this.stepHolder(1));
-    const shift = (delta) => {
-      const f = this.app.workspace.getActiveFile();
-      if (!f || !this.holderOf(f)) { new Notice('正文里没有开着的页'); return; }
-      const why = this.shiftReason(f, delta);
-      if (why) new Notice(`"${f.basename}"不能${delta > 0 ? '设为子页' : '提升一级'}：${why}`); else this.shiftPage(f, delta);
-    };
-    cmd('page-indent', '设为子页（当前页）', [{ modifiers: ['Ctrl', 'Alt'], key: 'ArrowRight' }], () => shift(1));
-    cmd('page-outdent', '提升一级（当前页）', [{ modifiers: ['Ctrl', 'Alt'], key: 'ArrowLeft' }], () => shift(-1));
-    cmd('move-page', '把当前页移动到…', [{ modifiers: ['Mod', 'Alt'], key: 'M' }], () => {
-      const f = this.app.workspace.getActiveFile();
-      if (!f || !this.holderOf(f)) { new Notice('正文里没有开着的页'); return; }
-      new PickModal(this.app, this.allSections(true).filter((t) => t.folder !== f.parent), `把"${f.basename}"移动到哪个分区？`, (t) => this.moveMany([f], t.folder)).open();
-    });
-    cmd('delete-page', '删除当前页（10 秒内可撤销）', [], () => {
-      const f = this.app.workspace.getActiveFile();
-      if (!f || !this.holderOf(f)) { new Notice('正文里没有开着的页'); return; }
-      this.remove(f, '页');
     });
     // 右键「添加到 Obsidian」：Windows 资源管理器的右键里跑的是插件目录下的 onel-add.ps1，
     //   Mac 访达的右键「快速操作 → 添加到 Obsidian」跑的是 添加到 Obsidian.workflow 里的 onel-add.sh；
@@ -2142,6 +2103,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const sec = this.isSub(holder) ? holder.parent : holder;
     this.settings.currentSection = sec.path;
     this.settings.currentSub[sec.path] = holder.path;
+    this.settings.lastSection[this.notebookOf(sec).path] = sec.path;
     this.save();
   }
 
@@ -4158,63 +4120,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     await this.fixLoose(to);
   }
 
-  // 当前小节（或者没有小节的分区）：正文里开着的页所在的那个；正文里没开页（空白页、空标签页）→ 左栏选中的分区里选中的那个；都没有 → null
-  currentHolder() {
-    const f = this.app.workspace.getActiveFile();
-    const h = f && this.holderOf(f);
-    if (h) return h;
-    if (this.emptyHolder) return this.emptyHolder;
-    const sec = this.currentSection();
-    return sec ? this.holderFor(sec) : null;
-  }
-
-  // 命令"上一页 / 下一页"：在当前小节的右栏顺序里往前（delta = -1）或往后（delta = 1）走一页
-  //   收起了的子页跳过（右栏里看不见的不走到）；已经是第一页 / 最后一页 → 不动，提示一句
-  //   正文里没开页（空白页）→ 打开这个小节的第一页
-  stepPage(delta) {
-    const h = this.currentHolder();
-    if (!h) return;
-    const list = this.visiblePages(h);
-    if (!list.length) return;
-    const f = this.app.workspace.getActiveFile();
-    const i = list.indexOf(f);
-    if (i < 0) { this.openPage(list[0]); return; }
-    const next = list[i + delta];
-    if (next) this.openPage(next); else new Notice(delta > 0 ? '已经是最后一页' : '已经是第一页');
-  }
-
-  // h 里右栏看得见的页，按右栏的顺序：收起了的子页不算
-  visiblePages(h) {
-    const pages = this.shownPages(h);
-    const levels = this.pageLevels(h, pages);
-    const out = [];
-    let hideBelow = Infinity; // 收起来的那一页的缩进级别：比它深的都看不见
-    for (const pg of pages) {
-      const lv = levels.get(pg.path) || 0;
-      if (lv > hideBelow) continue;
-      hideBelow = this.settings.pageFold[pg.path] ? lv : Infinity;
-      out.push(pg);
-    }
-    return out;
-  }
-
-  // 命令"上一个 / 下一个小节"：标签栏上往左（delta = -1）或往右（delta = 1）换一个小节
-  //   当前分区没有小节 → 换成左栏里上一个 / 下一个分区（同一个笔记本里）
-  //   已经是第一个 / 最后一个 → 不动，提示一句
-  stepHolder(delta) {
-    const h = this.currentHolder();
-    if (!h) return;
-    if (this.isSub(h)) {
-      const subs = this.shownSubs(h.parent);
-      const next = subs[subs.indexOf(h) + delta];
-      if (next) this.openHolder(next); else new Notice(delta > 0 ? '已经是最后一个小节' : '已经是第一个小节');
-      return;
-    }
-    const secs = this.shownSections(this.notebookOf(h));
-    const next = secs[secs.indexOf(h) + delta];
-    if (next) this.openSection(next); else new Notice(delta > 0 ? '已经是最后一个分区' : '已经是第一个分区');
-  }
-
   // 页要放进 folder 时，实际放进哪个文件夹（新建页、拖页、移动页都先问它）：页只放在最里面那一层
   //   folder 是笔记本、笔记本里已经有分区（不是导入的书）→ 这个笔记本里选中的分区；没选过 → 第一个分区
   //   （上一步得到的）是分区、分区里已经有小节 → 这个分区选中的小节（holderFor）
@@ -5771,24 +5676,34 @@ class NavView extends ItemView {
     if (secs.length) setIcon(chev, 'chevron-down');
     row.createDiv('onl-nb-icon').innerHTML = notebookSvg(p.notebookColor(nb));
     row.createSpan({ cls: 'onl-name', text: nb.name });
-    row.onclick = async () => {
-      // 第一下：直接看论文（只开 PDF，适合快速阅览）；再点一下才展开章节
-      if (p.nbCollapsed(nb)) {
-        if (!p.pdfLeafOfNotebook(nb)) {
-          const opened = await p.openNotebookPdf(nb);
-          if (opened) { p.sound.play('coverOpen', { vol: 0.6 }); return; }
-        }
-        p.settings.collapsed[nb.path] = false;
-        p.sound.play('coverOpen', { vol: 0.6 });
-        p.save();
-        group.removeClass('is-collapsed');
-        return;
-      }
-      p.settings.collapsed[nb.path] = true;
-      p.sound.play('coverClose', { vol: 0.6 });
+    // 展开 / 收起这个笔记本（左栏下面的分区露出来 / 藏起来）
+    const setOpen = (open) => {
+      p.settings.collapsed[nb.path] = !open;
+      p.sound.play(open ? 'coverOpen' : 'coverClose', { vol: 0.6 });
       p.save();
-      group.addClass('is-collapsed');
+      group.toggleClass('is-collapsed', !open);
     };
+    // 点笔记本这一行（照 OneNote：点笔记本就是打开它）：
+    //   点的是前面的箭头 → 只展开或收起，不打开
+    //   导入的论文（笔记本里有 PDF）、收着、PDF 还没开 → 第一下只开 PDF（快速阅览），不展开
+    //   一个分区都没有 → 展开，在它下面出现"新建分区"的输入框（按 Esc 取消）
+    //   别的情况 → 展开，打开这个笔记本里上次看的分区（lastSection；没记过 → 第一个分区）；已经开着这个分区 → 不动
+    //   收起只靠箭头：点名字不会收起（以前点名字收起，双击就收起再展开，闪一下）
+    // 例：左栏"面试"收着，上次看的是"八股" → 点"面试" → 展开，正文换成"八股"上次看的那一页
+    row.onclick = async (e) => {
+      if (e.target instanceof Element && e.target.closest('.onl-chev')) { setOpen(p.nbCollapsed(nb)); return; }
+      if (p.nbCollapsed(nb) && !p.pdfLeafOfNotebook(nb)) {
+        const opened = await p.openNotebookPdf(nb);
+        if (opened) { p.sound.play('coverOpen', { vol: 0.6 }); return; }
+      }
+      if (p.nbCollapsed(nb)) setOpen(true);
+      if (!secs.length) { p.addSection(nb); return; }
+      const last = p.app.vault.getAbstractFileByPath(p.settings.lastSection[nb.path] || '');
+      const sec = secs.includes(last) ? last : secs[0];
+      if (p.currentSection() !== sec) await p.openSection(sec);
+    };
+    // 双击笔记本这一行 → 改名（和分区、小节、页一样）
+    row.ondblclick = (e) => { if (!(e.target instanceof Element && e.target.closest('.onl-chev'))) p.rename(nb); };
     row.oncontextmenu = (e) => p.notebookMenu(e, nb);
     p.makeDraggable(row, 'notebook', nb);
     p.makeDropTarget(row, false, (drag, side) => p.dropOnNotebook(nb, drag, side));
@@ -5801,7 +5716,8 @@ class NavView extends ItemView {
       s.createSpan('onl-pill').style.background = p.color(sec).pill;
       s.createSpan({ cls: 'onl-name', text: p.displayName(sec) });
       s.onclick = () => p.openSection(sec);
-      s.ondblclick = () => { if (!p.isNotebookItself(sec)) p.rename(sec); };
+      // 双击 → 改名；笔记本文件夹自己那个分区和笔记本同名，改的是笔记本的名字（和右键"重命名…（和笔记本一起改）"一样）
+      s.ondblclick = () => p.rename(sec);
       s.oncontextmenu = (e) => p.sectionMenu(e, sec);
       if (!p.isNotebookItself(sec)) p.makeDraggable(s, 'section', sec);
       p.makeDropTarget(s, false, (drag, side) => p.dropOnSection(sec, drag, side));
@@ -6067,6 +5983,14 @@ class PagesView extends ItemView {
         this.anchor = page.path;
         this.applySelection();
         p.openPage(page);
+      };
+      // 双击 → 改名（和笔记本、分区、小节一样）：
+      //   笔记 → 打开它，正文最上面的标题整个选中，直接打字就是改名（和新建页时一样）
+      //   PDF → 没有标题可改，弹改名框
+      //   按着 Ctrl / Command / Shift（在多选）→ 不改名
+      row.ondblclick = (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (page.extension === 'md') p.openPage(page, true); else p.rename(page);
       };
       row.oncontextmenu = (e) => p.pageMenu(e, page, this.selectedPages());
       p.makeDraggable(row, 'page', page);
