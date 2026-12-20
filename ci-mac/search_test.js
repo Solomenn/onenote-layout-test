@@ -76,6 +76,11 @@ const log = (s) => { lines.push(s); console.log(s); };
     await sleep(600);
     await run(`const i = document.querySelector('.onl-search-input'); i.focus(); i.value = ''; i.dispatchEvent(new Event('input')); return 1`);
     await send('Input.insertText', { text: '目标词甲' });
+    await sleep(800);
+    // 打字时不搜：这时不该有结果
+    const before = await run(`return document.querySelectorAll('.onl-search-item.onl-search-hit').length`);
+    log(`第 ${k} 次：打完字、没按回车时结果有 ${before} 条`);
+    await run(`const i = document.querySelector('.onl-search-input'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true })); return 1`);
     await sleep(1500);
     const row = await run(`const r = [...document.querySelectorAll('.onl-search-item.onl-search-hit')].find((x) => x.textContent.includes('目标词甲'));
       if (!r) return null; const b = r.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }`);

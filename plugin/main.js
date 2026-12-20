@@ -7295,12 +7295,12 @@ class FloatingOutline {
 // ---------- 全局搜索 ----------
 // 页右上角的放大镜（或者命令"OneNote 布局：全局搜索"）打开这个窗口
 // 窗口里从上到下：
-//   搜索框 + 范围（所有笔记本 / 当前笔记本 / 当前分区 / 当前页）
+//   搜索框 + 范围（所有笔记本 / 当前笔记本 / 当前分区 / 当前页）：打字时不搜，按回车才搜；结果列出来以后再按回车，跳到选中的那一条
 //   一排开关：笔记本、分区、页名、标题、正文——打开的才搜、才显示；你的选择记在 settings.searchKinds 里
 //   结果：按开关的顺序分组，每组标题后面是条数
 //     笔记本、分区、页名：每条第一行是名字（搜到的字高亮），第二行是它在哪里
 //     标题、正文：按页归在一起——先一行页名（第二行是它在哪个笔记本、分区），下面缩进列出这一页里搜到的每一处
-//   鼠标按下就跳转（不等松开），上下键选、回车也能跳
+//   鼠标按下就跳转（不等松开），上下键选、回车也能跳（结果已经是框里这些字搜出来的时候）
 //   正文里一页搜到超过 5 处 → 先列前 5 处，下面一行"还有 N 处"，点它（或选中它按回车）把这一页其余的都列出来，搜索窗口不关
 //   正文一共搜到超过 1000 处 → 只列前 1000 处，最后一行提示多打几个字缩小范围
 // 图片、附件链接（![[图.png]]、![说明](图.png)）不算正文：先从每一行里去掉再搜
@@ -7358,19 +7358,25 @@ class SearchModal extends Modal {
     }
 
     this.list = box.createDiv('onl-search-results');
-    this.input.addEventListener('input', () => {
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.run(), 120);
-    });
+    // 打字时不搜；按回车才搜（run）
     this.input.addEventListener('keydown', (e) => {
       // 正在用输入法打字吗（拼音还在候选框里，没上屏）？
-      //   是 → 这次的回车、上下键是给输入法的（例：打 "grpo" 按回车上屏英文），搜索框不管，不跳转
-      //   不是 → 照常：上下键选结果，回车跳到选中的那一条
+      //   是 → 这次的回车、上下键是给输入法的（例：打 "grpo" 按回车上屏英文），搜索框不管
+      //   不是 → 上下键选结果；回车：
+      //     框里的字和上次搜的不一样（刚打完字）→ 搜，列出结果
+      //     一样（结果已经列出来了）→ 跳到选中的那一条（没选 → 第一条）
+      // 例：打"梯度"按回车 → 列出结果；按下键选第 3 条，再按回车 → 跳过去
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); this.select(this.sel + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); this.select(this.sel - 1); }
-      else if (e.key === 'Enter') { e.preventDefault(); const r = this.results[Math.max(0, this.sel)]; if (r) this.choose(r); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (this.input.value.trim() !== this.searched) { this.run(); return; }
+        const r = this.results[Math.max(0, this.sel)];
+        if (r) this.choose(r);
+      }
     });
+    // 打开搜索框：框里放上次搜的字，并列出上次的结果（上次也是按回车搜出来的）
     this.input.value = s.searchLast || '';
     this.input.select();
     this.run();
@@ -7425,13 +7431,14 @@ class SearchModal extends Modal {
     const s = p.settings;
     const q = this.input.value.trim();
     s.searchLast = q;
+    this.searched = q;  // 这次搜的字：回车时框里的字还是它 → 跳转，不再搜
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     this.expanded = new Set(); // 点过"还有 N 处"的页（路径）；换了搜索的字就清空
     this.list.empty();
     this.results = [];
     this.sel = -1;
     if (!terms.length) {
-      this.list.createDiv({ cls: 'onl-search-empty', text: '输入要找的字' });
+      this.list.createDiv({ cls: 'onl-search-empty', text: '输入要找的字，按回车搜' });
       return;
     }
     const hit = (text) => { const t = text.toLowerCase(); return terms.every((w) => t.includes(w)); };
