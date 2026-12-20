@@ -1620,32 +1620,29 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       this.app.workspace.iterateAllLeaves((leaf) => { if (leaf.view instanceof MarkdownView && leaf.view.containerEl.contains(el)) leaf.view._onlTouchedAt = Date.now(); });
     };
     for (const type of ['mousedown', 'keydown', 'wheel', 'touchstart']) this.registerDomEvent(document, type, touch, true);
-    // 打开一篇笔记（file-open，同一个标签页里换笔记也算）：
-    //   当场看一次、下一帧再看一次、0.7 秒后最后看一次（很长的笔记，前两次可能还没排好版）
-    //   每次看：这段时间里有人让它跳过（_onlJumpAt）、或者你动过它（_onlTouchedAt）→ 不动；没有、记过位置、现在不在那里 → 滚到上次那一行
-    //   以前是 0.2 秒、0.7 秒各看一次：前 0.2 秒先显示开头再跳；0.7 秒那次会落在你点正文之后，把你拽回上次的位置
-    this.registerEvent(this.app.workspace.on('file-open', (file) => {
+    // 打开一篇笔记（file-open，同一个标签页里换笔记也算）→ 每一帧看一次，最多看 2 秒：
+    //   这段时间里有人让它跳过（_onlJumpAt）、或者你在这个窗口里动过（_onlTouchedAt）→ 不再看
+    //   正文里还不是这篇的内容（Obsidian 先报"打开了"、后换内容；这时正文还是上一篇）→ 下一帧再看
+    //   已经是这篇的内容 → 不在上次那一行就滚过去；排版可能还在变，接下来 3 帧再各对一次，然后不再看
+    //   同一个窗口 3 秒内又报一次打开同一篇（Obsidian 有时会重复报）→ 不理，不重新翻
+    // 以前是 0.2 秒、0.7 秒各翻一次：前 0.2 秒先显示开头再跳；0.7 秒那次会落在你点正文之后，把你拽回上次的位置
+    // 例：打开很长的 QA-RSI（上次看到第 300 行）→ 内容一出来的那一帧就停在第 300 行；你点正文以后，插件不再动它
+    this.registerEvent(this.app.workspace.on('file-open', async (file) => {
       if (!(file instanceof TFile) || file.extension !== 'md') return;
       const t0 = Date.now();
       const v0 = viewOf(file);
+      if (v0 && v0._onlOpenedPath === file.path && t0 - (v0._onlOpenedAt || 0) < 3000) return;
       if (v0) { v0._onlOpenedPath = file.path; v0._onlOpenedAt = t0; }
+      // 这时还找不到显示这篇的窗口（窗口还没换成这篇）→ 下一帧再记；不记的话，上面每 2 秒一次的记录不会记这篇看到哪里
+      else window.requestAnimationFrame(() => { const v = viewOf(file); if (v && v._onlOpenedPath !== file.path) { v._onlOpenedPath = file.path; v._onlOpenedAt = t0; } });
       const rec = (this.settings.readPos || {})[file.path];
       if (!rec || !(rec.scroll > 0)) return;
-      const apply = () => {
-        const v = viewOf(file);
-        if (!v || !v.getEphemeralState) return;
-        v._onlOpenedPath = file.path;
-        if ((v._onlJumpAt || 0) >= t0 - 300 || (v._onlTouchedAt || 0) >= t0) return;
-        // 搜索结果正在跳到这篇笔记的某一行（openAt 记下的 _jumpTo，5 秒内）→ 不翻回上次的位置
-        const j = this._jumpTo;
-        if (j && j.path === file.path && Date.now() - j.at < 5000) return;
+      const text = await this.app.vault.cachedRead(file);
+      // 滚到上次那一行：编辑模式里光标也放到那一行行首；阅读模式没有光标，用 setEphemeralState
+      const go = (v) => {
         const st = v.getEphemeralState();
         if (st && Math.abs((st.scroll || 0) - rec.scroll) < 1) return;
         v._onlRestoring = true;
-        // 编辑模式：光标放到上次看到的那一行行首，这一行马上滚到屏幕最上面
-        //   以前用 setEphemeralState({ scroll })：要等你点进正文才真的滚过去，光标还留在开头
-        //   → 你先看到开头，一点正文被甩到上次的位置（看完了的笔记就是最后），一打字又被拉回开头
-        // 阅读模式：没有光标，照旧用 setEphemeralState
         const cm = v.getMode() === 'source' && v.editor && v.editor.cm;
         if (cm && cm.constructor.scrollIntoView) {
           const line = Math.min(Math.floor(rec.scroll), v.editor.lastLine());
@@ -1654,9 +1651,20 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         } else v.setEphemeralState({ scroll: rec.scroll });
         window.setTimeout(() => { v._onlRestoring = false; }, 300);
       };
-      apply();
-      window.requestAnimationFrame(apply);
-      window.setTimeout(apply, 700);
+      let ready = 0;
+      const tick = () => {
+        const v = viewOf(file);
+        if (!v || !v.getEphemeralState || Date.now() - t0 > 2000) return;
+        if ((v._onlJumpAt || 0) >= t0 - 300 || (v._onlTouchedAt || 0) >= t0) return;
+        // 搜索结果正在跳到这篇笔记的某一行（openAt 记下的 _jumpTo，5 秒内）→ 不翻回上次的位置
+        const j = this._jumpTo;
+        if (j && j.path === file.path && Date.now() - j.at < 5000) return;
+        // 正文内容和文件对不上、但已经过了 0.4 秒（比如文件里的换行是 Windows 的 \r\n，Obsidian 读进来换成了 \n）→ 也当作换好了
+        if (v.file !== file || !v.editor || (v.editor.getValue() !== text && Date.now() - t0 < 400)) { window.requestAnimationFrame(tick); return; }
+        go(v);
+        if (++ready < 4) window.requestAnimationFrame(tick);
+      };
+      tick();
     }));
     // 改名、移动 → 记的位置跟着换路径；删掉 → 不再记
     this.registerEvent(this.app.vault.on('rename', (f, oldPath) => {
