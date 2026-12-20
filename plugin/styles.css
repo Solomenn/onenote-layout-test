@@ -1584,13 +1584,13 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 body .cm-s-obsidian span.cm-highlight, body .cm-s-obsidian span.cm-formatting-highlight, body .markdown-rendered mark, body .fo-text mark,
 .onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红 {
   --onl-hl: #fde3a7;
-  background: linear-gradient(to bottom, transparent 36%, var(--onl-hl) 50%, var(--onl-hl) 90%, transparent 100%);
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
-  color: inherit; border-radius: 0; padding: 0 1px;
+  background: linear-gradient(to bottom, transparent 42%, var(--onl-hl) 42%, var(--onl-hl) 94%, transparent 94%);
+  -webkit-box-decoration-break: slice; box-decoration-break: slice;
+  color: inherit; border-radius: 0; padding: 0; margin: 0;
 }
-body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #fcdcd7; }
-body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #f8c0b8; }
-body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #f2a39a; }
+body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #fde3de; }
+body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #fbd0c8; }
+body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #f7bcb2; }
 body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红), body .onl-mark-浅红 .cm-highlight, body .onl-mark-深红 .cm-highlight, body .onl-mark-暗红 .cm-highlight { background: transparent !important; }
 
 /* ---------- 笔记本收叠栏（左栏最下面）：收起来的笔记本一个个小本子图标，贴底、不跟着列表滚走 ---------- */
@@ -1617,9 +1617,9 @@ body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .o
 .onl-markpal-dot:hover { transform: scale(1.15); }
 .onl-markpal-dot.is-on { outline: 2px solid #1a6fd6; outline-offset: 2px; }
 .onl-markpal-黄 { background: #fde3a7; }
-.onl-markpal-浅红 { background: #fcdcd7; }
-.onl-markpal-深红 { background: #f8c0b8; }
-.onl-markpal-暗红 { background: #f2a39a; }
+.onl-markpal-浅红 { background: #fde3de; }
+.onl-markpal-深红 { background: #fbd0c8; }
+.onl-markpal-暗红 { background: #f7bcb2; }
 .onl-markpal-erase { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: #616161; }
 .onl-markpal-erase:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
 .onl-markpal-erase svg { width: 16px; height: 16px; }

@@ -4978,7 +4978,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const wrap = (t) => t.split('\n').map((ln) => {
       const m = ln.match(/^(\s*(?:#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+|>\s*)*)(.*?)(\s+#暂停)?(\s*)$/);
       const head = m ? m[1] : '', body = m ? m[2] : ln, tail = m ? (m[3] || '') + m[4] : '';
-      const inner = body.replace(/==\{(?:浅红|深红|暗红)\}|==/g, '');
+      const inner = body.replace(/==\{(?:浅红|深红|暗红)\}|\{(?:浅红|深红|暗红)\}|==/g, '');
       if (!color || !inner.trim()) return head + inner + tail;
       return head + (color === '黄' ? `==${inner}==` : `=={${color}}${inner}==`) + tail;
     }).join('\n');
@@ -10786,14 +10786,17 @@ const MARK_COLORS = ['浅红', '深红', '暗红'];
 // 荧光笔的五条命令：[命令 id, 名字, 颜色（null = 去掉标记）]；快捷键在插件设置"荧光笔快捷键"里设，记进 Obsidian 自己的快捷键设置
 const MARK_CMDS = [['mark-yellow', '标黄', '黄'], ['mark-light-red', '标浅红', '浅红'], ['mark-red', '标深红', '深红'], ['mark-dark-red', '标暗红', '暗红'], ['mark-clear', '去掉标记', null]];
 const MARK_PREFIX = /^\{(浅红|深红|暗红)\}/;
-const MARK_COLORED = /==\{(浅红|深红|暗红)\}([^\n]*?)==/g;
+// =={浅红}字==：可以跨行（同一段里换行），碰到空行就不算了；旧版本跨行标过的也认得出来
+const MARK_COLORED = /==\{(浅红|深红|暗红)\}((?:(?!\n[ \t]*\n)[\s\S])*?)==/g;
+// 落单的 {浅红}：前面没有紧挨着 ==（旧版本留下的），光标不在那一行时也藏起来
+const MARK_STRAY = /\{(浅红|深红|暗红)\}/g;
 
 // 编辑模式：屏幕上看得见的行里找 =={颜色}字==
 //   整段（连 == 一起）套一层 class onl-mark-颜色 → 底色换成这种颜色
 //   {颜色} 这几个字：光标不在这一行 → 藏起来；在这一行 → 照常显示
 function markColorExtension() {
   const build = (view) => {
-    const b = new OnlRangeSetBuilder();
+    const all = [];
     const sel = view.state.selection.main;
     const doc = view.state.doc;
     const cur0 = doc.lineAt(sel.from).number, cur1 = doc.lineAt(sel.to).number;
@@ -10801,16 +10804,28 @@ function markColorExtension() {
       const text = doc.sliceString(from, to);
       MARK_COLORED.lastIndex = 0;
       let m;
+      const items = [];
       while ((m = MARK_COLORED.exec(text))) {
         const start = from + m.index, end = start + m[0].length;
         const tagFrom = start + 2, tagTo = tagFrom + m[1].length + 2;
         const ln = doc.lineAt(start).number;
         const cls = Decoration.mark({ class: 'onl-mark-' + m[1] });
-        if (ln >= cur0 && ln <= cur1) b.add(start, end, cls);
-        else { b.add(start, tagFrom, cls); b.add(tagFrom, tagTo, Decoration.replace({})); b.add(tagTo, end, cls); }
+        if (ln >= cur0 && ln <= cur1) items.push([start, end, cls]);
+        else { items.push([start, tagFrom, cls], [tagFrom, tagTo, Decoration.replace({})], [tagTo, end, cls]); }
       }
+      // 落单的 {浅红}（不在上面认出来的标记开头）：光标不在那一行时藏起来
+      const used = items.filter((it) => !(it[2].spec && it[2].spec.class)).map((it) => it[0]);
+      MARK_STRAY.lastIndex = 0;
+      while ((m = MARK_STRAY.exec(text))) {
+        const a = from + m.index, z = a + m[0].length;
+        if (used.includes(a)) continue;
+        const ln = doc.lineAt(a).number;
+        if (ln >= cur0 && ln <= cur1) continue;
+        items.push([a, z, Decoration.replace({})]);
+      }
+      for (const [a, z, d] of items) all.push(d.range(a, z));
     }
-    return b.finish();
+    return Decoration.set(all, true);
   };
   return OnlViewPlugin.fromClass(class {
     constructor(view) { this.decorations = build(view); }
@@ -10828,6 +10843,11 @@ function markColorPost(el) {
     first.textContent = first.textContent.slice(m[0].length);
     mk.addClass('onl-mark-' + m[1]);
   }
+  // 旧版本留下的落单 {浅红}：阅读模式里也不显示
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const hit = [];
+  while (w.nextNode()) if (/\{(浅红|深红|暗红)\}/.test(w.currentNode.textContent)) hit.push(w.currentNode);
+  for (const t of hit) t.textContent = t.textContent.replace(/\{(浅红|深红|暗红)\}/g, '');
 }
 // 语法树：用来判断 [^1] 是不是写在代码或公式里；拿不到也不要紧，只是代码里的 [^1] 也会变成上标
 let OnlSyntaxTree = null;
