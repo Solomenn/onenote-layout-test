@@ -1587,7 +1587,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 笔记（.md）看到哪里：每 2 秒看一遍所有开着的笔记（主窗口、便笺都算），屏幕最上面那一行变了就记下来（rememberPos）
   // 打开一篇笔记（file-open）→ 0.15 秒后看它：
   //   已经不在最上面了（点的是 [[笔记#标题]] 这种带位置的链接、插件自己跳到了某一行、Obsidian 自己恢复了位置）→ 不动
-  //   还在最上面、记过位置 → 滚到上次那一行
+  //   还在最上面、记过位置 → 滚到上次那一行（编辑模式里光标也放到那一行行首）
   // 例：看"梯度策略定理_总结"看到第 80 行，关掉；明天再从笔记本点开它 → 停在第 80 行
   watchMdPos() {
     // 有人让笔记跳到某一行、某个标题（点 [[笔记#标题]]、搜索结果、插件自己翻到某一行，都走 setEphemeralState 带 line / subpath / match）
@@ -1632,7 +1632,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         const st = v.getEphemeralState();
         if (st && Math.abs((st.scroll || 0) - rec.scroll) < 1) return;
         v._onlRestoring = true;
-        v.setEphemeralState({ scroll: rec.scroll });
+        // 编辑模式：光标放到上次看到的那一行行首，这一行马上滚到屏幕最上面
+        //   以前用 setEphemeralState({ scroll })：要等你点进正文才真的滚过去，光标还留在开头
+        //   → 你先看到开头，一点正文被甩到上次的位置（看完了的笔记就是最后），一打字又被拉回开头
+        // 阅读模式：没有光标，照旧用 setEphemeralState
+        const cm = v.getMode() === 'source' && v.editor && v.editor.cm;
+        if (cm && cm.constructor.scrollIntoView) {
+          const line = Math.min(Math.floor(rec.scroll), v.editor.lastLine());
+          const pos = v.editor.posToOffset({ line, ch: 0 });
+          cm.dispatch({ selection: { anchor: pos }, effects: cm.constructor.scrollIntoView(pos, { y: 'start' }) });
+        } else v.setEphemeralState({ scroll: rec.scroll });
         window.setTimeout(() => { v._onlRestoring = false; }, 300);
       };
       window.setTimeout(apply, 200);

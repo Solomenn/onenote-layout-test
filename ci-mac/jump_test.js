@@ -83,7 +83,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const r2 = await run(`const v = app.workspace.getMostRecentLeaf().view; const sc = v.containerEl.querySelector('.cm-scroller').getBoundingClientRect(); const el = [...v.containerEl.querySelectorAll('.cm-line')].find((x) => { const b = x.getBoundingClientRect(); return b.top > sc.top + 150 && x.textContent.includes('段'); }); const b = el.getBoundingClientRect(); return { x: b.left + 30, y: b.top + b.height / 2 }`);
   const before2 = await state(); await press(r2, 1); log('点之后：' + JSON.stringify(await state())); shot('2-点击后');
   await typeX(); const s2 = await state(); log('打字后：' + JSON.stringify(s2)); shot('2-打字后');
-  check('2. 点开看过的一篇（翻回第 40 段），点屏幕上的一段打字：页面不跳', s2 && Math.abs(s2.滚到 - before2.滚到) < 120 && s2.光标行 > 20 && s2.光标行 < 70, { 点之前: before2, 打字后: s2 });
+  check('2. 点开看过的一篇：马上翻回上次的地方、光标也在那里；点屏幕上的一段打字，页面不跳', before2.滚到 > 500 && before2.光标行 >= 35 && s2 && Math.abs(s2.滚到 - before2.滚到) < 150 && s2.光标行 > 30, { 点之前: before2, 打字后: s2 });
   // 情况 3：新建一页，标题选中后按回车进正文、打字
   await run(`${P} await p.addPage(${F(NB + '/第二章')}); return 1`); await sleep(1800);
   log('新建页后：' + JSON.stringify(await state()) + ' 选中：' + (await run(`return window.getSelection().toString()`)));
