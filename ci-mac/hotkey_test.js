@@ -72,11 +72,13 @@ const log = (s) => { lines.push(s); console.log(s); };
   await cmd('next-sub'); const n3 = await notices();
   await cmd('prev-sub'); const b2 = await cur();
   check('3. 下一个/上一个小节', /第一章\/乙\//.test(b1) && n3.some((x) => x.includes('已经是最后一个小节')) && /第一章\/甲\//.test(b2), [b1, b2, n3]);
-  // 4. 没有小节的分区"第二章"：下一个小节 → 换成下一个分区
+  // 4. 没有小节的分区"第二章"（按拼音排在"第一章"前面）：上一个 → 提示已经是第一个分区；下一个 → 换到"第一章"
   await run(`${P} await p.openPage(${F(NB + '/第二章/第二章的页.md')}); return 1`);
   await sleep(1500);
-  await cmd('prev-sub');
-  check('4. 没有小节的分区里按"上一个小节"：换到上一个分区"第一章"', /第一章\//.test(await cur()), await cur());
+  const order4 = await run(`${P} return p.shownSections(${F(NB)}).map((x) => x.name)`);
+  await cmd('prev-sub'); const n4 = await notices();
+  await cmd('next-sub');
+  check('4. 没有小节的分区里按上一个/下一个：换的是分区', JSON.stringify(order4) === '["第二章","第一章"]' && n4.some((x) => x.includes('已经是第一个分区')) && /第一章\//.test(await cur()), { 分区顺序: order4, 提示: n4, 开着: await cur() });
   // 5. 设为子页：当前页"三页"（上面是一页）→ 变成一页的子页；第一页按设为子页 → 提示原因
   await run(`${P} await p.openPage(${F(NB + '/第一章/甲/三页.md')}); return 1`);
   await sleep(1500);
@@ -105,7 +107,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   for (const k of ['˜', 'Dead', 'n']) await press(k, 'KeyN', 78, 4 | 1);
   const after = (await run(`return app.vault.getAbstractFileByPath('${NB}/第一章/甲').children.length`));
   log(`按 ⌘⌥N（三种按法各一次）前后"甲"里的文件数：${before} → ${after}`);
-  check('7. 真的按 ⌘⌥↓：换到下一页', /三页\.md$/.test(k1), k1);
+  check('7. 真的按 ⌘⌥↓：换到下一页（"三页"刚成了收起的"一页"的子页，跳过它）', /甲的页\.md$/.test(k1), k1);
   check('8. 真的按 ⌘⌥N：建了新页', after > before, { before, after });
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
