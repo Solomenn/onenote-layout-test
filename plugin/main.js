@@ -3743,17 +3743,20 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return loose.length;
   }
 
-  // 分区 section 既有小节、又有散落的页（以前的版本留下的：那时新建小节不搬页，散落的页显示在"总述"标签下）→ 把散落的页搬进一个小节
+  // 分区 section 既有小节、又有散落的页 → 把散落的页搬进一个小节
+  //   散落的页从哪来：以前的版本留下的（那时新建小节不搬页，散落的页显示在"总述"标签下）；别的插件刚存进来的（比如网页剪藏）；
+  //                   分区本来没有小节、直接放着页，刚有小节移进来、或者合并进来
   //   搬进哪个小节？
   //     有空的小节（一页都没有）→ 最后一个空的小节（一般是最近新建的那个，或者刚移进来的空小节）
-  //     没有，但有一个和分区同名的小节（上次搬页时建的）→ 搬进它
-  //     都没有 → 新建一个和分区同名的小节，搬进去（不和已经有页的小节混在一起）
-  //   谁调用：标签栏画到这个分区时（decorateView）、插件启动后把所有分区查一遍（checkAllLoose）、
-  //           小节移进这个分区以后（moveSubTo）、合并分区以后（mergeSection）
-  // 例：把小节"甲"（有页）移进分区"读书"，"读书"里散落着两页 → 两页搬进新建的小节"读书"，标签栏上是"读书""甲"
+  //     没有，separate 为 true（小节移进这个分区以后 moveSubTo、合并分区以后 mergeSection 调用时）
+  //       → 新建一个和分区同名的小节，搬进去：分区原来的页自成一个小节，不混进移进来的小节
+  //     没有，separate 不是 true（标签栏画到这个分区时 decorateView、插件启动后 checkAllLoose、新文件存进来以后 routeLoose）
+  //       → 这个分区选中的小节（holderFor：上次在这个分区里选的那个，没选过 → 第一个）
   //   同一个分区正在搬（fixLoose 自己、或者 addSub 正在新建小节搬页）→ 不动手
+  // 例：把小节"甲"（有页）移进分区"读书"，"读书"里直接放着两页 → 两页搬进新建的小节"读书"，标签栏上是"读书""甲"
   // 例：分区里散落着"主流大模型公司技术报告与论文清单"，还有一个空的小节"你" → 这一页搬进"你"，标签栏上只有"你"
-  async fixLoose(section) {
+  // 例：网页剪藏把新文章存进分区"Clippings"，它的小节"你"里已经有页、上次选的也是"你" → 新文章搬进"你"
+  async fixLoose(section, separate) {
     if (!this.isSection(section) || this.isNotebookItself(section)) return;
     this._fixing = this._fixing || new Set();
     if (this._fixing.has(section.path)) return;
@@ -3762,8 +3765,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this._fixing.add(section.path);
     try {
       const empty = subs.filter((sub) => !this.pages(sub).length);
-      // 没有空的小节、但已经有一个和分区同名的小节（上次搬页时建的）→ 还搬进它，不再新建"同名 2"
-      let target = empty[empty.length - 1] || subs.find((sub) => sub.name === section.name);
+      let target = empty[empty.length - 1] || (separate ? null : this.holderFor(section));
       if (!target) {
         const path = normalizePath(`${section.path}/${this.freeName(section.path, section.name, '')}`);
         await this.app.vault.createFolder(path);
@@ -4120,9 +4122,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 把小节 sub 移进分区 to；to 原来散落着页（没有小节）→ 移完 fixLoose 把这些页放进一个和 to 同名的新小节（sub 是空的时放进 sub）
+  //   移的这段时间里 to 记进 _fixing：标签栏这时重画到 to 也不会先把这些页放进 sub（见 fixLoose）
   async moveSubTo(sub, to) {
-    await this.moveInto(sub, to);
-    await this.fixLoose(to);
+    this._fixing = this._fixing || new Set();
+    this._fixing.add(to.path);
+    try { await this.moveInto(sub, to); } finally { this._fixing.delete(to.path); }
+    await this.fixLoose(to, true);
   }
 
   // 页要放进 folder 时，实际放进哪个文件夹（新建页、拖页、移动页都先问它）：页只放在最里面那一层
@@ -4576,9 +4581,14 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   搬完 to 里既有小节、又有散落的页（to 原来没有小节、from 带来了小节）→ fixLoose 把 to 自己的散落页放进空小节或和 to 同名的新小节
   async mergeSection(from, to) {
     const pageTo = this.shownSubs(to).length ? this.holderFor(to) : to;
-    for (const page of (this.isNotebookItself(from) ? this.nbLoose(from) : this.pages(from))) await this.moveInto(page, pageTo);
-    for (const sub of this.subs(from)) await this.moveInto(sub, to);
-    await this.fixLoose(to);
+    // 搬的这段时间里 to 记进 _fixing：标签栏这时重画到 to 也不会先把 to 的散落页放进搬来的小节（见 fixLoose）
+    this._fixing = this._fixing || new Set();
+    this._fixing.add(to.path);
+    try {
+      for (const page of (this.isNotebookItself(from) ? this.nbLoose(from) : this.pages(from))) await this.moveInto(page, pageTo);
+      for (const sub of this.subs(from)) await this.moveInto(sub, to);
+    } finally { this._fixing.delete(to.path); }
+    await this.fixLoose(to, true);
     // 直接问磁盘这个文件夹空了没有：刚移动完时 Obsidian 自己的文件列表可能还没更新
     if (!this.isNotebookItself(from)) {
       const left = await this.app.vault.adapter.list(from.path);
