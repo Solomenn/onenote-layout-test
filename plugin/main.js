@@ -462,16 +462,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }));
 
     // 笔记库里新建、删除、改名时重画；改名时把记住的颜色和上次打开页搬到新路径上
-    this.registerEvent(this.app.vault.on('create', () => this.refreshSoon()));
+    this.registerEvent(this.app.vault.on('create', (f) => { this.refreshSoon(); this.routeLooseSoon(f); }));
     this.registerEvent(this.app.vault.on('delete', (file) => {
       // 删掉的是置顶的东西，或者置顶的东西所在的文件夹 → 从置顶区去掉
       const left = this.settings.pinned.filter((x) => x.path !== file.path && !x.path.startsWith(file.path + '/'));
       if (left.length !== this.settings.pinned.length) { this.settings.pinned = left; this.save(); }
       this.refreshSoon();
     }));
+    // 新建、改名搬进来的文件落在笔记本最外层、或者有小节的分区里 → 放进最里面那一层（routeLooseSoon）
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
       this.movePaths(oldPath, file.path);
       this.refreshSoon();
+      this.routeLooseSoon(file);
     }));
 
     // 悬浮目录：给每个打开的笔记视图配一个
@@ -3744,7 +3746,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 分区 section 既有小节、又有散落的页（以前的版本留下的：那时新建小节不搬页，散落的页显示在"总述"标签下）→ 把散落的页搬进一个小节
   //   搬进哪个小节？
   //     有空的小节（一页都没有）→ 最后一个空的小节（一般是最近新建的那个，或者刚移进来的空小节）
-  //     没有 → 新建一个和分区同名的小节，搬进去（不和已经有页的小节混在一起）
+  //     没有，但有一个和分区同名的小节（上次搬页时建的）→ 搬进它
+  //     都没有 → 新建一个和分区同名的小节，搬进去（不和已经有页的小节混在一起）
   //   谁调用：标签栏画到这个分区时（decorateView）、插件启动后把所有分区查一遍（checkAllLoose）、
   //           小节移进这个分区以后（moveSubTo）、合并分区以后（mergeSection）
   // 例：把小节"甲"（有页）移进分区"读书"，"读书"里散落着两页 → 两页搬进新建的小节"读书"，标签栏上是"读书""甲"
@@ -3759,7 +3762,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this._fixing.add(section.path);
     try {
       const empty = subs.filter((sub) => !this.pages(sub).length);
-      let target = empty[empty.length - 1];
+      // 没有空的小节、但已经有一个和分区同名的小节（上次搬页时建的）→ 还搬进它，不再新建"同名 2"
+      let target = empty[empty.length - 1] || subs.find((sub) => sub.name === section.name);
       if (!target) {
         const path = normalizePath(`${section.path}/${this.freeName(section.path, section.name, '')}`);
         await this.app.vault.createFolder(path);
@@ -4136,12 +4140,54 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return f;
   }
 
-  // 笔记本 nb 里既有分区、又直接放着页（左栏会多出一行和笔记本同名的分区）→ 这些页搬进一个和笔记本同名的真分区，排在最前面
+  // 笔记本 nb 里既有分区、又直接放着页（左栏会多出一行和笔记本同名的分区）→ 把这些页搬走：
+  //   笔记本里已经有一个和笔记本同名的分区 → 搬进这个分区（分区里有小节 → 搬进它选中的小节，见 pageTarget），不再新建
+  //   没有 → 新建一个和笔记本同名的分区，搬进去，排在最前面
   //   谁调用：插件启动后（checkAllLoose）、分区移进一个笔记本以后（不用等下次启动）
+  // 例：笔记本"Clippings"里有分区"Clippings"，它里面有小节"你"；最外层又多了两篇剪藏 → 两篇都搬进"你"，不会多出分区"Clippings 2"
   async fixNbLoose(nb) {
     if (!nb || !this.isNotebookItself(nb) || !this.ordered(nb).length || !this.nbLoose(nb).length) return;
+    const same = this.shownSections(nb).find((x) => x !== nb && x.name === nb.name);
+    if (same) {
+      const to = this.pageTarget(same);
+      const loose = this.nbLoose(nb);
+      for (const pg of loose) await this.moveInto(pg, to);
+      new Notice(`笔记本"${nb.name}"里直接放着的 ${loose.length} 页已放进"${to.name}"`);
+      this.refresh();
+      return;
+    }
     const folder = await this.convertToSectionNamed(nb, nb.name, true);
     new Notice(`笔记本"${nb.name}"里直接放着的页已搬进分区"${folder.name}"`);
+  }
+
+  // 库里新出现一个文件（别的插件新建的、比如网页剪藏存进来的文章；或者在 Obsidian 左边的文件列表里拖进来的）
+  //   → 等 1.5 秒（等写文件的插件写完），再看它落在哪儿：
+  //   落在笔记本最外层，这个笔记本里已经有分区（导入的书、论文不算）→ 放进去，放到哪儿和 fixNbLoose 一样：
+  //     有和笔记本同名的分区 → 那个分区（有小节 → 它选中的小节）；没有 → 这个笔记本里选中的分区（pageTarget）
+  //   落在一个有小节的分区里（不在哪个小节里）→ 放进这个分区选中的小节（holderFor）
+  //   别的情况（已经在最里面那一层、不是 .md 或 .pdf、Obsidian 还没打开完）→ 不动
+  //   放好以后右上角提示一句放到了哪里
+  // 例：笔记本"Clippings"里有分区"Clippings"，它里面上次选的小节是"你"；网页剪藏把新文章存进 Clippings 文件夹
+  //   → 1.5 秒后文章进了"你"，右上角"已把"…"放进"你""
+  routeLooseSoon(f) {
+    if (!this.app.workspace.layoutReady || !(f instanceof TFile) || !['md', 'pdf'].includes(f.extension)) return;
+    window.setTimeout(() => this.routeLoose(f), 1500);
+  }
+  async routeLoose(f) {
+    if (!this.app.vault.getAbstractFileByPath(f.path)) return;
+    const dir = f.parent;
+    if (!this.isSection(dir) || this.isBookPdf(f) || this.isBookPage(f)) return;
+    if (this._fixing && this._fixing.has(dir.path)) return;
+    let to = null;
+    if (this.isNotebookItself(dir)) {
+      if (this.outlineOf(dir) || !this.ordered(dir).length) return;
+      const same = this.shownSections(dir).find((x) => x !== dir && x.name === dir.name);
+      to = this.pageTarget(same || dir);
+    } else if (this.shownSubs(dir).length) to = this.holderFor(dir);
+    if (!to || to === dir) return;
+    await this.moveInto(f, to);
+    new Notice(`已把"${f.basename}"放进"${to.name}"`);
+    this.refresh();
   }
 
   // 把一串页（pages）都移进 target 这个文件夹（分区、小节或笔记本文件夹），一页一页移；已经在里面的跳过

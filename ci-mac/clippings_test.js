@@ -53,8 +53,8 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(1000);
   // 启动 3 秒后插件会清理以前留下的散落页；再多等几秒
   await sleep(4000);
-  const k1 = { 'Clippings/Clippings': await kids('Clippings/Clippings'), 你: await kids('Clippings/Clippings/你') };
-  check('1. 启动后：分区"Clippings"里散落的 3 篇搬进了空小节"你"', JSON.stringify(k1['Clippings/Clippings']) === '["你"]' && k1.你 && k1.你.length === 3, k1);
+  const k1 = { Clippings: await kids('Clippings'), 'Clippings/Clippings': await kids('Clippings/Clippings'), 你: await kids('Clippings/Clippings/你') };
+  check('1. 启动后：分区"Clippings"里散落的 3 篇、笔记本最外层的"旧剪藏"都搬进了小节"你"，没有多出分区"Clippings 2"', JSON.stringify(k1.Clippings) === '["Clippings"]' && JSON.stringify(k1['Clippings/Clippings']) === '["你"]' && k1.你 && k1.你.length === 4, k1);
   // 先开着"Solomen"里的"95%"那一页
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('Solomen/95%代码有效性/95%和5%有效代码和工程性.md')); return 1`);
   await sleep(2500);
@@ -66,8 +66,16 @@ const log = (s) => { lines.push(s); console.log(s); };
   const s = await look();
   const o = await outline();
   shot('点Clippings分区');
-  check('2. 点分区"Clippings"：打开"你"里的页，标签选中"你"，右栏列出 3 篇', /^Clippings\/Clippings\/你\//.test(s.开着 || '') && JSON.stringify(s.标签) === '["你(选中)"]' && s.右栏.length === 3, s);
+  check('2. 点分区"Clippings"：打开"你"里的页，标签选中"你"，右栏列出 4 篇', /^Clippings\/Clippings\/你\//.test(s.开着 || '') && JSON.stringify(s.标签) === '["你(选中)"]' && s.右栏.length === 4, s);
   check('3. 目录换成刚打开的这一页的标题，不再是"95%"那一页的', !o.includes('后续推送') && o.includes('Clippings 页里的标题'), o);
+  // 4. Obsidian 开着时，网页剪藏把新文章存进 Clippings 文件夹（笔记本最外层）→ 1.5 秒后进了"你"
+  await run(`await app.vault.create('Clippings/新剪藏.md', '# 新剪藏'); return 1`); await sleep(3500);
+  const k4 = { Clippings: await kids('Clippings'), 你: await kids('Clippings/Clippings/你') };
+  check('4. 开着时新文章存进笔记本最外层：自动进了"你"', JSON.stringify(k4.Clippings) === '["Clippings"]' && (k4.你 || []).includes('新剪藏.md'), k4);
+  // 5. 新文章存进分区"Clippings"里（不在小节里）→ 也进了"你"
+  await run(`await app.vault.create('Clippings/Clippings/新剪藏二.md', '# 新剪藏二'); return 1`); await sleep(3500);
+  const k5 = { 'Clippings/Clippings': await kids('Clippings/Clippings'), 你: await kids('Clippings/Clippings/你') };
+  check('5. 新文章存进有小节的分区：自动进了"你"', JSON.stringify(k5['Clippings/Clippings']) === '["你"]' && (k5.你 || []).includes('新剪藏二.md'), k5);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
   fs.writeFileSync(`${out}/Clippings-结果.txt`, lines.join('\n') + '\n');

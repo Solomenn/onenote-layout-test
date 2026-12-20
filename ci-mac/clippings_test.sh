@@ -15,6 +15,7 @@ echo '{"nativeMenus": false}' > "$V/.obsidian/app.json"
 # 和你的设置一样：笔记本放在笔记库最外层（rootPath 是空的），目录拖出来停在窗口右边、钉住
 printf '{"rootPath":"","outlinePinned":true,"outlinePos":{"left":800,"top":420},"outlineLevel":2,"collapsed":{"Clippings":false,"Solomen":false}}' > "$V/.obsidian/plugins/onenote-layout/data.json"
 printf '# 95%%和5%%有效代码和工程性\n\n正文\n\n## 后续推送\n\n正文\n' > "$V/Solomen/95%代码有效性/95%和5%有效代码和工程性.md"
+printf "# 旧剪藏\n" > "$V/Clippings/旧剪藏.md"
 for n in 主流大模型公司技术报告与论文清单 为什么每个朝代到后期都没钱 使用MathAcademy自学大学数学三个月后的一些感想与经验; do printf "# $n\n\n## Clippings 页里的标题\n\n正文\n" > "$V/Clippings/Clippings/$n.md"; sleep 1; done
 CFG="$HOME/Library/Application Support/obsidian"; mkdir -p "$CFG"
 printf '{"vaults":{"0123456789abcdef":{"path":"%s","ts":%s000,"open":true}}}' "$V" "$(date +%s)" > "$CFG/obsidian.json"
