@@ -1614,3 +1614,11 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-markpal-erase { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: #616161; }
 .onl-markpal-erase:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
 .onl-markpal-erase svg { width: 16px; height: 16px; }
+
+/* 插件设置"荧光笔快捷键"：名字前的色块、右边点了录快捷键的框 */
+.onl-key-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; cursor: default; }
+.onl-key-dot:hover { transform: none; }
+.onl-key-erase { border: none; color: #616161; }
+.onl-key-erase svg { width: 14px; height: 14px; }
+.onl-key-field { min-width: 150px; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 6px; text-align: center; cursor: pointer; color: var(--text-muted); font-size: 13px; }
+.onl-key-field.is-recording { border-color: #1a6fd6; color: #1a6fd6; }

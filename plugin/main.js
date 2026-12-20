@@ -423,6 +423,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       callback: () => new SearchModal(this.app, this).open(),
     });
     this.takeCmdF();
+    // 荧光笔：每种颜色一条命令（标黄、标浅红、标深红、标暗红、去掉标记），快捷键在插件设置"荧光笔快捷键"里设（见 MARK_CMDS）
+    for (const [id, name, c] of MARK_CMDS) this.addCommand({ id, name, editorCallback: (editor) => this.setMarkColor(editor, c) });
     this.addCommand({
       id: 'open-panels',
       name: '打开笔记本和页列表',
@@ -4826,6 +4828,24 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     new Notice(`已复制：${link}`);
   }
 
+  // 命令 full（例 'onenote-layout:mark-yellow'）现在的快捷键，写成 ⌥1 这样；没有 → ''
+  hotkeyText(full) {
+    const hm = this.app.hotkeyManager;
+    if (!hm) return '';
+    const keys = (hm.getHotkeys && hm.getHotkeys(full)) || (hm.getDefaultHotkeys && hm.getDefaultHotkeys(full)) || [];
+    const k = keys[0];
+    if (!k) return '';
+    const sym = { Mod: Platform.isMacOS ? '⌘' : 'Ctrl+', Ctrl: '⌃', Alt: Platform.isMacOS ? '⌥' : 'Alt+', Shift: Platform.isMacOS ? '⇧' : 'Shift+' };
+    return (k.modifiers || []).map((x) => sym[x] || x).join('') + k.key;
+  }
+  // 把命令 full 的快捷键换成 keys（空 → 清掉），存进 Obsidian 自己的快捷键设置（.obsidian/hotkeys.json）
+  setHotkey(full, keys) {
+    const hm = this.app.hotkeyManager;
+    if (!hm || !hm.setHotkeys) { new Notice('这个版本的 Obsidian 改不了快捷键，请到"设置 → 快捷键"里改'); return; }
+    hm.setHotkeys(full, keys);
+    if (hm.save) hm.save();
+  }
+
   // ---------- 色块面板（标记颜色、目录按颜色筛选都用它） ----------
   // at：面板出现在哪——一个元素（出现在它下面）或者 { x, y }（屏幕上的位置，比如右键的地方）
   // opts.multi 为 false（正文右键"标记颜色"）：黄、浅红、深红、暗红四个色块 + 一块橡皮（去掉标记）；点一个 → onPick(颜色名或 null)，面板关掉
@@ -6675,6 +6695,44 @@ class OneNoteSettingTab extends PluginSettingTab {
         if (!v) s.editorMenuHidden.push(k);
         await p.save();
       }));
+    }
+    // 荧光笔快捷键：每种颜色一行，前面一个色块；点右边的框 → 按下想要的组合键（要带 ⌘ ⌥ ⌃ ⇧ 里至少一个）→ 记进 Obsidian 自己的快捷键设置（hotkeyManager）
+    //   × → 清掉这一条的快捷键；按 Esc → 不改
+    //   在 Obsidian 的"设置 → 快捷键"里搜"OneNote 布局"也能看到、改这几条
+    new Setting(box).setName('荧光笔快捷键').setHeading();
+    for (const [id, name, c] of MARK_CMDS) {
+      const full = `${p.manifest.id}:${id}`;
+      const row = new Setting(box).setName(name);
+      const sw = row.nameEl.createSpan({ cls: 'onl-markpal-dot onl-key-dot ' + (c ? 'onl-markpal-' + c : 'onl-key-erase') });
+      row.nameEl.prepend(sw);
+      if (!c) setIcon(sw, 'eraser');
+      const field = row.controlEl.createDiv({ cls: 'onl-key-field', text: p.hotkeyText(full) || '点这里，按下快捷键' });
+      field.setAttr('tabindex', '0');
+      field.onclick = () => {
+        field.setText('按下快捷键…（Esc 取消）');
+        field.addClass('is-recording');
+        const onKey = (e) => {
+          if (['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) return;
+          e.preventDefault(); e.stopPropagation();
+          field.removeEventListener('keydown', onKey, true);
+          field.removeClass('is-recording');
+          if (e.key === 'Escape') { field.setText(p.hotkeyText(full) || '点这里，按下快捷键'); return; }
+          const mods = [];
+          if (Platform.isMacOS ? e.metaKey : e.ctrlKey) mods.push('Mod');
+          if (Platform.isMacOS && e.ctrlKey) mods.push('Ctrl');
+          if (e.altKey) mods.push('Alt');
+          if (e.shiftKey) mods.push('Shift');
+          if (!mods.length) { new Notice('快捷键要带 ⌘、⌥、⌃、⇧ 里至少一个'); field.setText(p.hotkeyText(full) || '点这里，按下快捷键'); return; }
+          // 按键名：字母、数字用键盘上那个键（e.code），按着 ⌥ 时 e.key 会变成特殊符号
+          const m = /^(Key|Digit)(.)$/.exec(e.code);
+          const key = m ? m[2] : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+          p.setHotkey(full, [{ modifiers: mods, key }]);
+          field.setText(p.hotkeyText(full));
+        };
+        field.addEventListener('keydown', onKey, true);
+        field.focus();
+      };
+      row.addExtraButton((b) => b.setIcon('x').setTooltip('清掉这条快捷键').onClick(() => { p.setHotkey(full, []); field.setText('点这里，按下快捷键'); }));
     }
     new Setting(box)
       .setName('音效')
@@ -10687,6 +10745,8 @@ const { ViewPlugin: OnlViewPlugin } = require('@codemirror/view');
 //   =={浅红}字== 在 Anki 里显示成这几个字本身，和 ==字== 一样
 // 颜色只在 Obsidian 里画（编辑模式、阅读模式、悬浮目录），{浅红} 这几个字藏起来；光标在这一行时露出来，方便改
 const MARK_COLORS = ['浅红', '深红', '暗红'];
+// 荧光笔的五条命令：[命令 id, 名字, 颜色（null = 去掉标记）]；快捷键在插件设置"荧光笔快捷键"里设，记进 Obsidian 自己的快捷键设置
+const MARK_CMDS = [['mark-yellow', '标黄', '黄'], ['mark-light-red', '标浅红', '浅红'], ['mark-red', '标深红', '深红'], ['mark-dark-red', '标暗红', '暗红'], ['mark-clear', '去掉标记', null]];
 const MARK_PREFIX = /^\{(浅红|深红|暗红)\}/;
 const MARK_WHOLE = /^==(\{(?:浅红|深红|暗红)\})?([\s\S]*)==$/;
 const MARK_COLORED = /==\{(浅红|深红|暗红)\}([^\n]*?)==/g;
