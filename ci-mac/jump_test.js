@@ -97,9 +97,14 @@ const log = (s) => { lines.push(s); console.log(s); };
   check('4. 点开看过的一篇：换成它以后，没有一帧先显示开头', after.length > 0 && after.every((x) => x[2] >= 35), { 帧数: after.length, 先显示开头的帧: after.filter((x) => x[2] < 35).length });
   // 情况 5：点开看过的"甲文"（记过第 40 行），0.3 秒时就点正文（屏幕上看到的那几行里往下第 3 行）→ 0.7 秒那次不能再把你拽走，也不能拉出选区
   await run(`${P} p.settings.readPos['${NB}/第二章/甲文.md'] = { scroll: 40, t: Date.now() }; return 1`);
+  await run(`window.__frames = []; const t0 = performance.now(); window.__t0 = Date.now();
+    const tick = () => { try { const v = app.workspace.getMostRecentLeaf().view; const cm = v.editor && v.editor.cm; if (cm) { const top = cm.lineBlockAtHeight(cm.scrollDOM.getBoundingClientRect().top - cm.documentTop); window.__frames.push([Math.round(performance.now() - t0), v.file.basename, cm.state.doc.lineAt(top.from).number - 1, v.editor.getCursor().line]); } } catch (e) {} if (performance.now() - t0 < 2200) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); return 1`);
   await press(await at(`[...document.querySelectorAll('.onl-page-item')].find((x) => x.textContent.includes('甲文'))`), 1); await sleep(300);
   const top5 = (await state()).屏幕最上面是第几行; await press(await lineAt(top5 + 3), 1); await sleep(1500);
   const s5 = await state(); const sel5 = await run(`${V} return v.editor.getSelection().length`);
+  log('情况 5 每一帧（毫秒, 文件, 屏幕最上面第几行, 光标行）：' + (await run(`return window.__frames`)).map((x) => x.join(',')).join(' | '));
+  log('情况 5 记下的时间（相对点开）：' + JSON.stringify(await run(`${V} return { 动过: (v._onlTouchedAt || 0) - window.__t0, 打开: (v._onlOpenedAt || 0) - window.__t0, 跳过: (v._onlJumpAt || 0) - window.__t0 }`)));
   check('5. 打开后 0.3 秒就点正文：1.5 秒后光标还在点的那一行，没有选区', Math.abs(s5.光标行 - (top5 + 3)) <= 1 && sel5 === 0, { 点的是第几行: top5 + 3, 之后: s5, 选中几个字: sel5 });
   // 情况 3：新建一页，标题选中后按回车进正文、打字
   await run(`${P} await p.addPage(${F(NB + '/第二章')}); return 1`); await sleep(1800);
