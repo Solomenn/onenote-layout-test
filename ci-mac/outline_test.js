@@ -35,7 +35,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   log('目录里每个标题的 HTML：' + JSON.stringify(html, null, 1));
   const colors = await run(`const m = document.querySelector('.fo-text mark'); const b = document.querySelector('.fo-text strong');
     const body = document.querySelector('.cm-highlight') || document.querySelector('.workspace-leaf.mod-active .markdown-rendered mark');
-    return { 目录高亮底色: m && getComputedStyle(m).backgroundColor, 正文高亮底色: body && getComputedStyle(body).backgroundColor, 目录加粗字重: b && getComputedStyle(b).fontWeight, 目录普通字重: getComputedStyle(document.querySelectorAll('.fo-text')[3]).fontWeight }`);
+    return { 目录高亮底色: m && getComputedStyle(m).getPropertyValue('--onl-hl').trim(), 正文高亮底色: body && getComputedStyle(body).backgroundColor, 目录加粗字重: b && getComputedStyle(b).fontWeight, 目录普通字重: getComputedStyle(document.querySelectorAll('.fo-text')[3]).fontWeight }`);
   log('颜色和字重：' + JSON.stringify(colors));
   // 目录里的高亮底色被哪条样式定的：列出所有能套到它身上、写了 background 的样式
   log('正文高亮用的样式：' + JSON.stringify(await run(`const m = document.querySelector('.cm-highlight') || document.querySelector('.markdown-rendered mark'); if (!m) return null; const out = [];
@@ -94,15 +94,15 @@ const log = (s) => { lines.push(s); console.log(s); };
   const wantLines = ['#### ==问题一== #暂停', '#### =={浅红}问题二==', '#### =={深红}问题三==', '#### =={暗红}问题四=='];
   log(JSON.stringify(txt.split('\n').filter((l) => l.startsWith('####'))) === JSON.stringify(wantLines) ? '通过：右键标色写进文件的样子对，#暂停 留在外面' : '没通过：写进文件的样子');
   const lp = await run(`const v = app.workspace.getMostRecentLeaf().view; const ls = [...v.containerEl.querySelectorAll('.cm-line')].filter((x) => x.textContent.includes('问题'));
-    return ls.map((l) => { const m = l.querySelector('[class*=onl-mark-]') || l.querySelector('.cm-highlight'); return { 看得见的字: l.textContent, 底色: m && getComputedStyle(m).backgroundColor }; })`);
+    return ls.map((l) => { const m = l.querySelector('[class*=onl-mark-]') || l.querySelector('.cm-highlight'); return { 看得见的字: l.textContent, 底色: m && getComputedStyle(m).getPropertyValue('--onl-hl').trim() }; })`);
   log('编辑模式里每个标题：' + JSON.stringify(lp));
   execSync(`screencapture -x "${out}/颜色-编辑模式.png"`);
-  const ol = await run(`return [...document.querySelectorAll('.fo-root .fo-text')].filter((x) => x.textContent.includes('问题')).map((x) => { const m = x.querySelector('mark'); return { 字: x.textContent, 底色: m && getComputedStyle(m).backgroundColor }; })`);
+  const ol = await run(`return [...document.querySelectorAll('.fo-root .fo-text')].filter((x) => x.textContent.includes('问题')).map((x) => { const m = x.querySelector('mark'); return { 字: x.textContent, 底色: m && getComputedStyle(m).getPropertyValue('--onl-hl').trim() }; })`);
   log('目录里每个标题：' + JSON.stringify(ol));
   await outlineShot('颜色-目录');
   await run(`const leaf = app.workspace.getMostRecentLeaf(); const st = leaf.getViewState(); st.state.mode = 'preview'; await leaf.setViewState(st); return 1`);
   await sleep(1500);
-  const rd = await run(`return [...document.querySelectorAll('.markdown-reading-view h4')].map((h) => { const m = h.querySelector('mark'); return { 字: h.textContent, 底色: m && getComputedStyle(m).backgroundColor }; })`);
+  const rd = await run(`return [...document.querySelectorAll('.markdown-reading-view h4')].map((h) => { const m = h.querySelector('mark'); return { 字: h.textContent, 底色: m && getComputedStyle(m).getPropertyValue('--onl-hl').trim() }; })`);
   log('阅读模式里每个标题：' + JSON.stringify(rd));
   execSync(`screencapture -x "${out}/颜色-阅读模式.png"`);
   const ok3 = lp.length === 4 && !lp.some((x) => x.看得见的字.includes('{')) && new Set(lp.map((x) => x.底色)).size === 4

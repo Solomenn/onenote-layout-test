@@ -1577,13 +1577,21 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 /* 删除后右上角提示里的"撤销"按钮 */
 .notice .onl-undo { margin-left: 6px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
 
-/* ---------- 彩色标记 =={浅红}字==、=={深红}字==、=={暗红}字==（右键 → 标记颜色） ----------
- * 三档同一个色系的淡红，由浅到深，字都是正文的深色，和 Obsidian 的黄色高亮一样柔和
- * 编辑模式里 Obsidian 自己给 ==…== 套的黄底（.cm-highlight）不管在外层还是里层，都去掉，免得黄底和红底叠成橘色 */
-.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红), .onl-mark-浅红 .cm-highlight, .onl-mark-深红 .cm-highlight, .onl-mark-暗红 .cm-highlight { background: transparent !important; }
-.onl-mark-浅红, mark.onl-mark-浅红, .fo-text mark.onl-mark-浅红 { background: #fde4e1; color: inherit; }
-.onl-mark-深红, mark.onl-mark-深红, .fo-text mark.onl-mark-深红 { background: #f9c4be; color: inherit; }
-.onl-mark-暗红, mark.onl-mark-暗红, .fo-text mark.onl-mark-暗红 { background: #f09c94; color: inherit; }
+/* ---------- 荧光笔（==字== 黄、=={浅红}字==、=={深红}字==、=={暗红}字==）：马克笔划线的样子 ----------
+ * 颜色只铺在字的下半截（从字的中间偏上到字底下一点），上下边缘柔和过渡，不是把整个字框成一个色块（照微信读书的划线）
+ * --onl-hl 是这一种的颜色；正文编辑模式、阅读模式、悬浮目录都用这一套
+ * 编辑模式里 Obsidian 自己给 ==…== 套的那一层（.cm-highlight）：标了红色的地方去掉它，免得两层颜色叠在一起 */
+body .cm-s-obsidian span.cm-highlight, body .cm-s-obsidian span.cm-formatting-highlight, body .markdown-rendered mark, body .fo-text mark,
+.onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红 {
+  --onl-hl: #fde3a7;
+  background: linear-gradient(to bottom, transparent 36%, var(--onl-hl) 50%, var(--onl-hl) 90%, transparent 100%);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  color: inherit; border-radius: 0; padding: 0 1px;
+}
+body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #fcdcd7; }
+body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #f8c0b8; }
+body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #f2a39a; }
+body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红), body .onl-mark-浅红 .cm-highlight, body .onl-mark-深红 .cm-highlight, body .onl-mark-暗红 .cm-highlight { background: transparent !important; }
 
 /* ---------- 笔记本收叠栏（左栏最下面）：收起来的笔记本一个个小本子图标，贴底、不跟着列表滚走 ---------- */
 .onl-stash {
@@ -1608,10 +1616,10 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-markpal-dot { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; border: 1px solid rgba(0, 0, 0, 0.15); box-sizing: border-box; }
 .onl-markpal-dot:hover { transform: scale(1.15); }
 .onl-markpal-dot.is-on { outline: 2px solid #1a6fd6; outline-offset: 2px; }
-.onl-markpal-黄 { background: #f6dc7a; }
-.onl-markpal-浅红 { background: #fde4e1; }
-.onl-markpal-深红 { background: #f9c4be; }
-.onl-markpal-暗红 { background: #f09c94; }
+.onl-markpal-黄 { background: #fde3a7; }
+.onl-markpal-浅红 { background: #fcdcd7; }
+.onl-markpal-深红 { background: #f8c0b8; }
+.onl-markpal-暗红 { background: #f2a39a; }
 .onl-markpal-erase { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: #616161; }
 .onl-markpal-erase:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
 .onl-markpal-erase svg { width: 16px; height: 16px; }
