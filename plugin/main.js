@@ -4150,16 +4150,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   移走的页里有你正打开着的那一页 → 正文换成原来那里紧挨着它的下一页（下面没有了就换成上一页）
   //   原来那里一页都不剩 → 正文不换，右栏显示原来那个空的分区（或小节）
   //   移走的页里没有你正打开着的那一页 → 什么都不换
-  // 移完右上角提示一句（移了哪一页或几页、移到了哪里），提示里有"撤销"（noUndo 为 true 时没有：从电脑里拖进来的文件，原来不在库里）
-  //   10 秒里点"撤销" → 每一页回到原来的文件夹、原来的名字；原来那里和移到的那里，右栏的顺序都恢复成移之前的样子
-  // 例：把"2.3 概率公理"拖到了小节"乙"上，其实想放"甲" → 右上角"已把"2.3 概率公理"移到"乙" 撤销" → 点撤销，它回到原来的小节、原来的位置
-  async moveMany(pages, target, noUndo) {
+  // 移了不止一页时弹一个提示，说移了几页、移到了哪里
+  async moveMany(pages, target) {
     target = this.pageTarget(target);
-    // 移之前记下：每一页原来在哪个文件夹、叫什么；两边文件夹的页顺序
-    const st = this.settings;
-    const back = pages.filter((pg) => pg.parent !== target).map((pg) => ({ pg, dir: pg.parent, name: pg.basename }));
-    const orders = {};
-    for (const dir of new Set(back.map((b) => b.dir).concat([target]))) orders[dir.path] = Array.isArray(st.pageOrder[dir.path]) ? st.pageOrder[dir.path].slice() : undefined;
     const active = this.app.workspace.getActiveFile();
     const src = active && pages.includes(active) ? active.parent : null;
     let next = null;
@@ -4178,31 +4171,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (this.holderOf(active) === src) this.setCurrent(src);
       if (next) await this.openPage(next);
     }
+    if (n > 1) new Notice(`已把 ${n} 页移到"${target.name}"`);
     this.refresh();
-    if (!n) return n;
-    const msg = n > 1 ? `已把 ${n} 页移到"${target.name}"` : `已把"${back[0].name}"移到"${target.name}"`;
-    if (noUndo) { if (n > 1) new Notice(msg); return n; }
-    let undone = false;
-    const notice = new Notice(createFragment((f) => {
-      f.appendText(msg + '  ');
-      const b = f.createEl('button', { text: '撤销', cls: 'onl-undo' });
-      b.onclick = async () => {
-        if (undone) return;
-        undone = true;
-        notice.hide();
-        for (const x of back) {
-          if (!this.app.vault.getAbstractFileByPath(x.pg.path) || x.pg.parent === x.dir) continue;
-          const path = normalizePath(`${x.dir.path === '/' ? '' : x.dir.path + '/'}${this.freeName(x.dir.path, x.name, '.' + x.pg.extension)}.${x.pg.extension}`);
-          await this.app.fileManager.renameFile(x.pg, path);
-        }
-        // 顺序放回去：页的路径在移回来以后和移之前一样，直接用移之前记下的
-        for (const [k, v] of Object.entries(orders)) { if (v === undefined) delete st.pageOrder[k]; else st.pageOrder[k] = v; }
-        await this.save();
-        this.refresh();
-        new Notice('已撤销移动');
-      };
-    }), 10000);
-    window.setTimeout(() => { undone = true; }, 10000);
     return n;
   }
 
@@ -5865,7 +5835,7 @@ class PagesView extends ItemView {
     this.plugin.makeFileDropZone(this.containerEl, async (pages) => {
       const sec = this.plugin.holderFor();
       if (!sec) { new Notice('先在左栏选一个分区'); return; }
-      await this.plugin.moveMany(pages, sec, true);
+      await this.plugin.moveMany(pages, sec);
       new Notice(pages.length > 1 ? `已把 ${pages.length} 个文件放进"${sec.name}"` : `已把"${pages[0].basename}"放进"${sec.name}"`);
     });
     this.render();

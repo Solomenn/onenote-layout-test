@@ -63,22 +63,6 @@ const log = (s) => { lines.push(s); console.log(s); };
   const exists = (x) => run(`return !!${F(x)}`);
   const undoBtn = `[...document.querySelectorAll('.notice .onl-undo')].pop()`;
   await run(`app.workspace.leftSplit.expand(); app.workspace.rightSplit.expand(); return 1`);
-  // 1. 小节"甲"里手动排成 甲二、甲的页、甲三；把"甲的页"移到"乙"，再点撤销
-  await run(`${P} p.settings.pageOrder['${NB}/第一章/甲'] = ['${NB}/第一章/甲/甲二.md', '${NB}/第一章/甲/甲的页.md', '${NB}/第一章/甲/甲三.md']; p.settings.sectionSort = 'manual'; await p.save();
-    await p.openPage(${F(NB + '/第一章/甲/甲的页.md')}); return 1`); await sleep(1500);
-  await run(`${P} p.moveMany([${F(NB + '/第一章/甲/甲的页.md')}], ${F(NB + '/第一章/乙')}); return 1`); await sleep(2000);
-  const moved = await exists(NB + '/第一章/乙/甲的页.md'); shot('1-移动后的提示');
-  const t1 = await run(`const n = [...document.querySelectorAll('.notice')].pop(); return n ? n.textContent : null`);
-  check('1a. 移动以后右上角提示，带"撤销"', moved && /甲的页.*乙.*撤销/.test(t1 || ''), { 移过去了: moved, 提示: t1 });
-  await press(await at(undoBtn), 1);
-  await run(`${P} await p.openHolder(${F(NB + '/第一章/甲')}); return 1`); await sleep(1500);
-  const back1 = await exists(NB + '/第一章/甲/甲的页.md'), p1 = await pages();
-  check('1b. 点撤销：回到"甲"，还排在第二', back1 && p1.join('|') === '甲二|甲的页|甲三', { 回来了: back1, 右栏: p1 });
-  // 2. 一次移两页到"乙"，撤销 → 两页都回来
-  await run(`${P} p.moveMany([${F(NB + '/第一章/甲/甲二.md')}, ${F(NB + '/第一章/甲/甲三.md')}], ${F(NB + '/第一章/乙')}); return 1`); await sleep(2000);
-  await press(await at(undoBtn), 1); await sleep(800);
-  const b2 = (await exists(NB + '/第一章/甲/甲二.md')) && (await exists(NB + '/第一章/甲/甲三.md'));
-  check('2. 一次移两页再撤销：两页都回到"甲"', b2, b2);
   // 3. 把标签栏上的小节"乙"放到左栏分区"第二章"上 → 成为"第二章"的小节
   await run(`${P} await p.openHolder(${F(NB + '/第一章/乙')}); return 1`); await sleep(1200);
   const r3 = await run(`${P} const d = p.dropOnSection(${F(NB + '/第二章')}, { kind: 'sub', item: ${F(NB + '/第一章/乙')} }, 'into'); if (!d) return '不接'; await d.run(); return d.mark`); await sleep(2000);
