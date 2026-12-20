@@ -1612,8 +1612,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         this.rememberPos(v.file.path, { scroll: Math.round(st.scroll * 10) / 10 });
       });
     }, 2000));
+    // 你在一个笔记窗口里按了鼠标、按了键、滚了滚轮 → 给这个窗口记下时间（_onlTouchedAt）：打开以后你动过它，下面就不再翻它
+    // 例：打开很长的 QA-RSI，还没翻过去你已经点了正文 → 不再翻，不会把你拽到中间，也不会因为鼠标还按着拉出一大片选区
+    const touch = (e) => {
+      const el = e.target;
+      if (!(el instanceof Node)) return;
+      this.app.workspace.iterateAllLeaves((leaf) => { if (leaf.view instanceof MarkdownView && leaf.view.containerEl.contains(el)) leaf.view._onlTouchedAt = Date.now(); });
+    };
+    for (const type of ['mousedown', 'keydown', 'wheel', 'touchstart']) this.registerDomEvent(document, type, touch, true);
     // 打开一篇笔记（file-open，同一个标签页里换笔记也算）：
-    //   0.2 秒和 0.7 秒各看一次：这 1 秒里有人让它跳过（_onlJumpAt）→ 不动；没有、记过位置、现在不在那里 → 滚到上次那一行
+    //   当场看一次、下一帧再看一次、0.7 秒后最后看一次（很长的笔记，前两次可能还没排好版）
+    //   每次看：这段时间里有人让它跳过（_onlJumpAt）、或者你动过它（_onlTouchedAt）→ 不动；没有、记过位置、现在不在那里 → 滚到上次那一行
+    //   以前是 0.2 秒、0.7 秒各看一次：前 0.2 秒先显示开头再跳；0.7 秒那次会落在你点正文之后，把你拽回上次的位置
     this.registerEvent(this.app.workspace.on('file-open', (file) => {
       if (!(file instanceof TFile) || file.extension !== 'md') return;
       const t0 = Date.now();
@@ -1625,7 +1635,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         const v = viewOf(file);
         if (!v || !v.getEphemeralState) return;
         v._onlOpenedPath = file.path;
-        if ((v._onlJumpAt || 0) >= t0 - 300) return;
+        if ((v._onlJumpAt || 0) >= t0 - 300 || (v._onlTouchedAt || 0) >= t0) return;
         // 搜索结果正在跳到这篇笔记的某一行（openAt 记下的 _jumpTo，5 秒内）→ 不翻回上次的位置
         const j = this._jumpTo;
         if (j && j.path === file.path && Date.now() - j.at < 5000) return;
@@ -1644,7 +1654,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         } else v.setEphemeralState({ scroll: rec.scroll });
         window.setTimeout(() => { v._onlRestoring = false; }, 300);
       };
-      window.setTimeout(apply, 200);
+      apply();
+      window.requestAnimationFrame(apply);
       window.setTimeout(apply, 700);
     }));
     // 改名、移动 → 记的位置跟着换路径；删掉 → 不再记
