@@ -1578,19 +1578,20 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .notice .onl-undo { margin-left: 6px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
 
 /* ---------- 荧光笔（==字== 黄、=={浅红}字==、=={深红}字==、=={暗红}字==）：马克笔划线的样子 ----------
- * 颜色只铺在字的下半截（从字的中间偏上到字底下一点），上下边缘柔和过渡，不是把整个字框成一个色块（照微信读书的划线）
+ * 照用户给的微信读书截图量的：淡米黄 #ffeccb 的纯色底盖住整个字（字顶上约 3px 到字底下约 2px），上下约 2px、两端约 5px 柔和淡出，两端稍圆
  * --onl-hl 是这一种的颜色；正文编辑模式、阅读模式、悬浮目录都用这一套
  * 编辑模式里 Obsidian 自己给 ==…== 套的那一层（.cm-highlight）：标了红色的地方去掉它，免得两层颜色叠在一起 */
 body .cm-s-obsidian span.cm-highlight, body .cm-s-obsidian span.cm-formatting-highlight, body .markdown-rendered mark, body .fo-text mark,
 .onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红 {
-  --onl-hl: #fde3a7;
-  background: linear-gradient(to bottom, transparent 42%, var(--onl-hl) 42%, var(--onl-hl) 94%, transparent 94%);
-  -webkit-box-decoration-break: slice; box-decoration-break: slice;
-  color: inherit; border-radius: 0; padding: 0; margin: 0;
+  --onl-hl: #ffeccb;
+  background: var(--onl-hl);
+  box-shadow: 0 0 3px 1px var(--onl-hl);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  color: inherit; border-radius: 3px; padding: 0; margin: 0;
 }
-body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #fde3de; }
-body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #fbd0c8; }
-body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #f7bcb2; }
+body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #ffe3dd; }
+body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #fdd2ca; }
+body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #fabfb5; }
 body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红), body .onl-mark-浅红 .cm-highlight, body .onl-mark-深红 .cm-highlight, body .onl-mark-暗红 .cm-highlight { background: transparent !important; }
 
 /* ---------- 笔记本收叠栏（左栏最下面）：收起来的笔记本一个个小本子图标，贴底、不跟着列表滚走 ---------- */
@@ -1616,10 +1617,10 @@ body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .o
 .onl-markpal-dot { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; border: 1px solid rgba(0, 0, 0, 0.15); box-sizing: border-box; }
 .onl-markpal-dot:hover { transform: scale(1.15); }
 .onl-markpal-dot.is-on { outline: 2px solid #1a6fd6; outline-offset: 2px; }
-.onl-markpal-黄 { background: #fde3a7; }
-.onl-markpal-浅红 { background: #fde3de; }
-.onl-markpal-深红 { background: #fbd0c8; }
-.onl-markpal-暗红 { background: #f7bcb2; }
+.onl-markpal-黄 { background: #ffeccb; }
+.onl-markpal-浅红 { background: #ffe3dd; }
+.onl-markpal-深红 { background: #fdd2ca; }
+.onl-markpal-暗红 { background: #fabfb5; }
 .onl-markpal-erase { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: #616161; }
 .onl-markpal-erase:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
 .onl-markpal-erase svg { width: 16px; height: 16px; }

@@ -177,13 +177,13 @@ const log = (s) => { lines.push(s); console.log(s); };
   const bgs = await run(`const v = app.workspace.getMostRecentLeaf().view; return [...v.containerEl.querySelectorAll('.cm-line')].slice(0, 13).map((l) => { const m = l.querySelector('[class*=onl-mark-]'); const h = l.querySelector('.cm-highlight'); return l.textContent.slice(0, 8) + ' 红底=' + (m ? getComputedStyle(m).backgroundColor : '') + ' 黄底=' + (h ? getComputedStyle(h).backgroundColor : ''); })`);
   log('每行的底色：' + JSON.stringify(bgs));
   // 旧版本留下的样子（照用户截图）：跨行的 =={暗红}…==、落单的 {暗红}、深浅红挨着
-  const oldTxt = '#### 给出一个轨迹样本？\n轨迹样本主要是json里面调用的工具名，参数，使用原因，（输出里的工具是否执行成功，轨迹是否结束，输出=={浅红}返回==）\n\n训练样本主=={暗红}要是以LLaMA-Factory 的 alpaca 格式存储，包含system，\ninstruction，input，output，==metadata\n{暗红}\n到真正投入训练的时候=={浅红}组装成 qwen3 的对话模版，system对应system，\ninstruction对应user，think块空掉让assistant往==下接\n\n最后一行';
+  const oldTxt = '#### 给出一个轨迹样本？\n轨迹样本主要是json里面调用的工具名，参数，使用原因，（输出里的工具是否执行成功，轨迹是否结束，输出=={浅红}返回==）\n\n训练样本主=={暗红}要是以LLaMA-Factory 的 alpaca 格式存储，包含system，\ninstruction，input，output，==metadata\n{暗红}\n到真正投入训练的时候=={浅红}组装成 qwen3 的对话模版，system对应system，\ninstruction对应user，think块空掉让assistant往==下接\n\n因为我不希望这只是做一年就结束了的事。我希望做一件能够长期延续下去的==事情，于是，在这门课程中，我讲述了一些商业的底层逻辑，因为只有底层逻辑才有生命力。在面临变化的时候，底层逻辑能够应用到新的变化里面，从而产生新的方法论。==\n\n最后一行';
   const seen = await run(`const f = await app.vault.create('旧标记.md', ${JSON.stringify(oldTxt)}); const leaf = app.workspace.getLeaf(false); await leaf.openFile(f);
-    await new Promise((r) => setTimeout(r, 800)); const e = leaf.view.editor; e.setCursor({ line: 10, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 800)); const e = leaf.view.editor; e.setCursor({ line: 12, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
     const c = leaf.view.containerEl.querySelector('.cm-content'); return { 看得见: c.innerText.includes('{暗红}') || c.innerText.includes('{浅红}'), 红色段数: c.querySelectorAll('[class*=onl-mark-]').length }`);
   log('旧标记那一页：' + JSON.stringify(seen));
   log(seen && !seen.看得见 && seen.红色段数 >= 3 ? '通过：旧版本跨行标的颜色认得出来，{暗红} 不显示' : '没通过：旧版本跨行标的颜色认得出来，{暗红} 不显示');
-  const ed2 = await run(`const v = app.workspace.getMostRecentLeaf().view; const b = v.containerEl.querySelector('.cm-content').getBoundingClientRect(); return { x: b.left - 10, y: b.top, width: 640, height: 300 }`);
+  const ed2 = await run(`const v = app.workspace.getMostRecentLeaf().view; const b = v.containerEl.querySelector('.cm-content').getBoundingClientRect(); return { x: b.left - 10, y: b.top, width: 640, height: 460 }`);
   if (ed2) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...ed2, scale: 2 } }); fs.writeFileSync(`${out}/颜色-旧标记.png`, Buffer.from(sh.result.data, 'base64')); }
   const cleared = await run(`const p = app.plugins.plugins['onenote-layout']; const e = app.workspace.getMostRecentLeaf().view.editor;
     e.setSelection({ line: 3, ch: 0 }, { line: 7, ch: e.getLine(7).length }); p.setMarkColor(e, null); return [3, 4, 5, 6, 7].map((i) => e.getLine(i))`);
