@@ -64,7 +64,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   log('页面可见：' + (await run(`return document.visibilityState + ' 有焦点 ' + document.hasFocus()`)));
   const V = `const v = app.workspace.getMostRecentLeaf().view; const cm = v.editor.cm;`;
   // 现在的样子：正文开着哪篇、光标在第几行、屏幕最上面是第几行、焦点在哪
-  const state = () => run(`${V} const top = cm.lineBlockAtHeight(cm.scrollDOM.scrollTop - cm.documentTop + cm.scrollDOM.getBoundingClientRect().top);
+  const state = () => run(`${V} const top = cm.lineBlockAtHeight(cm.scrollDOM.getBoundingClientRect().top - cm.documentTop);
     return { 文件: v.file.basename, 光标行: v.editor.getCursor().line, 屏幕最上面是第几行: cm.state.doc.lineAt(top.from).number - 1, 滚到: Math.round(cm.scrollDOM.scrollTop), 焦点: document.activeElement && document.activeElement.className, 新写法可用: !!cm.constructor.scrollIntoView }`);
   const typeX = async () => { await send('Input.insertText', { text: 'X' }); await sleep(800); };
   // 点屏幕上正文里的第 line 行（这一行要在屏幕上）
