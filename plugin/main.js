@@ -68,6 +68,8 @@ const DEFAULT_SETTINGS = {
   pageOrder: {},       // 分区文件夹路径 → 这个分区里页的顺序（页文件路径列表），右栏拖动排序时写进来
   lastPage: {},        // 页所在的文件夹（分区或小节）的路径 → 上次在这里打开的页的路径，点分区、点小节标签时回到这一页
   currentSub: {},
+  stashed: {},         // 收进收叠栏的笔记本：笔记本文件夹路径 → true；左栏列表里不显示，左栏最下面的收叠栏里一个小图标（见 setStashed）
+  closedSideTabs: [],  // 你关掉的 Obsidian 自带左栏标签（文件列表 file-explorer、搜索 search、书签 bookmarks）；Obsidian 每次启动会重新打开，插件启动后再关掉（见 closeSideTabs）
   lastSection: {},     // 笔记本文件夹路径 → 这个笔记本里上次看的分区路径；点左栏笔记本那一行时打开它
   tabbed: {},          // 分区文件夹路径 → true：这个分区建过小节（或者打开时看到它有小节）；小节都删光以后，标签栏和"+"还留着
                        //   例：分区"面试"里建了"新小节 1"又删掉 → 标签栏上还有"+"，点它新建小节，分区里直接放着的页都搬进去
@@ -244,6 +246,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 以前的版本把浮动笔记窗口的标签页直接挂在中间分栏下，"藏起来"的 class（onl-modal-host）因此加到了中间分栏上，一直没拿掉 → 拿掉
     this.app.workspace.onLayoutReady(() => { const r = this.app.workspace.rootSplit; if (r && r.containerEl) r.containerEl.removeClass('onl-modal-host'); });
     this.app.workspace.onLayoutReady(() => this.applyFrameStyle());
+    // Obsidian 自带的文件列表、搜索、书签：你关掉过的，Obsidian 下次启动会重新打开 → 启动 1.5 秒后再关掉（closeSideTabs）
+    this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.closeSideTabs(), 1500));
     // 启动 3 秒后（等 Obsidian 读完所有文件）把以前留下的"总述"清掉：既有小节又有散落页的分区，散落的页搬进小节（见 fixLoose）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.checkAllLoose(), 3000));
     // 每秒记一下右栏是你收着还是开着（见 syncRightMemory）
@@ -2148,6 +2152,52 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // ---------- 隐藏 ----------
   // settings.hidden 分三类记：notebook（笔记本文件夹路径）、section（分区文件夹路径）、page（页文件路径）
   // 笔记本文件夹自己那个分区和笔记本是同一个路径，所以分开记：隐藏这个分区不会把整个笔记本藏掉
+  // Obsidian 自带的三个左栏标签：文件列表（file-explorer）、搜索（search）、书签（bookmarks）
+  //   你关掉其中一个 → 记进 settings.closedSideTabs；你自己又打开它（比如命令"打开文件列表"、右键"在文件列表中显示"）→ 从里面去掉
+  //   Obsidian 每次启动，这三个插件发现左栏里没有自己，就会重新开一个 → 插件启动 1.5 秒后把记着的关掉
+  //   怎么知道是你关的、你开的：每次布局变了（layout-change）看这三种现在开着哪几个，和上一次比
+  //     插件自己正在关（_closingSide）的那一下不算
+  // 例：关掉搜索 → closedSideTabs = ['search']；重开 Obsidian → 搜索先被 Obsidian 打开，1.5 秒后插件把它关掉
+  closeSideTabs() {
+    const types = ['file-explorer', 'search', 'bookmarks'];
+    const ws = this.app.workspace;
+    const st = this.settings;
+    st.closedSideTabs = st.closedSideTabs || [];
+    this._closingSide = true;
+    for (const t of st.closedSideTabs) for (const l of ws.getLeavesOfType(t)) l.detach();
+    this._closingSide = false;
+    const openNow = () => new Set(types.filter((t) => ws.getLeavesOfType(t).length));
+    this._sideSeen = openNow();
+    this.registerEvent(ws.on('layout-change', () => {
+      if (this._closingSide) return;
+      const now = openNow();
+      let changed = false;
+      for (const t of types) {
+        if (this._sideSeen.has(t) && !now.has(t) && !st.closedSideTabs.includes(t)) { st.closedSideTabs.push(t); changed = true; }
+        if (!this._sideSeen.has(t) && now.has(t) && st.closedSideTabs.includes(t)) { st.closedSideTabs = st.closedSideTabs.filter((x) => x !== t); changed = true; }
+      }
+      this._sideSeen = now;
+      if (changed) this.save();
+    }));
+  }
+
+  // 笔记本收进收叠栏（on 为 true）或者放回列表（false）；只改插件的记号，文件夹不动，搜索照样搜得到
+  //   open 为 true（点了收叠栏里的图标）→ 放回以后展开它，打开这个笔记本上次看的分区（没记过 → 第一个分区）
+  async setStashed(nb, on, open) {
+    if (on) this.settings.stashed[nb.path] = true;
+    else delete this.settings.stashed[nb.path];
+    this.save();
+    this.refresh();
+    if (!on && open) {
+      this.settings.collapsed[nb.path] = false;
+      const secs = this.shownSections(nb);
+      const last = this.app.vault.getAbstractFileByPath(this.settings.lastSection[nb.path] || '');
+      const sec = secs.includes(last) ? last : secs[0];
+      if (sec) await this.openSection(sec);
+      this.refresh();
+    }
+  }
+
   isHidden(kind, item) { return !!this.settings.hidden[kind][item.path]; }
 
   setHidden(kind, item, hidden) {
@@ -2404,22 +2454,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 右键左栏顶上的一个库：
   //   新建书架（放在这个库里）、新建库
   //   你新建的库还有：重命名、删除库（库里的笔记本回到"笔记本"那个库，它们的书架也删掉；文件夹不动）
-  //   笔记本、资源库这两个不能重命名、删除：这两项灰着
+  //   笔记本、资源库这两个不能重命名、删除：这两项不显示
   libMenu(e, id) {
     const lib = this.settings.libs.find((l) => l.id === id);
     const m = new Menu();
     m.addItem((i) => i.setTitle('新建书架').setIcon('library').onClick(() => this.addShelf(id)));
     m.addItem((i) => i.setTitle('新建库').setIcon('plus').onClick(() => this.addLib()));
-    m.addSeparator();
-    m.addItem((i) => {
-      i.setTitle(lib ? '重命名…' : '重命名…（笔记本、资源库不能改名）').setIcon('pencil');
-      if (lib) i.onClick(() => new NameModal(this.app, '重命名', lib.name, (name) => { lib.name = name; this.save(); this.refresh(); }).open());
-      else if (i.setDisabled) i.setDisabled(true);
+    // 笔记本、资源库这两个库不能改名、删除 → 这两项不显示
+    if (lib) m.addSeparator();
+    if (lib) m.addItem((i) => {
+      i.setTitle('重命名…').setIcon('pencil');
+      i.onClick(() => new NameModal(this.app, '重命名', lib.name, (name) => { lib.name = name; this.save(); this.refresh(); }).open());
     });
-    m.addSeparator();
-    m.addItem((i) => {
-      i.setTitle(lib ? '删除库' : '删除库（笔记本、资源库不能删除）').setIcon('trash');
-      if (!lib) { if (i.setDisabled) i.setDisabled(true); return; }
+    if (lib) m.addSeparator();
+    if (lib) m.addItem((i) => {
+      i.setTitle('删除库').setIcon('trash');
       if (i.setWarning) i.setWarning(true);
       i.onClick(() => {
         this.settings.libs = this.settings.libs.filter((l) => l !== lib);
@@ -2643,10 +2692,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const all = this.settings.shelves.filter((x) => x.tab === sh.tab);
     const sibs = this.shelfSiblings(sh);
     const at = sibs.indexOf(sh);
-    const add = (title, icon, run, reason) => m.addItem((i) => {
-      i.setTitle(reason ? `${title}（${reason}）` : title).setIcon(icon);
-      if (reason) { if (i.setDisabled) i.setDisabled(true); } else i.onClick(run);
-    });
+    // reason 不是空的（这一项现在做不了，比如已经在最上面不能再上移）→ 不显示
+    const add = (title, icon, run, reason) => { if (!reason) m.addItem((i) => i.setTitle(title).setIcon(icon).onClick(run)); };
     add('新建笔记本', 'square-pen', () => this.addNotebookOnShelf(sh));
     add('新建子书架', 'library', () => this.addShelf(sh.tab, sh));
     m.addSeparator();
@@ -2726,11 +2773,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 菜单里"显示隐藏的…"那一项：list 是这一层隐藏了的东西
-  //   一个都没有 → 灰着，写"（没有）"
+  //   一个都没有 → 不显示这一项
   //   有 → 二级菜单：每个一行，点它就显示回来；两个以上时最下面多一行"全部显示"
   // 例：小节"草稿"被隐藏了 → 右键标签栏空白处 → 显示隐藏的小节 → 草稿 → 标签栏上又有"草稿"了
   hiddenSubmenu(m, evt, title, list, kind, label) {
-    if (!list.length) { m.addItem((i) => { i.setTitle(`${title}（没有）`).setIcon('eye'); if (i.setDisabled) i.setDisabled(true); }); return; }
+    if (!list.length) return;
     this.addSubmenu(m, `${title}（${list.length}）`, 'eye', evt, (sub) => {
       for (const x of list) sub.addItem((i) => i.setTitle(label(x)).onClick(() => this.setHidden(kind, x, false)));
       if (list.length > 1) {
@@ -2806,6 +2853,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       }
       this.settings[key] = next;
     }
+    // 收叠栏里的笔记本改名 → 记号跟着换
+    { const next = {}; for (const [k, v] of Object.entries(this.settings.stashed || {})) next[swap(k)] = v; this.settings.stashed = next; }
     for (const kind of ['notebook', 'section', 'page']) {
       const next = {};
       for (const [k, v] of Object.entries(this.settings.hidden[kind])) next[swap(k)] = v;
@@ -4797,11 +4846,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const own = kind === 'section' && this.isNotebookItself(item);
     const sec = kind === 'section' ? item : kind === 'sub' ? item.parent : kind === 'page' ? this.sectionOf(item) : null;
     const word = { notebook: '笔记本', section: '分区', sub: '小节', page: '页' }[kind];
-    // 加一项：reason 不是空的 → 灰着显示，括号里写原因，点了没反应
-    const add = (title, icon, run, reason) => m.addItem((i) => {
-      i.setTitle(reason ? `${title}（${reason}）` : title).setIcon(icon);
-      if (reason) { if (i.setDisabled) i.setDisabled(true); } else i.onClick(run);
-    });
+    // 加一项：reason 不是空的（这一项对它做不了）→ 不显示（以前灰着显示、括号里写原因，菜单太长）
+    const add = (title, icon, run, reason) => { if (!reason) m.addItem((i) => i.setTitle(title).setIcon(icon).onClick(run)); };
+    // 不常用的放进菜单最后的"更多 ›"：more 里每一项是"往二级菜单 s 里加东西"的函数，最后一起加
+    const more = [];
+    const toMore = (title, icon, run, reason) => { if (!reason) more.push((s) => s.addItem((i) => i.setTitle(title).setIcon(icon).onClick(run))); };
 
     // 1. 新建：页、小节放在右键的这一层里（右键页 → 放在这一页旁边），分区放在这个笔记本里
     const pageHolder = kind === 'notebook' ? item : kind === 'page' ? item.parent : item;
@@ -4829,7 +4878,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (kind === 'page') {
       m.addSeparator();
       add('在新标签页中打开', 'file-plus', () => this.app.workspace.getLeaf('tab').openFile(item));
-      add('在右侧分屏中打开', 'separator-vertical', () => this.app.workspace.getLeaf('split', 'vertical').openFile(item));
+      toMore('在右侧分屏中打开', 'separator-vertical', () => this.app.workspace.getLeaf('split', 'vertical').openFile(item));
       add('设为子页', 'indent', () => this.shiftPage(item, 1), this.shiftReason(item, 1));
       add('提升一级', 'outdent', () => this.shiftPage(item, -1), this.shiftReason(item, -1));
     }
@@ -4857,47 +4906,48 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
           if (sh) this.setShelf(item, sh);
         }));
       });
-      this.addSubmenu(m, '移到库', 'folder-input', evt, (sub) => {
+      more.push((s) => this.addSubmenu(s, '移到库', 'folder-input', evt, (sub) => {
         for (const [key, label] of this.navTabs()) {
           sub.addItem((i) => { i.setTitle(label).setChecked(key === tab); if (key !== tab) i.onClick(() => this.setLibrary(item, key)); });
         }
-      });
+      }));
     }
     // 笔记本文件夹自己那个分区（笔记本里直接放着页）→ 先在笔记本里转成一个同名的普通分区，再把它移到选的笔记本
     else if (own) add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.leaveFirst([folder], async () => { await this.moveInto(folder, t); await this.fixNbLoose(t); }); }));
     else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.leaveFirst([item], async () => { await this.moveInto(item, t); await this.fixNbLoose(t); })));
     else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把小节"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
     else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
-    if (kind === 'page') add('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
-    if (own) add('创建副本', 'copy', null, '先转成普通分区');
-    else add('创建副本', 'copy', () => (kind === 'page' ? this.duplicatePage(item) : this.duplicateFolder(item)));
+    if (kind === 'page') toMore('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
+    if (!own) toMore('创建副本', 'copy', () => (kind === 'page' ? this.duplicatePage(item) : this.duplicateFolder(item)));
     if (kind === 'section') add('合并到另一个分区…', 'merge', () => pick(this.allSections().filter((t) => t.folder !== item && !this.isSub(t.folder)), `把分区"${item.name}"里的页和小节全部移到哪个分区？`, (t) => this.mergeSection(item, t)));
     else if (kind === 'sub') add('合并到…', 'merge', () => pick(this.allSections(true).filter((t) => t.folder !== item), `把小节"${item.name}"里的页全部移到哪里？`, (t) => this.mergeSub(item, t)));
     else add('合并到…', 'merge', null, `${word}不能合并，只有分区、小节能`);
-    if (own) add('转成普通分区…', 'folder-output', () => this.convertToSection(item));
-    if (kind !== 'page') this.addNumberMenu(m, evt, nb);
+    if (own) toMore('转成普通分区…', 'folder-output', () => this.convertToSection(item));
+    if (kind !== 'page') more.push((s) => this.addNumberMenu(s, evt, nb));
 
-    // 4. 导出
-    m.addSeparator();
+    // 4. 导出（放进"更多"）
     const pages = () => (kind === 'notebook' ? this.shownSections(item).flatMap((s) => this.allShownPages(s))
       : kind === 'section' ? this.allShownPages(item) : kind === 'sub' ? this.shownPages(item) : [item]);
-    add(kind === 'page' ? '导出为 Markdown（带图片）…' : `导出整个${word}为 Markdown（带图片）…`, 'download', () => {
+    toMore(kind === 'page' ? '导出为 Markdown（带图片）…' : `导出整个${word}为 Markdown（带图片）…`, 'download', () => {
       const list = pages();
       if (list.length) this.exportMarkdownTo(list); else new Notice(`这个${word}里没有页`);
     });
     if (kind === 'page') {
-      if (item.extension === 'md') add('导出为 PDF…', 'file-output', () => this.exportPdf(item));
-      add('复制页面链接', 'link', () => this.copyLink(item));
+      if (item.extension === 'md') toMore('导出为 PDF…', 'file-output', () => this.exportPdf(item));
+      toMore('复制页面链接', 'link', () => this.copyLink(item));
     }
 
     // 5. 显示
     m.addSeparator();
-    this.addRevealItems(m, item);
+    more.push((s) => this.addRevealItems(s, item));
     add(`隐藏${word}`, 'eye-off', () => this.setHidden(kind === 'notebook' ? 'notebook' : kind === 'page' ? 'page' : 'section', item, true));
     if (kind === 'notebook') {
-      add('展开所有笔记本', 'chevrons-up-down', () => this.setAllCollapsed(false));
-      add('收起所有笔记本', 'chevrons-down-up', () => this.setAllCollapsed(true));
+      // 收进收叠栏：左栏列表里不显示这个笔记本，左栏最下面的收叠栏里多一个它的小图标；点图标 → 放回列表（见 setStashed）
+      add('收进收叠栏', 'archive', () => this.setStashed(item, true));
+      toMore('展开所有笔记本', 'chevrons-up-down', () => this.setAllCollapsed(false));
+      toMore('收起所有笔记本', 'chevrons-down-up', () => this.setAllCollapsed(true));
     }
+    if (more.length) this.addSubmenu(m, '更多', 'more-horizontal', evt, (s) => more.forEach((f) => f(s)));
 
     // 6. 删除
     m.addSeparator();
@@ -5679,13 +5729,17 @@ class NavView extends ItemView {
     const p = this.plugin;
     // 左栏这一栏的笔记本：笔记本只有正式笔记本，资源库和你新建的栏只有 settings.library 里记成这一栏的
     const mode = p.navTab();
-    const notebooks = p.shownNotebooks().filter((nb) => p.navTabOf(nb) === mode);
+    // 收进收叠栏的笔记本不在列表里画，画在最下面的收叠栏里（stashed）
+    const all = p.shownNotebooks().filter((nb) => p.navTabOf(nb) === mode);
+    const notebooks = all.filter((nb) => !p.settings.stashed[nb.path]);
+    const stashed = all.filter((nb) => p.settings.stashed[nb.path]);
+    this.stashedNbs = stashed;
     // 笔记本和分区（名字、颜色、顺序）和上次画的一样吗？
     //   一样 → 不重画，只更新哪一行是选中的（选中的白底会有过渡动画）
     //   不一样 → 整个重画
     const pins = p.pinnedItems().map((x) => `${x.kind}:${x.file.path}:${x.kind === 'notebook' ? p.notebookColor(x.file) : x.kind === 'page' ? '' : p.color(x.kind === 'sub' ? x.file.parent : x.file).pill}`).join(',');
     const shelves = p.settings.shelves.filter((sh) => sh.tab === mode);
-    const sig = `${mode}|${p.navTabs().map((t) => t.join('=')).join(',')}|${pins}|`
+    const sig = `${stashed.map((nb) => nb.path + ':' + p.notebookColor(nb)).join(',')}|${mode}|${p.navTabs().map((t) => t.join('=')).join(',')}|${pins}|`
       + shelves.map((sh) => `${sh.id}=${sh.name}:${sh.parent || ''}:${p.shelfColor(sh)}`).join(',') + '|' + notebooks.map((nb) => (p.shelfOfNb(nb) || {}).id || '').join(',') + '|' + notebooks.map((nb) => `${nb.path}:${p.notebookColor(nb)}:${p.settings.autoNumber[nb.path] ? 1 : 0}[` +
       p.shownSections(nb).map((s) => `${s.path}:${p.color(s).pill}`).join(',') + ']').join(';');
     if (sig !== this.sig) {
@@ -5839,6 +5893,25 @@ class NavView extends ItemView {
     });
     // 右键左栏下面的空白处（不在任何一行上）→ 新建笔记本、新建书架
     box.oncontextmenu = (e) => { if (e.target === box || e.target === list) { e.preventDefault(); p.navBlankMenu(e); } };
+    // 收叠栏：这一栏有收起来的笔记本才出现，贴在左栏最下面（列表再长也不跟着滚走）
+    //   每个笔记本一个小本子图标（笔记本自己的颜色），鼠标移上去显示名字
+    //   点图标 → 放回列表原来的位置，展开它、打开上次看的分区
+    //   右键图标 → "放回列表"
+    //   把左栏里的笔记本拖到收叠栏上 → 收进来
+    if (this.stashedNbs.length) {
+      const strip = box.createDiv('onl-stash');
+      for (const nb of this.stashedNbs) {
+        const chip = strip.createDiv({ cls: 'onl-stash-nb', attr: { 'aria-label': nb.name } });
+        chip.innerHTML = notebookSvg(p.notebookColor(nb));
+        chip.onclick = () => p.setStashed(nb, false, true);
+        chip.oncontextmenu = (e) => {
+          const m = new Menu();
+          m.addItem((i) => i.setTitle('放回列表').setIcon('archive-restore').onClick(() => p.setStashed(nb, false, true)));
+          m.showAtMouseEvent(e);
+        };
+      }
+      p.makeDropTarget(strip, false, (drag) => (drag.kind === 'notebook' && !p.settings.stashed[drag.item.path] ? { mark: 'into', run: () => p.setStashed(drag.item, true) } : null));
+    }
   }
 
   // 画一个笔记本：笔记本那一行，加上它下面的分区

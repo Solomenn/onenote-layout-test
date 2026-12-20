@@ -1582,3 +1582,15 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-mark-浅红, .onl-mark-浅红 .cm-highlight, .cm-highlight.onl-mark-浅红, mark.onl-mark-浅红, .fo-text mark.onl-mark-浅红 { background: rgba(255, 140, 140, 0.35); color: inherit; }
 .onl-mark-深红, .onl-mark-深红 .cm-highlight, .cm-highlight.onl-mark-深红, mark.onl-mark-深红, .fo-text mark.onl-mark-深红 { background: rgba(230, 50, 50, 0.55); color: inherit; }
 .onl-mark-暗红, .onl-mark-暗红 .cm-highlight, .cm-highlight.onl-mark-暗红, mark.onl-mark-暗红, .fo-text mark.onl-mark-暗红 { background: rgba(125, 18, 18, 0.85); color: #fff; }
+
+/* ---------- 笔记本收叠栏（左栏最下面）：收起来的笔记本一个个小本子图标，贴底、不跟着列表滚走 ---------- */
+.onl-stash {
+  position: sticky; bottom: 0; z-index: 2;
+  display: flex; flex-wrap: wrap; gap: 4px;
+  margin-top: calc(10 * var(--onl-u, 1px));
+  padding: calc(6 * var(--onl-u, 1px)) calc(10 * var(--onl-u, 1px));
+  background: #efe8e8; border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.onl-stash-nb { width: calc(28 * var(--onl-u, 1px)); height: calc(28 * var(--onl-u, 1px)); display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; }
+.onl-stash-nb:hover { background: rgba(0, 0, 0, 0.06); }
+.onl-stash-nb svg { width: calc(20 * var(--onl-u, 1px)); height: calc(20 * var(--onl-u, 1px)); }
