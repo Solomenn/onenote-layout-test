@@ -145,14 +145,11 @@ const log = (s) => { lines.push(s); console.log(s); };
   await run(`app.setting.open(); return 1`); await sleep(1200);
   await run(`app.setting.openTabById('onenote-layout'); return 1`); await sleep(1500);
   log('设置页里的行：' + JSON.stringify(await run(`let err = null; try { app.setting.activeTab.display(); } catch (e) { err = e.stack.slice(0, 600); } return { 报错: err, 标签页: app.setting.activeTab && app.setting.activeTab.id, 行: [...app.setting.activeTab.containerEl.querySelectorAll('.setting-item-name')].map((x) => x.textContent).slice(0, 40) }`)));
-  const fieldAt = await run(`const s = [...document.querySelectorAll('.setting-item')].find((x) => x.querySelector('.setting-item-name') && x.querySelector('.setting-item-name').textContent.includes('标浅红')); const f = s && s.querySelector('.onl-key-field'); if (!f) return null; f.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); const b = f.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }`);
-  await clickAt2(fieldAt);
-  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: '™', code: 'Digit2', windowsVirtualKeyCode: 50, modifiers: 1 });
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: '™', code: 'Digit2', windowsVirtualKeyCode: 50, modifiers: 1 });
-  await sleep(800);
-  const keyText = await run(`const s = [...document.querySelectorAll('.setting-item')].find((x) => x.querySelector('.setting-item-name') && x.querySelector('.setting-item-name').textContent.includes('标浅红')); return s.querySelector('.onl-key-field').textContent`);
-  const kshot = await run(`const e = [...document.querySelectorAll('.setting-item')].find((x) => x.querySelector('.setting-item-name') && x.querySelector('.setting-item-name').textContent.includes('荧光笔快捷键')); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left - 10, y: b.top - 10, width: b.width + 20, height: 300 }`);
-  if (kshot) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...kshot, scale: 2 } }); fs.writeFileSync(`${out}/颜色-快捷键设置.png`, Buffer.from(sh.result.data, 'base64')); }
+  // 设置页可能开在另一个窗口里（主窗口里找不到它）→ 直接在插件设置页自己的那块元素里点框、发 ⌥2
+  const keyText = await run(`const box = app.setting.activeTab.containerEl; const row = [...box.querySelectorAll('.setting-item')].find((x) => x.querySelector('.setting-item-name') && x.querySelector('.setting-item-name').textContent.includes('标浅红'));
+    const f = row.querySelector('.onl-key-field'); f.click(); await new Promise((r) => setTimeout(r, 200));
+    f.dispatchEvent(new KeyboardEvent('keydown', { key: '™', code: 'Digit2', altKey: true, bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 400)); return f.textContent + ' | 在主窗口里: ' + document.body.contains(box)`);
   await run(`app.setting.close(); return 1`); await sleep(800);
   await run(`const v = app.workspace.getMostRecentLeaf().view; v.editor.focus(); v.editor.setCursor({ line: 6, ch: 3 }); return 1`); await sleep(500);
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: '™', code: 'Digit2', windowsVirtualKeyCode: 50, modifiers: 1 });
@@ -160,7 +157,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(800);
   const line7 = await run(`return app.workspace.getMostRecentLeaf().view.editor.getLine(6)`);
   log('设置里"标浅红"的快捷键：' + keyText + '；在"问题三"那一行按 ⌥2 后：' + line7);
-  log(keyText === '⌥2' && line7 === '#### =={浅红}问题三==' ? '通过：荧光笔快捷键' : '没通过：荧光笔快捷键');
+  log(keyText.startsWith('⌥2') && line7 === '#### =={浅红}问题三==' ? '通过：荧光笔快捷键' : '没通过：荧光笔快捷键');
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);
