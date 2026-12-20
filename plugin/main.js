@@ -5490,6 +5490,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (view instanceof MarkdownView) this.readStyle.decorate(view); // 阅读样式开着 → 页标题上面加头图
     const el = view.containerEl;
     let sec = this.sectionForView(view.file);
+    // 这个窗口正盖着空白页（点进了一页都没有的小节或分区，见 applyBlank）→ 标签栏按空白页那个文件夹所在的分区画，不按底下开着的那一页
+    //   例：把小节"test"里最后一页"大模型-手写代码"移到别的笔记本 → 正文盖上"「test」里还没有页"；
+    //       底下开着的还是移走的那一页（已经在别的笔记本），标签栏照样画"leetcode硬背诵"的小节，选中"test"
+    const eh = this.emptyHolder;
+    const blank = !!eh && view.leaf === this.emptyLeaf && this.app.vault.getAbstractFileByPath(eh.path) === eh && !this.shownPages(eh).length;
+    if (blank) sec = this.isSub(eh) ? eh.parent : eh;
     // 读书时：右边的书页笔记和普通笔记一模一样（分区标签栏、右上角按钮、日期都照常）；左边 PDF 窗口不画标签栏、不放按钮，只留 PDF 自己的工具栏
     const pair = this.pairValid() ? this.pair : null;
     const role = pair && view.leaf === pair.pdfLeaf ? 'pdf' : null;
@@ -5514,7 +5520,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     //   没有，也没有过 → 不画标签栏（左栏已经能选分区了），右上角按钮和悬浮目录往上挪（styles.css 里的 .onl-no-tabs）
     // 例：分区"2 基本概率"里有小节"2.0 总述"、"2.1 样本空间" → 两个标签，选中的是这一页所在的那个
     // 例：分区"面试"里直接放着"面试速记卡"，建了"新小节 1"又删掉（删之前把页拖回了分区）→ 标签栏还在，只剩"+"
-    const holder = this.holderOf(role === 'pdf' ? pair.noteLeaf.view && pair.noteLeaf.view.file : view.file) || sec;
+    const holder = blank ? eh : (this.holderOf(role === 'pdf' ? pair.noteLeaf.view && pair.noteLeaf.view.file : view.file) || sec);
     const subs = this.shownSubs(sec);
     if (subs.length && !this.settings.tabbed[sec.path]) { this.settings.tabbed[sec.path] = true; this.saveSoon(); }
     const noBar = !subs.length && !(this.settings.tabbed[sec.path] && this.shownPages(sec).length);
