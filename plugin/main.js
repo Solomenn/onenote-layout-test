@@ -4150,9 +4150,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   移走的页里有你正打开着的那一页 → 正文换成原来那里紧挨着它的下一页（下面没有了就换成上一页）
   //   原来那里一页都不剩 → 正文不换，右栏显示原来那个空的分区（或小节）
   //   移走的页里没有你正打开着的那一页 → 什么都不换
-  // 移了不止一页时弹一个提示，说移了几页、移到了哪里
-  async moveMany(pages, target) {
+  // 移完右上角提示一句（移了哪一页或几页、移到了哪里），提示里有"撤销"（noUndo 为 true 时没有：从电脑里拖进来的文件，原来不在库里）
+  //   10 秒里点"撤销" → 每一页回到原来的文件夹、原来的名字；原来那里和移到的那里，右栏的顺序都恢复成移之前的样子
+  // 例：把"2.3 概率公理"拖到了小节"乙"上，其实想放"甲" → 右上角"已把"2.3 概率公理"移到"乙" 撤销" → 点撤销，它回到原来的小节、原来的位置
+  async moveMany(pages, target, noUndo) {
     target = this.pageTarget(target);
+    // 移之前记下：每一页原来在哪个文件夹、叫什么；两边文件夹的页顺序
+    const st = this.settings;
+    const back = pages.filter((pg) => pg.parent !== target).map((pg) => ({ pg, dir: pg.parent, name: pg.basename }));
+    const orders = {};
+    for (const dir of new Set(back.map((b) => b.dir).concat([target]))) orders[dir.path] = Array.isArray(st.pageOrder[dir.path]) ? st.pageOrder[dir.path].slice() : undefined;
     const active = this.app.workspace.getActiveFile();
     const src = active && pages.includes(active) ? active.parent : null;
     let next = null;
@@ -4171,8 +4178,31 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (this.holderOf(active) === src) this.setCurrent(src);
       if (next) await this.openPage(next);
     }
-    if (n > 1) new Notice(`已把 ${n} 页移到"${target.name}"`);
     this.refresh();
+    if (!n) return n;
+    const msg = n > 1 ? `已把 ${n} 页移到"${target.name}"` : `已把"${back[0].name}"移到"${target.name}"`;
+    if (noUndo) { if (n > 1) new Notice(msg); return n; }
+    let undone = false;
+    const notice = new Notice(createFragment((f) => {
+      f.appendText(msg + '  ');
+      const b = f.createEl('button', { text: '撤销', cls: 'onl-undo' });
+      b.onclick = async () => {
+        if (undone) return;
+        undone = true;
+        notice.hide();
+        for (const x of back) {
+          if (!this.app.vault.getAbstractFileByPath(x.pg.path) || x.pg.parent === x.dir) continue;
+          const path = normalizePath(`${x.dir.path === '/' ? '' : x.dir.path + '/'}${this.freeName(x.dir.path, x.name, '.' + x.pg.extension)}.${x.pg.extension}`);
+          await this.app.fileManager.renameFile(x.pg, path);
+        }
+        // 顺序放回去：页的路径在移回来以后和移之前一样，直接用移之前记下的
+        for (const [k, v] of Object.entries(orders)) { if (v === undefined) delete st.pageOrder[k]; else st.pageOrder[k] = v; }
+        await this.save();
+        this.refresh();
+        new Notice('已撤销移动');
+      };
+    }), 10000);
+    window.setTimeout(() => { undone = true; }, 10000);
     return n;
   }
 
@@ -4992,6 +5022,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 拖到左栏的一个分区行上时怎么办（拖到正文上方的小节标签上见 dropOnSub）：
+  //   拖的是标签栏上的小节，小节不在这个分区里 → 移进这个分区（见上面函数里的说明）
   //   拖的是页，页不在这个分区里 → 移进这个分区（分区里有小节 → 移进它选中的小节，见 pageTarget）
   //   拖的是同一个笔记本里的另一个分区 → 调整顺序，放到这个分区的前面或后面
   //   拖的是别的笔记本里的分区 → 移进这个分区所在的笔记本，放在这个分区的前面或后面；那个笔记本原来直接放着页 → fixNbLoose
@@ -5000,6 +5031,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   dropOnSection(target, drag, side) {
     const nb = this.notebookOf(target);
     const own = this.isNotebookItself(target);
+    // 拖的是标签栏上的小节 → 移进这个分区（moveSubTo）；放到笔记本文件夹自己那个分区上 → 当成放到笔记本上（dropOnNotebook）
+    if (drag.kind === 'sub') {
+      if (own) return this.dropOnNotebook(nb, drag, side);
+      if (drag.item.parent === target) return null;
+      return { mark: 'into', run: () => this.moveSubTo(drag.item, target) };
+    }
     if (drag.kind === 'page') {
       // drag.items：右栏里多选后拖动时，所有选中的页；只拖一页时就是这一页
       const pages = drag.items || [drag.item];
@@ -5044,7 +5081,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 拖到左栏的笔记本行上时怎么办：
   //   拖的是页 → 笔记本里没有分区 → 移进笔记本文件夹自己（显示在和笔记本同名的那个分区里）；有分区 → 移进选中的分区（见 pageTarget）
-  //   拖的是别的笔记本里的分区 → 移进这个笔记本，排在最后；这个笔记本原来直接放着页 → 这些页搬进同名的真分区（fixNbLoose）
+  //   拖的是别的笔记本里的分区、或者标签栏上的小节 → 移进这个笔记本（小节就成了这个笔记本的一个分区），排在最后；这个笔记本原来直接放着页 → 这些页搬进同名的真分区（fixNbLoose）
   //   拖的是另一个笔记本 → 调整笔记本的顺序，放到它的前面或后面
   //   别的情况 → 不能放
   dropOnNotebook(target, drag, side) {
@@ -5053,7 +5090,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (pages.every((pg) => pg.parent === target)) return null;
       return { mark: 'into', run: () => this.moveMany(pages, target) };
     }
-    if (drag.kind === 'section') {
+    // 拖的是分区，或者标签栏上的小节 → 移进这个笔记本，成为它的一个分区；这个笔记本原来直接放着页 → 这些页搬进同名的真分区（fixNbLoose）
+    if (drag.kind === 'section' || drag.kind === 'sub') {
       if (drag.item.parent === target) return null;
       return { mark: 'into', run: async () => { await this.moveInto(drag.item, target); await this.fixNbLoose(target); } };
     }
@@ -5827,7 +5865,7 @@ class PagesView extends ItemView {
     this.plugin.makeFileDropZone(this.containerEl, async (pages) => {
       const sec = this.plugin.holderFor();
       if (!sec) { new Notice('先在左栏选一个分区'); return; }
-      await this.plugin.moveMany(pages, sec);
+      await this.plugin.moveMany(pages, sec, true);
       new Notice(pages.length > 1 ? `已把 ${pages.length} 个文件放进"${sec.name}"` : `已把"${pages[0].basename}"放进"${sec.name}"`);
     });
     this.render();
@@ -5929,6 +5967,11 @@ class PagesView extends ItemView {
     btn('x', '取消选择', () => { this.selected.clear(); this.applySelection(); });
 
     if (!sec) return;
+    // 单击页列表下面的空白处（不是哪一页、不是上面的按钮）→ 取消多选
+    box.onclick = (e) => {
+      if (!(e.target instanceof Element) || e.target.closest('.onl-page-item, .onl-pages-head, .onl-selbar')) return;
+      if (this.selected.size) { this.selected.clear(); this.applySelection(); }
+    };
     // 右键页列表下面的空白处（不是哪一页、不是上面的按钮）→ pagesBlankMenu
     box.oncontextmenu = (e) => {
       if (!(e.target instanceof Element) || e.target.closest('.onl-page-item, .onl-pages-head, .onl-selbar')) return;
