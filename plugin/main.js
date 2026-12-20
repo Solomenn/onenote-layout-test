@@ -248,7 +248,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => this.applyFrameStyle());
     // Obsidian 自带的文件列表、搜索、书签：你关掉过的，Obsidian 下次启动会重新打开 → 启动 1.5 秒后再关掉（closeSideTabs）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.closeSideTabs(), 1500));
-    // 单击选中、按回车改名（照 Mac 访达）；⌘F 打开插件自己的搜索
+    // 单击选中、按回车改名（照 Mac 访达）
     this.setupRenameKeys();
     // 启动 3 秒后（等 Obsidian 读完所有文件）把以前留下的"总述"清掉：既有小节又有散落页的分区，散落的页搬进小节（见 fixLoose）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.checkAllLoose(), 3000));
@@ -411,8 +411,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.addCommand({
       id: 'global-search',
       name: '全局搜索',
+      // ⌘F（Windows 上 Ctrl+F）→ 插件自己的搜索窗口（见下面 takeCmdF：拿掉 Obsidian"页内查找"默认的 ⌘F）
+      hotkeys: [{ modifiers: ['Mod'], key: 'f' }],
       callback: () => new SearchModal(this.app, this).open(),
     });
+    this.takeCmdF();
     this.addCommand({
       id: 'open-panels',
       name: '打开笔记本和页列表',
@@ -2164,14 +2167,29 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (!pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
     pane.focus({ preventScroll: true });
   }
+  // ⌘F 给插件的"全局搜索"：Obsidian 自己的"页内查找"（editor:open-search）默认也是 ⌘F，它会先处理这个键
+  //   → 插件开着时拿掉它默认的 ⌘F（只改 Obsidian 记在内存里的默认快捷键，不写你的快捷键设置文件；插件关掉时放回去）
+  //   你在设置里给"页内查找"自己设过快捷键 → 不动你设的
+  takeCmdF() {
+    const hm = this.app.hotkeyManager;
+    if (!hm || !hm.defaultKeys) return;
+    const id = 'editor:open-search';
+    const take = () => {
+      const keys = hm.defaultKeys[id];
+      if (!keys || !keys.length) return;
+      const keep = keys.filter((k) => !(k.key && k.key.toLowerCase() === 'f' && k.modifiers && k.modifiers.join(',') === 'Mod'));
+      if (keep.length === keys.length) return;
+      this._cmdFOld = keys;
+      hm.defaultKeys[id] = keep;
+      if (hm.bake) hm.bake();
+    };
+    take();
+    this.app.workspace.onLayoutReady(take);
+    this.register(() => { if (this._cmdFOld) { hm.defaultKeys[id] = this._cmdFOld; if (hm.bake) hm.bake(); } });
+  }
+
   setupRenameKeys() {
     this.registerDomEvent(document, 'keydown', (e) => {
-      // ⌘F（Windows 上 Ctrl+F）→ 插件自己的搜索窗口，不用 Obsidian 的页内查找
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && !document.querySelector('.modal-container')) {
-        e.preventDefault(); e.stopPropagation();
-        new SearchModal(this.app, this).open();
-        return;
-      }
       if (e.key !== 'Enter' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
       const pick = this.renamePick;
       if (!pick || Date.now() - pick.at > 60000) return;

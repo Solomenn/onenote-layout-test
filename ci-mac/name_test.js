@@ -57,7 +57,10 @@ const log = (s) => { lines.push(s); console.log(s); };
   await run(`app.workspace.leftSplit.expand(); app.workspace.rightSplit.expand(); return 1`);
   await sleep(800);
   // 1. 点左栏右上角的"+"（新建笔记本）
-  await click(`document.querySelector('.onl-nav-head .onl-icon-btn[aria-label="新建笔记本"]')`);
+  // 库名后面的"+"先弹小菜单，再点"新建笔记本"
+  await click(`document.querySelector('.onl-nav-head .onl-nav-add')`);
+  await sleep(600);
+  await click(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '新建笔记本')`);
   await sleep(1000);
   let st = await inputState(); shot('1-新建笔记本输入框');
   check('1a. 新建笔记本：左栏最后原地出现输入框，不预先填名字', st && st.值 === '' && /笔记本名字/.test(st.提示文字), st);
