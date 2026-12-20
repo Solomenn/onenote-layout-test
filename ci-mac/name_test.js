@@ -101,8 +101,12 @@ const log = (s) => { lines.push(s); console.log(s); };
   await key('Escape', 'Escape', 27); await sleep(500);
   const on4 = await run(`${P} return p.settings.shelfOf['笔记本/架上本'] === p.settings.shelves[0].id`);
   check('4. 在书架上新建笔记本：输入框在书架那一行下面，建好放在书架上', ok4a && on4 && !!(await kids('笔记本/架上本')), { 输入框: st, 在书架上: on4 });
-  // 5. 新建库（右键库名 → 新建库，走的是 addLib）：选项那一排最后原地打
-  await run(`${P} p.addLib(); return 1`);
+  // 5. 新建库：点库名后面的"+"，弹出的小菜单里点"新建库" → 选项那一排最后原地打
+  await click(`document.querySelector('.onl-nav-add')`);
+  await sleep(700);
+  log('点"+"弹出的菜单：' + JSON.stringify(await run(`return [...document.querySelectorAll('.menu .menu-item')].map((x) => x.textContent.trim())`)));
+  execSync(`screencapture -x "${out}/起名-加号菜单.png"`);
+  await click(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '新建库')`);
   await sleep(1000);
   st = await inputState(); shot('5-新建库输入框');
   const ok5a = st && st.值 === '' && /onl-nav-tabs/.test(st.所在);

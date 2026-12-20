@@ -123,21 +123,24 @@ body.mod-macos.is-hidden-frameless.show-ribbon:is(.onl-bar-hover, .onl-bar-never
 }
 .onl-tab-add svg { width: calc(17 * var(--onl-u, 1px)); height: calc(17 * var(--onl-u, 1px)); }
 
-/* 页右上角：放大镜（带框 32×32）、斜箭头、关闭这个窗口的 × */
+/* 放大镜、斜箭头（全页视图）、关闭这个窗口的 ×：放在小节标签那一排的最右边，小图标、不带框，不占正文
+ * 以前浮在正文右上角（放大镜还带 32×32 的框），挡住正文一块 */
 .onl-tools {
   position: absolute;
-  top: calc(calc(39.5 * var(--onl-u, 1px)) + calc(10 * var(--onl-u, 1px)));
-  right: calc(45 * var(--onl-u, 1px));
+  top: 0;
+  right: calc(10 * var(--onl-u, 1px));
+  height: calc(35 * var(--onl-u, 1px));
   display: flex;
   align-items: center;
-  gap: calc(10 * var(--onl-u, 1px));
+  gap: calc(2 * var(--onl-u, 1px));
   z-index: 5;
 }
-.onl-tool { display: flex; align-items: center; justify-content: center; cursor: pointer; color: #242424; }
-.onl-tool svg { width: calc(18 * var(--onl-u, 1px)); height: calc(18 * var(--onl-u, 1px)); }
+.onl-tool { display: flex; align-items: center; justify-content: center; cursor: pointer; color: #616161; width: calc(26 * var(--onl-u, 1px)); height: calc(26 * var(--onl-u, 1px)); border-radius: calc(4 * var(--onl-u, 1px)); }
+.onl-tool svg { width: calc(15 * var(--onl-u, 1px)); height: calc(15 * var(--onl-u, 1px)); }
 .onl-tool.is-hidden { display: none; }
-.onl-tool-search { width: calc(32 * var(--onl-u, 1px)); height: calc(32 * var(--onl-u, 1px)); border: 1px solid #242424; border-radius: calc(4 * var(--onl-u, 1px)); }
-.onl-tool:hover { background: rgba(0, 0, 0, 0.05); border-radius: calc(4 * var(--onl-u, 1px)); }
+.onl-tool:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
+/* 标签多到一排放不下时，最右边留出放这几个小图标的地方，标签不钻到图标底下 */
+.onl-page > .onl-tabs { padding-right: calc(96 * var(--onl-u, 1px)); }
 
 /* ---------- 页标题（字 32、细体、下面一条 360 宽的灰线，线比字往左多出 17）和日期 ---------- */
 .onl-page .inline-title {
@@ -518,7 +521,7 @@ body.onl-dragging .onl-nb:hover, body.onl-dragging .onl-sec:hover, body.onl-drag
 .onl-page .fo-root { top: calc(98 * var(--onl-u, 1px)); }
 /* 分区里没有小节、不画标签栏时：右上角按钮和悬浮目录往上挪一个标签栏的高度（35 + 色条 4.5） */
 .onl-page.onl-no-tabs .fo-root { top: calc(58.5 * var(--onl-u, 1px)); }
-.onl-page.onl-no-tabs > .onl-tools { top: calc(10 * var(--onl-u, 1px)); }
+.onl-page.onl-no-tabs > .onl-tools { top: calc(4 * var(--onl-u, 1px)); }
 .fo-root.is-empty { display: none; }
 /* 目录拖到窗口最上面（压在标签栏上）时：Mac 上标签栏那一条是"拖动窗口"的区域，压在上面的按钮点了也只会拖窗口 →
    目录的横线和面板标成"不是拖动区域"，上面的级别按钮、图钉、侧栏按钮都点得到（单独小窗口里的目录顶上那一行另有规则，照样能拖窗口） */
@@ -1016,7 +1019,6 @@ body.onl-tyl .onl-tabs { background: rgba(18, 22, 19, 0.8); }
 body.onl-tyl .onl-tab { background: color-mix(in srgb, var(--onl-tab) 26%, #262a23); color: rgba(222, 220, 203, 0.7); }
 body.onl-tyl .onl-tab.is-active { color: var(--tyl-ink); }
 body.onl-tyl .onl-tab-add { background: rgba(28, 31, 27, 0.72); border-color: rgba(222, 220, 203, 0.14); color: var(--tyl-ink); }
-body.onl-tyl .onl-tool-search { border-color: rgba(222, 220, 203, 0.5); }
 body.onl-tyl .onl-page .inline-title { color: #ece6cb; border-bottom-color: rgba(222, 220, 203, 0.3); }
 body.onl-tyl .onl-date { color: var(--text-faint); }
 body.onl-tyl .onl-add { background: transparent; border-color: rgba(222, 220, 203, 0.2); color: #e3d49b; }
@@ -1137,7 +1139,6 @@ body.onl-skin .onl-tabs { background: var(--skin-topbar); }
 body.onl-skin .onl-tab { background: color-mix(in srgb, var(--onl-tab) 26%, var(--skin-topbar)); color: var(--skin-text-secondary); }
 body.onl-skin .onl-tab.is-active { color: var(--skin-text); }
 body.onl-skin .onl-tab-add { background: var(--skin-surface); border-color: var(--skin-border); color: var(--skin-text); }
-body.onl-skin .onl-tool-search { border-color: var(--skin-border-strong); }
 body.onl-skin .onl-page .inline-title { color: var(--skin-text); border-bottom-color: var(--skin-border-strong); }
 body.onl-skin .onl-date { color: var(--skin-text-muted); }
 body.onl-skin .onl-add { background: transparent; border-color: var(--skin-border); color: var(--skin-accent); }
