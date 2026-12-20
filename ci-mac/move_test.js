@@ -94,6 +94,12 @@ const log = (s) => { lines.push(s); console.log(s); };
     return { 空白页: !!document.querySelector('.onl-blank-cover'), 空白页的字: document.querySelector('.onl-blank-cover')?.textContent.trim().slice(0, 30), 标签: tabs, 当前: p.settings.currentSection, 丙的页在: app.vault.getAbstractFileByPath('笔记本/乙本/丙的页.md') ? '乙本' : (app.vault.getFiles().find((x) => x.basename === '丙的页') || {}).path }`);
   shot('4-移走小节里最后一页');
   check('4. 移走正开着的、小节里最后一页：正文是"「丙」里还没有页"，标签栏照常显示', s4.空白页 && /丙/.test(s4.空白页的字 || '') && s4.标签.includes('丙(选中)') && s4.标签.length >= 2, s4);
+  // 5. 接着上一步：正文盖着"「丙」里还没有页"，底下开着的是已经移到"乙本"的那一页；删掉小节"丙"→ 打开旁边的小节"甲"，不跳到"乙本"
+  await run(`${P} await p.remove(${F(NB + '/第一章/丙')}, '小节'); return 1`); await sleep(2500);
+  const s5 = await run(`${P} const f = app.workspace.getActiveFile(); const tabs = [...document.querySelectorAll('.onl-tabs .onl-tab[data-path]')].filter((x) => x.offsetParent).map((x) => x.textContent.trim() + (x.classList.contains('is-active') ? '(选中)' : ''));
+    return { 开着: f && f.path, 空白页: document.querySelector('.onl-blank-cover')?.textContent.trim().slice(0, 20) || null, 标签: tabs, 当前分区: p.settings.currentSection }`);
+  shot('5-删掉空小节后');
+  check('5. 删掉正盖着空白页的空小节"丙"：打开旁边的小节"甲"，不跳到别的笔记本', (s5.开着 || '').startsWith(NB + '/第一章/甲/') && s5.标签.includes('甲(选中)') && !s5.空白页, s5);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
   fs.writeFileSync(`${out}/移动-结果.txt`, lines.join('\n') + '\n');

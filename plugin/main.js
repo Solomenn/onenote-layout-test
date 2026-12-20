@@ -2795,10 +2795,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   movePaths(oldPath, newPath) {
     const swap = (p) => (p === oldPath ? newPath
       : p && p.startsWith(oldPath + '/') ? newPath + p.slice(oldPath.length) : p);
-    for (const key of ['colors', 'lastPage', 'currentSub', 'tabbed', 'collapsed', 'order', 'nbColors', 'pageOrder', 'sectionSort', 'pageLevel', 'pageFold', 'library', 'shelfOf']) {
+    // lastSection（每个笔记本上次看的分区：笔记本路径 → 分区路径）也要换：以前漏了，改名以后单击笔记本打开的是第一个分区
+    for (const key of ['colors', 'lastPage', 'currentSub', 'lastSection', 'tabbed', 'collapsed', 'order', 'nbColors', 'pageOrder', 'sectionSort', 'pageLevel', 'pageFold', 'library', 'shelfOf']) {
       const next = {};
-      for (const [k, v] of Object.entries(this.settings[key])) {
-        next[swap(k)] = key === 'lastPage' || key === 'currentSub' ? swap(v) : Array.isArray(v) ? v.map(swap) : v;
+      for (const [k, v] of Object.entries(this.settings[key] || {})) {
+        next[swap(k)] = key === 'lastPage' || key === 'currentSub' || key === 'lastSection' ? swap(v) : Array.isArray(v) ? v.map(swap) : v;
       }
       this.settings[key] = next;
     }
@@ -4039,6 +4040,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const st = this.settings;
     const active = this.app.workspace.getActiveFile();
     const wasOpen = active && items.some((it) => active === it || active.path.startsWith(it.path + '/')) ? active.path : null;
+    // 正文盖着空白页（emptyHolder：点进了一页都没有的小节或分区），要删的就是它（或者它所在的分区）→ 也算"正开着"
+    //   为什么：空白页底下开着的那一页可能在别的笔记本（比如刚把这个小节里最后一页移走），
+    //   以前只看底下那一页 → 不换；删完空白页拿掉，露出那一页 → 看着像跳到了别的笔记本
+    const eh = this.emptyHolder;
+    const blankGone = !wasOpen && eh && items.some((it) => eh === it || eh.path.startsWith(it.path + '/'));
     // 置顶、阅读位置、便笺颜色和大小：删除时会被清掉（vault 的 delete 事件），先记下来，撤销时放回去
     const under = (p) => items.some((it) => p === it.path || p.startsWith(it.path + '/'));
     const keep = { pinned: st.pinned.filter((x) => under(x.path)), readPos: {}, stickyColors: {}, stickySizes: {}, order: {}, pageOrder: {} };
@@ -4049,7 +4055,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (Array.isArray(list)) keep[k][it.parent.path] = list.slice();
     }
     // 先换一页开着；没有别的页能换 → blank 是删完要显示空白页的那个文件夹
-    const blank = wasOpen ? await this.nextAfterRemove(items, active) : null;
+    const blank = wasOpen ? await this.nextAfterRemove(items, active) : blankGone ? await this.nextAfterRemove(items, eh) : null;
     // 放进 .trash：Obsidian 会自己起名（重名时加编号），所以删之前、删之后各列一次 .trash，多出来的就是刚放进去的
     const list = async () => ((await adapter.exists('.trash')) ? (await adapter.list('.trash')) : { files: [], folders: [] });
     const moved = [];
@@ -4106,6 +4112,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   删的是分区 → 同一个笔记本里旁边的分区；一个都不剩 → 不换
   //   删的是笔记本 → 同一个库里旁边的笔记本，打开它的第一个分区；一个都不剩 → 不换
   //   换好了、或者不换 → 返回 null
+  //   active 也可以是正文上盖着空白页的那个文件夹（emptyHolder）：照样按它在哪儿找旁边的
   async nextAfterRemove(items, active) {
     const gone = (f) => items.some((it) => f === it || f.path.startsWith(it.path + '/'));
     const it = items.find((x) => active === x || active.path.startsWith(x.path + '/'));
