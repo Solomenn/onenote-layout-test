@@ -405,6 +405,46 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       name: '打开笔记本和页列表',
       callback: () => this.openPanels(true),
     });
+    // ---------- 四层结构上的常用操作：每个都是一条命令，能在 设置 → 快捷键 里改 ----------
+    // 默认快捷键照 OneNote for Mac（⌘N 新建页、⌘T 新建分区、⌘⇧{ ⌘⇧} 换分区、⌘⌥M 移页）再加 ⌥：
+    //   ⌘N、⌘T 是 Obsidian 自己的"新建笔记""新标签页"，⌘⇧[ ⌘⇧] 是"上一个/下一个标签页"，⌘[ ⌘] 是正文里的缩进，都不抢
+    // "当前"指什么：正文里开着的那一页（getActiveFile）；正文是空白页时用左栏选中的分区和小节
+    const cmd = (id, name, hotkeys, run) => this.addCommand({ id, name, hotkeys, callback: run });
+    cmd('new-page', '新建页（在当前小节里）', [{ modifiers: ['Mod', 'Alt'], key: 'N' }], () => {
+      const h = this.currentHolder();
+      if (h) this.addPage(h); else new Notice('先在左栏选一个分区');
+    });
+    cmd('new-sub', '新建小节（在当前分区里）', [{ modifiers: ['Mod', 'Alt'], key: 'T' }], () => {
+      const sec = this.currentSection();
+      if (!sec) { new Notice('先在左栏选一个分区'); return; }
+      if (this.isNotebookItself(sec)) this.addSubToOwnSection(sec); else this.addSub(sec);
+    });
+    cmd('new-section', '新建分区（在当前笔记本里）', [], () => {
+      const sec = this.currentSection();
+      if (sec) this.addSection(this.notebookOf(sec)); else new Notice('先在左栏选一个笔记本');
+    });
+    cmd('prev-page', '上一页', [{ modifiers: ['Mod', 'Alt'], key: 'ArrowUp' }], () => this.stepPage(-1));
+    cmd('next-page', '下一页', [{ modifiers: ['Mod', 'Alt'], key: 'ArrowDown' }], () => this.stepPage(1));
+    cmd('prev-sub', '上一个小节（没有小节时：上一个分区）', [{ modifiers: ['Mod', 'Alt'], key: '[' }], () => this.stepHolder(-1));
+    cmd('next-sub', '下一个小节（没有小节时：下一个分区）', [{ modifiers: ['Mod', 'Alt'], key: ']' }], () => this.stepHolder(1));
+    const shift = (delta) => {
+      const f = this.app.workspace.getActiveFile();
+      if (!f || !this.holderOf(f)) { new Notice('正文里没有开着的页'); return; }
+      const why = this.shiftReason(f, delta);
+      if (why) new Notice(`"${f.basename}"不能${delta > 0 ? '设为子页' : '提升一级'}：${why}`); else this.shiftPage(f, delta);
+    };
+    cmd('page-indent', '设为子页（当前页）', [{ modifiers: ['Ctrl', 'Alt'], key: 'ArrowRight' }], () => shift(1));
+    cmd('page-outdent', '提升一级（当前页）', [{ modifiers: ['Ctrl', 'Alt'], key: 'ArrowLeft' }], () => shift(-1));
+    cmd('move-page', '把当前页移动到…', [{ modifiers: ['Mod', 'Alt'], key: 'M' }], () => {
+      const f = this.app.workspace.getActiveFile();
+      if (!f || !this.holderOf(f)) { new Notice('正文里没有开着的页'); return; }
+      new PickModal(this.app, this.allSections(true).filter((t) => t.folder !== f.parent), `把"${f.basename}"移动到哪个分区？`, (t) => this.moveMany([f], t.folder)).open();
+    });
+    cmd('delete-page', '删除当前页（10 秒内可撤销）', [], () => {
+      const f = this.app.workspace.getActiveFile();
+      if (!f || !this.holderOf(f)) { new Notice('正文里没有开着的页'); return; }
+      this.remove(f, '页');
+    });
     // 右键「添加到 Obsidian」：Windows 资源管理器的右键里跑的是插件目录下的 onel-add.ps1，
     //   Mac 访达的右键「快速操作 → 添加到 Obsidian」跑的是 添加到 Obsidian.workflow 里的 onel-add.sh；
     // 这两个脚本都把选中的文件转成 obsidian://onel-add?file=<编码后的路径> 交给 Obsidian，这里接住
@@ -4116,6 +4156,63 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   async moveSubTo(sub, to) {
     await this.moveInto(sub, to);
     await this.fixLoose(to);
+  }
+
+  // 当前小节（或者没有小节的分区）：正文里开着的页所在的那个；正文里没开页（空白页、空标签页）→ 左栏选中的分区里选中的那个；都没有 → null
+  currentHolder() {
+    const f = this.app.workspace.getActiveFile();
+    const h = f && this.holderOf(f);
+    if (h) return h;
+    if (this.emptyHolder) return this.emptyHolder;
+    const sec = this.currentSection();
+    return sec ? this.holderFor(sec) : null;
+  }
+
+  // 命令"上一页 / 下一页"：在当前小节的右栏顺序里往前（delta = -1）或往后（delta = 1）走一页
+  //   收起了的子页跳过（右栏里看不见的不走到）；已经是第一页 / 最后一页 → 不动，提示一句
+  //   正文里没开页（空白页）→ 打开这个小节的第一页
+  stepPage(delta) {
+    const h = this.currentHolder();
+    if (!h) return;
+    const list = this.visiblePages(h);
+    if (!list.length) return;
+    const f = this.app.workspace.getActiveFile();
+    const i = list.indexOf(f);
+    if (i < 0) { this.openPage(list[0]); return; }
+    const next = list[i + delta];
+    if (next) this.openPage(next); else new Notice(delta > 0 ? '已经是最后一页' : '已经是第一页');
+  }
+
+  // h 里右栏看得见的页，按右栏的顺序：收起了的子页不算
+  visiblePages(h) {
+    const pages = this.shownPages(h);
+    const levels = this.pageLevels(h, pages);
+    const out = [];
+    let hideBelow = Infinity; // 收起来的那一页的缩进级别：比它深的都看不见
+    for (const pg of pages) {
+      const lv = levels.get(pg.path) || 0;
+      if (lv > hideBelow) continue;
+      hideBelow = this.settings.pageFold[pg.path] ? lv : Infinity;
+      out.push(pg);
+    }
+    return out;
+  }
+
+  // 命令"上一个 / 下一个小节"：标签栏上往左（delta = -1）或往右（delta = 1）换一个小节
+  //   当前分区没有小节 → 换成左栏里上一个 / 下一个分区（同一个笔记本里）
+  //   已经是第一个 / 最后一个 → 不动，提示一句
+  stepHolder(delta) {
+    const h = this.currentHolder();
+    if (!h) return;
+    if (this.isSub(h)) {
+      const subs = this.shownSubs(h.parent);
+      const next = subs[subs.indexOf(h) + delta];
+      if (next) this.openHolder(next); else new Notice(delta > 0 ? '已经是最后一个小节' : '已经是第一个小节');
+      return;
+    }
+    const secs = this.shownSections(this.notebookOf(h));
+    const next = secs[secs.indexOf(h) + delta];
+    if (next) this.openSection(next); else new Notice(delta > 0 ? '已经是最后一个分区' : '已经是第一个分区');
   }
 
   // 页要放进 folder 时，实际放进哪个文件夹（新建页、拖页、移动页都先问它）：页只放在最里面那一层
