@@ -384,6 +384,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.watchMdPos();   // 记住每篇笔记看到哪里，下次打开翻回去（PDF 的在 PdfiumView 里记）
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
+      // 标记颜色 › 标黄、标浅红、标深红、标暗红、去掉标记（见 setMarkColor）
+      this.addSubmenu(menu, '标记颜色', 'highlighter', null, (sub) => {
+        for (const c of ['黄'].concat(MARK_COLORS)) sub.addItem((i) => i.setTitle('标' + c).onClick(() => this.setMarkColor(editor, c)));
+        sub.addItem((i) => i.setTitle('去掉标记').onClick(() => this.setMarkColor(editor, null)));
+      });
       // 笔记正文里右键（主窗口、便笺都是）→ 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这篇笔记所在的文件夹、选中它的 .md 文件
       if (view && view.file && Platform.isDesktopApp) {
         menu.addItem((i) => i.setTitle(Platform.isMacOS ? '在访达中显示' : '在资源管理器中显示').setIcon('folder-open').onClick(() => this.showInSystem(view.file)));
@@ -1727,6 +1732,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('layout-change', () => this.tufteStyle.watchPreviews()));
     // 编辑模式里旁注、边注放到右边页边（tufteMarginExtension，在 TufteStyle 下面）；Tufte 样式关着时它什么也不改
     this.registerEditorExtension(tufteMarginExtension());
+    // 彩色标记 =={浅红}字==：编辑模式里上颜色、藏起 {浅红}（markColorExtension）；阅读模式里同样（markColorPost）
+    this.registerEditorExtension(markColorExtension());
+    this.registerMarkdownPostProcessor(markColorPost);
   }
 
   // Tufte 样式开着 → 关；关着 → 开（阅读样式、听雨来信、头图主题开着的话先关掉）；记下来
@@ -4658,6 +4666,30 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const link = this.app.fileManager.generateMarkdownLink(page, from ? from.path : '');
     await navigator.clipboard.writeText(link);
     new Notice(`已复制：${link}`);
+  }
+
+  // 正文里右键 → 标记颜色 › 某一项：给文字加上（或换成、去掉）标记
+  //   color：'黄' → ==字==；'浅红' / '深红' / '暗红' → =={浅红}字==；null → 去掉标记，只留字
+  //   给哪段字：
+  //     选中了文字 → 选中的这段
+  //     没选中、光标在标题那一行（# 开头）→ 整个标题；行末的 #暂停（Anki 同步用的）留在标记外面
+  //     没选中、也不在标题行 → 提示先选中文字
+  //   这段字本来就整个标着（==…== 或 =={颜色}…==）→ 先去掉原来的，再按 color 标
+  // 例：光标在"#### 为什么采样用500题？ #暂停"这一行，点"标浅红" → "#### =={浅红}为什么采样用500题？== #暂停"
+  setMarkColor(editor, color) {
+    const wrap = (t) => {
+      const m = t.match(MARK_WHOLE);
+      const inner = m ? m[2] : t;
+      if (!color) return inner;
+      return color === '黄' ? `==${inner}==` : `=={${color}}${inner}==`;
+    };
+    const sel = editor.getSelection();
+    if (sel) { editor.replaceSelection(wrap(sel)); return; }
+    const line = editor.getCursor().line;
+    const text = editor.getLine(line);
+    const m = text.match(/^(#{1,6}\s+)(.*?)(\s+#暂停)?\s*$/);
+    if (!m || !m[2]) { new Notice('先选中要标的文字，或者把光标放在标题那一行'); return; }
+    editor.replaceRange(m[1] + wrap(m[2]) + (m[3] || ''), { line, ch: 0 }, { line, ch: text.length });
   }
 
   // ---------- 右键菜单 ----------
@@ -7658,13 +7690,19 @@ class SearchModal extends Modal {
 // 把标题原文放进 el：**字** 画成加粗（<strong>），==字== 画成高亮（<mark>），其余的字原样放
 // 两种可以套着用：**==字==** → 加粗里面套高亮
 // 例："策略 **梯度** 与 ==重要性采样==" → 策略 <strong>梯度</strong> 与 <mark>重要性采样</mark>
+// 彩色标记 =={浅红}字== → <mark class="onl-mark-浅红">字</mark>（颜色见 styles.css）
 function headingInto(el, text) {
   const re = /\*\*(.+?)\*\*|==(.+?)==/g;
   let i = 0, m;
   while ((m = re.exec(text))) {
     if (m.index > i) el.appendText(text.slice(i, m.index));
     if (m[1] != null) headingInto(el.createEl('strong'), m[1]);
-    else headingInto(el.createEl('mark'), m[2]);
+    else {
+      const c = m[2].match(MARK_PREFIX);
+      const mk = el.createEl('mark');
+      if (c) mk.addClass('onl-mark-' + c[1]);
+      headingInto(mk, c ? m[2].slice(c[0].length) : m[2]);
+    }
     i = m.index + m[0].length;
   }
   if (i < text.length) el.appendText(text.slice(i));
@@ -10348,6 +10386,58 @@ class TufteStyle {
 // 不满足时：记号照样加，但没有样式用它；第 2 件事把 --onl-margin-shift 都去掉；第 3 件事不做，单击旁注照 Obsidian 原来的样子
 const { RangeSetBuilder: OnlRangeSetBuilder } = require('@codemirror/state');
 const { ViewPlugin: OnlViewPlugin } = require('@codemirror/view');
+
+// ---------- 彩色标记 ----------
+// 黄色还是 Obsidian 自己的 ==字==；另外三种颜色写成 =={浅红}字==、=={深红}字==、=={暗红}字==
+//   为什么不用 HTML 的 <mark style="…">：Anki 同步程序把卡片问题里的 HTML 标签当成普通文字，Anki 里会显示一串标签
+//   =={浅红}字== 在 Anki 里显示成这几个字本身，和 ==字== 一样
+// 颜色只在 Obsidian 里画（编辑模式、阅读模式、悬浮目录），{浅红} 这几个字藏起来；光标在这一行时露出来，方便改
+const MARK_COLORS = ['浅红', '深红', '暗红'];
+const MARK_PREFIX = /^\{(浅红|深红|暗红)\}/;
+const MARK_WHOLE = /^==(\{(?:浅红|深红|暗红)\})?([\s\S]*)==$/;
+const MARK_COLORED = /==\{(浅红|深红|暗红)\}([^\n]*?)==/g;
+
+// 编辑模式：屏幕上看得见的行里找 =={颜色}字==
+//   整段（连 == 一起）套一层 class onl-mark-颜色 → 底色换成这种颜色
+//   {颜色} 这几个字：光标不在这一行 → 藏起来；在这一行 → 照常显示
+function markColorExtension() {
+  const build = (view) => {
+    const b = new OnlRangeSetBuilder();
+    const sel = view.state.selection.main;
+    const doc = view.state.doc;
+    const cur0 = doc.lineAt(sel.from).number, cur1 = doc.lineAt(sel.to).number;
+    for (const { from, to } of view.visibleRanges) {
+      const text = doc.sliceString(from, to);
+      MARK_COLORED.lastIndex = 0;
+      let m;
+      while ((m = MARK_COLORED.exec(text))) {
+        const start = from + m.index, end = start + m[0].length;
+        const tagFrom = start + 2, tagTo = tagFrom + m[1].length + 2;
+        const ln = doc.lineAt(start).number;
+        const cls = Decoration.mark({ class: 'onl-mark-' + m[1] });
+        if (ln >= cur0 && ln <= cur1) b.add(start, end, cls);
+        else { b.add(start, tagFrom, cls); b.add(tagFrom, tagTo, Decoration.replace({})); b.add(tagTo, end, cls); }
+      }
+    }
+    return b.finish();
+  };
+  return OnlViewPlugin.fromClass(class {
+    constructor(view) { this.decorations = build(view); }
+    update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet) this.decorations = build(u.view); }
+  }, { decorations: (v) => v.decorations });
+}
+
+// 阅读模式：Obsidian 把 =={浅红}字== 画成 <mark>{浅红}字</mark> → 去掉开头的 {浅红}，加上 class onl-mark-浅红
+function markColorPost(el) {
+  for (const mk of el.querySelectorAll('mark')) {
+    const first = mk.firstChild;
+    if (!first || first.nodeType !== 3) continue;
+    const m = first.textContent.match(MARK_PREFIX);
+    if (!m) continue;
+    first.textContent = first.textContent.slice(m[0].length);
+    mk.addClass('onl-mark-' + m[1]);
+  }
+}
 // 语法树：用来判断 [^1] 是不是写在代码或公式里；拿不到也不要紧，只是代码里的 [^1] 也会变成上标
 let OnlSyntaxTree = null;
 try { OnlSyntaxTree = require('@codemirror/language').syntaxTree; } catch (e) { OnlSyntaxTree = null; }

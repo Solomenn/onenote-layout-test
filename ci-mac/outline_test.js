@@ -77,6 +77,34 @@ const log = (s) => { lines.push(s); console.log(s); };
   const m2 = await shown(); await outlineShot('目录-点数字回到层级');
   log('点数字"1"后目录里看得见的标题：' + JSON.stringify(m2));
   log(m2.length === 5 ? '通过：点数字回到按层级显示，5 个标题都在' : '没通过：点数字');
+  // 彩色标记：4 个 #### 问题，光标放在每个标题行上，依次标黄、浅红、深红、暗红
+  await run(`const p = app.plugins.plugins['onenote-layout']; p.settings.outlineMarkOnly = false;
+    const f = await app.vault.create('笔记本/测试笔记本/第一章/颜色页.md', '#### 问题一 #暂停\n答一\n\n#### 问题二\n答二\n\n#### 问题三\n答三\n\n#### 问题四\n答四\n\n最后一行\n');
+    await p.openPage(f); await new Promise((r) => setTimeout(r, 1500));
+    const v = app.workspace.getMostRecentLeaf().view; const e = v.editor;
+    const cs = ['黄', '浅红', '深红', '暗红']; const lines = [0, 3, 6, 9];
+    for (let k = 0; k < 4; k++) { e.setCursor({ line: lines[k], ch: 2 }); p.setMarkColor(e, cs[k]); }
+    e.setCursor({ line: 12, ch: 0 }); await v.save(); return 1`);
+  await sleep(2500);
+  const txt = await run(`return await app.vault.read(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第一章/颜色页.md'))`);
+  log('标完以后文件里的标题行：' + JSON.stringify(txt.split('\n').filter((l) => l.startsWith('####'))));
+  const wantLines = ['#### ==问题一== #暂停', '#### =={浅红}问题二==', '#### =={深红}问题三==', '#### =={暗红}问题四=='];
+  log(JSON.stringify(txt.split('\n').filter((l) => l.startsWith('####'))) === JSON.stringify(wantLines) ? '通过：右键标色写进文件的样子对，#暂停 留在外面' : '没通过：写进文件的样子');
+  const lp = await run(`const v = app.workspace.getMostRecentLeaf().view; const ls = [...v.containerEl.querySelectorAll('.cm-line')].filter((x) => x.textContent.includes('问题'));
+    return ls.map((l) => { const m = l.querySelector('[class*=onl-mark-]') || l.querySelector('.cm-highlight'); return { 看得见的字: l.textContent, 底色: m && getComputedStyle(m).backgroundColor }; })`);
+  log('编辑模式里每个标题：' + JSON.stringify(lp));
+  execSync(`screencapture -x "${out}/颜色-编辑模式.png"`);
+  const ol = await run(`return [...document.querySelectorAll('.fo-root .fo-text')].filter((x) => x.textContent.includes('问题')).map((x) => { const m = x.querySelector('mark'); return { 字: x.textContent, 底色: m && getComputedStyle(m).backgroundColor }; })`);
+  log('目录里每个标题：' + JSON.stringify(ol));
+  await outlineShot('颜色-目录');
+  await run(`const leaf = app.workspace.getMostRecentLeaf(); const st = leaf.getViewState(); st.state.mode = 'preview'; await leaf.setViewState(st); return 1`);
+  await sleep(1500);
+  const rd = await run(`return [...document.querySelectorAll('.markdown-reading-view h4')].map((h) => { const m = h.querySelector('mark'); return { 字: h.textContent, 底色: m && getComputedStyle(m).backgroundColor }; })`);
+  log('阅读模式里每个标题：' + JSON.stringify(rd));
+  execSync(`screencapture -x "${out}/颜色-阅读模式.png"`);
+  const ok3 = lp.length === 4 && !lp.some((x) => x.看得见的字.includes('{')) && new Set(lp.map((x) => x.底色)).size === 4
+    && ol.length === 4 && new Set(ol.map((x) => x.底色)).size === 4 && rd.length === 4 && !rd.some((x) => x.字.includes('{')) && new Set(rd.map((x) => x.底色)).size === 4;
+  log(ok3 ? '通过：编辑模式、目录、阅读模式里 4 种颜色各不相同，{颜色} 不显示' : '没通过：颜色显示');
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);
