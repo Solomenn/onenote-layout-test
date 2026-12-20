@@ -2232,14 +2232,20 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 点左栏选项那一行最后的加号：问新的库叫什么，在最右边加上这个库，左栏换过去（里面还没有笔记本）
   // 例：输入"面经" → 选项变成 笔记本、资源库、面经，左栏显示"面经"这个库；点右上角加号新建的笔记本就放在"面经"里
-  addLib() {
-    new NameModal(this.app, '新建库', '新资源库', (name) => {
-      const id = `lib-${Date.now()}`;
-      this.settings.libs.push({ id, name });
-      this.save();
-      this.setNavMode(id);
-      this.refresh();
-    }).open();
+  // 名字：在选项那一排的最后原地打（不预先填名字），和已有的选项同名 → 提示，接着改；按 Esc → 不建
+  async addLib() {
+    let host = null;
+    this.app.workspace.getLeavesOfType(NAV_VIEW).forEach((l) => { if (!host) host = l.view.contentEl.querySelector('.onl-nav-tabs'); });
+    const isTaken = (v) => this.navTabs().some(([, label]) => label.toLowerCase() === v.toLowerCase());
+    const name = host
+      ? await this.askNameInline({ host, cls: 'onl-nav-tab', word: '库', isTaken })
+      : await this.askNameModal('新建库');
+    if (!name) return;
+    const id = `lib-${Date.now()}`;
+    this.settings.libs.push({ id, name });
+    this.save();
+    this.setNavMode(id);
+    this.refresh();
   }
 
   // ---------- 资源管理器 / 访达右键「添加到 Obsidian」 ----------
@@ -2450,8 +2456,30 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 新建一个书架；after 给了 → 放在 after 下面，成为它的子书架（和它同一个库）；没给 → 本库最后，顶层
-  addShelf(tab, after) {
-    new NameModal(this.app, '新建书架', after ? '新子书架' : '新书架', (name) => {
+  // 名字：在左栏原地打（不预先填名字），同一个库里已经有这个名字的书架 → 提示，接着改；按 Esc → 不建
+  //   输入框放在哪：给了 after → after 那一行下面；没给 → 不在书架上的第一个笔记本前面（书架都画在它们前面）
+  async addShelf(tab, after) {
+    const t = after ? after.tab : tab;
+    this.setNavMode(t);
+    this.refresh();
+    let host = null, before = null;
+    this.app.workspace.getLeavesOfType(NAV_VIEW).forEach((l) => {
+      if (host) return;
+      const box = l.view.contentEl;
+      if (after) {
+        const head = box.querySelector(`.onl-shelf-head[data-shelf="${CSS.escape(after.id)}"]`);
+        if (head) { host = head.parentElement; before = head.nextSibling; }
+        return;
+      }
+      host = box;
+      before = [...box.children].find((c) => c.classList.contains('onl-group')) || null;
+    });
+    const isTaken = (v) => this.settings.shelves.some((x) => x.tab === t && x.name.toLowerCase() === v.toLowerCase());
+    const name = host
+      ? await this.askNameInline({ host, before, cls: 'onl-nb onl-shelf-head' + (after ? ' is-child' : ''), word: '书架', isTaken })
+      : await this.askNameModal('新建书架');
+    if (!name) return;
+    {
       const list = this.settings.shelves;
       const sh = after
         ? { id: `shelf-${Date.now()}`, name, tab: after.tab, parent: after.id }
@@ -2461,9 +2489,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         list.splice(at, 0, sh);
       } else list.push(sh);
       this.save();
-      this.setNavMode(after ? after.tab : tab);
+      this.setNavMode(t);
       this.refresh();
-    }).open();
+      return sh;
+    }
   }
 
   // 把笔记本 nb 放到书架 sh 上；sh 是 null → 从书架上拿下来，放到这个库里不在书架上的那一堆里
@@ -2557,10 +2586,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 新建一个笔记本，直接放到书架 sh 上（库也是书架所在的库）
   addNotebookOnShelf(sh) {
+    if (this.settings.shelfCollapsed[sh.id]) { this.settings.shelfCollapsed[sh.id] = false; this.save(); }
     this.addNotebook((nb) => {
       this.settings.shelfOf[nb.path] = sh.id;
       this.settings.shelfCollapsed[sh.id] = false;
-    }, sh.tab);
+    }, sh.tab, sh);
   }
 
   // 右键书架那一行：和笔记本、分区的右键一样的分组和顺序
@@ -3807,8 +3837,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   名字里不能有 \ / : * ? " < > |（文件夹名不能用）→ 这些字自动去掉
   //   parentPath 里已经有同名的 → 按回车时框变红、提示一句，接着改；点别的地方 → 提示一句，不建
   //   输入框被左栏、标签栏重画冲掉了 → 当成按了 Esc
+  //   isTaken：可选，自己判断名字有没有被占（书架、库不是文件夹，按名字比）；给了它就不看 parentPath
   // 例：askNameInline({ host: 左栏"面试"下面那一块, cls: 'onl-sec', parentPath: '笔记本/面试', word: '分区' }) → 打"八股文"回车 → '八股文'
-  askNameInline({ host, before, cls, parentPath, word, pill }) {
+  askNameInline({ host, before, cls, parentPath, word, pill, isTaken }) {
     return new Promise((resolve) => {
       const row = createDiv(`${cls} onl-inline-new`);
       if (pill) row.createSpan('onl-pill').style.background = pill;
@@ -3818,7 +3849,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const watch = window.setInterval(() => { if (!row.isConnected) finish(null); }, 300);
       const finish = (v) => { if (done) return; done = true; window.clearInterval(watch); row.remove(); resolve(v); };
       const clean = () => input.value.trim().replace(/[\\/:*?"<>|]/g, '');
-      const taken = (v) => !!this.app.vault.getAbstractFileByPath(normalizePath((parentPath === '/' ? '' : parentPath + '/') + v));
+      // 同一个文件夹里有没有同名的：大小写不同也算（Mac 的文件系统不分大小写，"abc"和"ABC"建不出两个）
+      const taken = isTaken || ((v) => {
+        const dir = this.app.vault.getAbstractFileByPath(parentPath === '/' || !parentPath ? '/' : parentPath);
+        return !!dir && !!dir.children && dir.children.some((c) => c.name.toLowerCase() === v.toLowerCase());
+      });
       input.addEventListener('keydown', (e) => {
         e.stopPropagation();
         if (e.isComposing || e.keyCode === 229) return;
@@ -3895,21 +3930,36 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 新建一个笔记本；左栏正在资源库或你新建的库 → 新的笔记本也放在那个库
   // place：可选，建好文件夹以后、打开之前调一下（传入新笔记本），用来把它放到某个书架上（见 addNotebookOnShelf）
   // tab：可选，新笔记本放在哪个库；不给就是左栏现在这个库
+  // shelf：可选，放到哪个书架上（输入框出现在这个书架那一行的下面）
+  // 名字：和新建分区一样，先在左栏原地出现一个输入框（不预先填名字），打名字按回车才建；按 Esc → 什么都不建；撞名 → 提示，接着改
+  //   输入框放在哪：给了 shelf → 那个书架那一行下面；没给 → 不在书架上的那些笔记本的最后
   // 起好笔记本名字以后，接着在左栏它下面原地问第一个分区的名字（addSection）；按 Esc → 笔记本里先什么都没有
-  addNotebook(place, tab) {
-    new NameModal(this.app, '新笔记本', '我的笔记本', async (name) => {
-      const r = this.root();
-      if (!r) return;
-      const path = normalizePath((r.path === '/' ? '' : r.path + '/') + this.freeName(r.path === '/' ? '' : r.path, name, ''));
-      await this.app.vault.createFolder(path);
-      const nb = this.app.vault.getAbstractFileByPath(path);
-      const t = tab || this.navTab();
-      if (t !== 'notes') this.settings.library[path] = t === 'library' ? true : t;
-      if (place) place(nb);
-      await this.save();
-      this.setNavMode(t);
-      await this.addSection(nb);
-    }).open();
+  async addNotebook(place, tab, shelf) {
+    const r = this.root();
+    if (!r) return;
+    const t = tab || this.navTab();
+    this.setNavMode(t);
+    this.refresh();
+    let host = null, before = null;
+    this.app.workspace.getLeavesOfType(NAV_VIEW).forEach((l) => {
+      if (host) return;
+      const box = l.view.contentEl;
+      const head = shelf && box.querySelector(`.onl-shelf-head[data-shelf="${CSS.escape(shelf.id)}"]`);
+      if (head) { host = head.parentElement; before = head.nextSibling; return; }
+      if (!shelf) { host = box; before = null; }
+    });
+    const name = host
+      ? await this.askNameInline({ host, before, cls: 'onl-nb', parentPath: r.path, word: '笔记本' })
+      : await this.askNameModal('新建笔记本');
+    if (!name) return;
+    const path = normalizePath((r.path === '/' ? '' : r.path + '/') + this.freeName(r.path === '/' ? '' : r.path, name, ''));
+    await this.app.vault.createFolder(path);
+    const nb = this.app.vault.getAbstractFileByPath(path);
+    if (t !== 'notes') this.settings.library[path] = t === 'library' ? true : t;
+    if (place) place(nb);
+    await this.save();
+    this.refresh();
+    await this.addSection(nb);
   }
 
   // 改名：弹窗里改好按回车
@@ -4125,18 +4175,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 新建一个分区，然后把 pages 都移进去
-  // 新分区建在哪个笔记本：pages 第一页所在的笔记本；名字由你在弹窗里输入
-  moveToNewSection(pages) {
+  // 新分区建在哪个笔记本：pages 第一页所在的笔记本；名字和新建分区一样，在左栏这个笔记本下面原地打（askSectionName），按 Esc → 什么都不做
+  async moveToNewSection(pages) {
     const first = pages[0];
     const sec = first && this.sectionOf(first);
     if (!sec) return;
     const nb = this.notebookOf(sec);
-    new NameModal(this.app, `新建分区，并把 ${pages.length} 页移进去`, this.freeName(nb.path, '新分区', '', 1), async (name) => {
-      const path = normalizePath(`${nb.path}/${this.freeName(nb.path, name, '')}`);
-      await this.app.vault.createFolder(path);
-      const folder = this.app.vault.getAbstractFileByPath(path);
-      await this.moveMany(pages, folder);
-    }).open();
+    const name = await this.askSectionName(nb);
+    if (!name) return;
+    const path = normalizePath(`${nb.path}/${this.freeName(nb.path, name, '')}`);
+    await this.app.vault.createFolder(path);
+    const folder = this.app.vault.getAbstractFileByPath(path);
+    await this.moveMany(pages, folder);
   }
 
   // 右键左栏里笔记本文件夹自己那个分区（和笔记本同名、放着笔记本里直接放着的页）→ "转成普通分区"
@@ -4637,12 +4687,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         }
         sub.addItem((i) => i.setTitle('不放书架').setChecked(!cur).onClick(() => this.setShelf(item, null)));
         sub.addSeparator();
-        sub.addItem((i) => i.setTitle('新建书架…').setIcon('plus').onClick(() => {
-          new NameModal(this.app, '新建书架', '新书架', (name) => {
-            const sh = { id: `shelf-${Date.now()}`, name, tab };
-            this.settings.shelves.push(sh);
-            this.setShelf(item, sh);
-          }).open();
+        // 新建书架：和左栏空白处右键"新建书架"一样原地打名字（addShelf），建好把这个笔记本放上去
+        sub.addItem((i) => i.setTitle('新建书架…').setIcon('plus').onClick(async () => {
+          const sh = await this.addShelf(tab);
+          if (sh) this.setShelf(item, sh);
         }));
       });
       this.addSubmenu(m, '移到库', 'folder-input', evt, (sub) => {
