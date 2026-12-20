@@ -2622,13 +2622,52 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     m.showAtMouseEvent(evt);
   }
 
-  // 右键左栏里笔记本下面的空白处：新建笔记本、新建书架（都放在现在这个库里）
+  // 空白处右键：左栏、标签栏、右栏都一样——上面"新建"这一层的东西，下面"显示隐藏的"这一层的东西
+  // 右键左栏里笔记本下面的空白处：新建笔记本、新建书架（都放在现在这个库里）；显示隐藏的笔记本、显示隐藏的分区（现在这个库里的）
   navBlankMenu(evt) {
     const tab = this.navTab();
     const m = new Menu();
     m.addItem((i) => i.setTitle('新建笔记本').setIcon('square-pen').onClick(() => this.addNotebook()));
     m.addItem((i) => i.setTitle('新建书架').setIcon('library').onClick(() => this.addShelf(tab)));
+    m.addSeparator();
+    const nbs = this.notebooks().filter((n) => this.navTabOf(n) === tab);
+    this.hiddenSubmenu(m, evt, '显示隐藏的笔记本', nbs.filter((n) => this.isHidden('notebook', n)), 'notebook', (n) => n.name);
+    const secs = nbs.filter((n) => !this.isHidden('notebook', n)).flatMap((n) => this.sections(n).filter((x) => this.isHidden('section', x)));
+    this.hiddenSubmenu(m, evt, '显示隐藏的分区', secs, 'section', (x) => `${this.notebookOf(x).name} / ${x.name}`);
     m.showAtMouseEvent(evt);
+  }
+
+  // 右键标签栏的空白处（不是哪个标签上）：新建小节；显示隐藏的小节（这个分区里的）
+  tabsBlankMenu(evt, sec) {
+    const m = new Menu();
+    m.addItem((i) => i.setTitle('新建小节').setIcon('folder-plus').onClick(() => this.addSub(sec)));
+    m.addSeparator();
+    this.hiddenSubmenu(m, evt, '显示隐藏的小节', this.subs(sec).filter((x) => this.isHidden('section', x)), 'section', (x) => x.name);
+    m.showAtMouseEvent(evt);
+  }
+
+  // 右键右栏页列表的空白处（不是哪一页上）：新建页；显示隐藏的页（这个分区或小节里的）
+  pagesBlankMenu(evt, holder) {
+    const m = new Menu();
+    m.addItem((i) => i.setTitle('新建页').setIcon('square-pen').onClick(() => this.addPage(holder)));
+    m.addSeparator();
+    this.hiddenSubmenu(m, evt, '显示隐藏的页', this.pages(holder).filter((x) => this.isHidden('page', x)), 'page', (x) => x.basename);
+    m.showAtMouseEvent(evt);
+  }
+
+  // 菜单里"显示隐藏的…"那一项：list 是这一层隐藏了的东西
+  //   一个都没有 → 灰着，写"（没有）"
+  //   有 → 二级菜单：每个一行，点它就显示回来；两个以上时最下面多一行"全部显示"
+  // 例：小节"草稿"被隐藏了 → 右键标签栏空白处 → 显示隐藏的小节 → 草稿 → 标签栏上又有"草稿"了
+  hiddenSubmenu(m, evt, title, list, kind, label) {
+    if (!list.length) { m.addItem((i) => { i.setTitle(`${title}（没有）`).setIcon('eye'); if (i.setDisabled) i.setDisabled(true); }); return; }
+    this.addSubmenu(m, `${title}（${list.length}）`, 'eye', evt, (sub) => {
+      for (const x of list) sub.addItem((i) => i.setTitle(label(x)).onClick(() => this.setHidden(kind, x, false)));
+      if (list.length > 1) {
+        sub.addSeparator();
+        sub.addItem((i) => i.setTitle('全部显示').onClick(() => { for (const x of list) delete this.settings.hidden[kind][x.path]; this.save(); this.refresh(); }));
+      }
+    });
   }
 
   // 点左栏顶上的一个选项：mode 是 'notes' / 'library' / 你新建的栏的 id
@@ -3982,7 +4021,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   删的是页 → 右栏里它下面那一页（下面没有就上面那一页）；这个文件夹里不剩页了 → 返回这个文件夹，删完显示空白页
   //   删的是小节 → 旁边的小节（右边没有就左边）；一个小节都不剩 → 返回分区，删完显示空白页
   //   删的是分区 → 同一个笔记本里旁边的分区；一个都不剩 → 不换
-  //   删的是笔记本 → 不换
+  //   删的是笔记本 → 同一个库里旁边的笔记本，打开它的第一个分区；一个都不剩 → 不换
   //   换好了、或者不换 → 返回 null
   async nextAfterRemove(items, active) {
     const gone = (f) => items.some((it) => f === it || f.path.startsWith(it.path + '/'));
@@ -3992,6 +4031,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const next = pick(this.shownPages(it.parent), it);
       if (next) { await this.openPage(next); return null; }
       return it.parent;
+    }
+    if (it instanceof TFolder && it.parent === this.root() && this.notebooks().includes(it)) {
+      const tab = this.navTabOf(it);
+      const next = pick(this.shownNotebooks().filter((n) => n === it || this.navTabOf(n) === tab), it);
+      const first = next && this.shownSections(next)[0];
+      if (first) await this.openSection(first);
+      return null;
     }
     if (this.isSub(it)) {
       const next = pick(this.shownSubs(it.parent), it);
@@ -4273,6 +4319,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return out;
   }
 
+  // page 不能"设为子页"（delta = 1）或"提升一级"（delta = -1）的原因；能 → 返回空字符串（右键菜单里做不到时灰着显示这个原因）
+  shiftReason(page, delta) {
+    if (this.canShiftPage(page, delta)) return '';
+    const pages = this.shownPages(page.parent);
+    const levels = this.pageLevels(page.parent, pages);
+    const i = pages.indexOf(page);
+    if (delta < 0) return '已经在最外一层';
+    if (i <= 0) return '它是第一页，上面没有页';
+    if (levels.get(page.path) > levels.get(pages[i - 1].path)) return '已经是上面那一页的子页';
+    return '最多缩进两级';
+  }
+
   // page 能不能"设为子页"（delta = 1）或"提升一级"（delta = -1）？能 → 返回 true
   //   设为子页：它不是第一页；它的缩进不比上面那一页多（多了的话已经是那一页的子页了）；它和它的子页里最深的那一页再缩一级也不超过 2
   //   提升一级：它现在缩进了至少一级
@@ -4516,7 +4574,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
     // 1. 新建：页、小节放在右键的这一层里（右键页 → 放在这一页旁边），分区放在这个笔记本里
     const pageHolder = kind === 'notebook' ? item : kind === 'page' ? item.parent : item;
-    add('新建页', 'square-pen', async () => { this.setCurrent(pageHolder); await this.addPage(pageHolder); });
+    // 不在这里改"选中的分区、小节"：addPage 会决定页建在哪（右键笔记本 → 选中的分区；右键有小节的分区 → 选中的小节），打开新页时 openPage 会把选中的换过去
+    add('新建页', 'square-pen', () => this.addPage(pageHolder));
     add('新建小节', 'folder-plus', () => {
       if (kind === 'notebook') this.addSubInNotebook(item);
       else if (!sec || this.isNotebookItself(sec)) this.addSubToOwnSection(nb);
@@ -4540,8 +4599,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       m.addSeparator();
       add('在新标签页中打开', 'file-plus', () => this.app.workspace.getLeaf('tab').openFile(item));
       add('在右侧分屏中打开', 'separator-vertical', () => this.app.workspace.getLeaf('split', 'vertical').openFile(item));
-      if (this.canShiftPage(item, 1)) add('设为子页', 'indent', () => this.shiftPage(item, 1));
-      if (this.canShiftPage(item, -1)) add('提升一级', 'outdent', () => this.shiftPage(item, -1));
+      add('设为子页', 'indent', () => this.shiftPage(item, 1), this.shiftReason(item, 1));
+      add('提升一级', 'outdent', () => this.shiftPage(item, -1), this.shiftReason(item, -1));
     }
 
     // 3. 改
@@ -4575,7 +4634,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         }
       });
     }
-    else if (own) add('移动到…', 'folder-input', null, '先转成普通分区');
+    // 笔记本文件夹自己那个分区（笔记本里直接放着页）→ 先在笔记本里转成一个同名的普通分区，再把它移到选的笔记本
+    else if (own) add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.moveInto(folder, t); this.refresh(); }));
     else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.moveInto(item, t)));
     else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把小节"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
     else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
@@ -5269,7 +5329,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
           e.preventDefault();
         }, { passive: false });
         el.insertBefore(bar, el.querySelector(':scope > .view-content'));
+        // 右键标签栏的空白处（不是哪个标签、不是"+"）→ tabsBlankMenu；这个标签栏现在属于哪个分区记在 bar._sec（换分区时下面会更新）
+        bar.addEventListener('contextmenu', (e) => { if (e.target === bar && bar._sec) { e.preventDefault(); this.tabsBlankMenu(e, bar._sec); } });
       }
+      bar._sec = sec;
       if (subs.length && this.pages(sec).some((f) => !this.isBookPdf(f))) this.fixLoose(sec);
       const tabs = subs;
       // 这些标签（名字、颜色、顺序）和上次画的一样吗？
@@ -5787,6 +5850,12 @@ class PagesView extends ItemView {
     btn('x', '取消选择', () => { this.selected.clear(); this.applySelection(); });
 
     if (!sec) return;
+    // 右键页列表下面的空白处（不是哪一页、不是上面的按钮）→ pagesBlankMenu
+    box.oncontextmenu = (e) => {
+      if (!(e.target instanceof Element) || e.target.closest('.onl-page-item, .onl-pages-head, .onl-selbar')) return;
+      e.preventDefault();
+      p.pagesBlankMenu(e, sec);
+    };
     const list = box.createDiv('onl-page-list' + (switched ? ' is-fresh' : ''));
     for (const page of pages) {
       const row = list.createDiv({ cls: 'onl-page-item' });

@@ -16,7 +16,7 @@ jobs:
       - name: 新建小节搬页、点进空小节
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          bash ci-mac/blank_test.sh "$RUNNER_TEMP/out"; pkill -x Obsidian; sleep 3; bash ci-mac/search_cases.sh "$RUNNER_TEMP/out"
+          bash ci-mac/menu_test.sh "$RUNNER_TEMP/out"
       - name: 结果和截图推到 search-shots 分支
         if: always()
         run: |
