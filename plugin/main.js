@@ -4970,12 +4970,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 例：光标在"#### 为什么采样用500题？ #暂停"这一行，点"标浅红" → "#### =={浅红}为什么采样用500题？== #暂停"
   //   wholeLine 为 true（右键之前没选中文字，选中的是 Mac 右键自动选的那个词）、光标所在行是标题 → 当作没选中，标整个标题
   setMarkColor(editor, color, wholeLine) {
-    const wrap = (t) => {
-      const m = t.match(MARK_WHOLE);
-      const inner = m ? m[2] : t;
-      if (!color) return inner;
-      return color === '黄' ? `==${inner}==` : `=={${color}}${inner}==`;
-    };
+    // 给一段字 t 标色：
+    //   t 里原来带的标记（==、=={浅红} 这些记号）先全部去掉，再按 color 包一层（null → 只去掉）；不会套成 =={浅红}=={深红}…
+    //   t 跨了好几行 → 每一行分别包（标记不能跨行：跨行会露出"{暗红}"这几个字），空行不包
+    // 例：选中"要是以…instruction,\ninput，output，" 标暗红 → "=={暗红}要是以…instruction,==\n=={暗红}input，output，=="
+    //   每一行开头的 Markdown 记号（####、- 、1. 、> ）和标题行末的 #暂停 留在标记外面
+    const wrap = (t) => t.split('\n').map((ln) => {
+      const m = ln.match(/^(\s*(?:#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+|>\s*)*)(.*?)(\s+#暂停)?(\s*)$/);
+      const head = m ? m[1] : '', body = m ? m[2] : ln, tail = m ? (m[3] || '') + m[4] : '';
+      const inner = body.replace(/==\{(?:浅红|深红|暗红)\}|==/g, '');
+      if (!color || !inner.trim()) return head + inner + tail;
+      return head + (color === '黄' ? `==${inner}==` : `=={${color}}${inner}==`) + tail;
+    }).join('\n');
     const line = editor.getCursor().line;
     const isHead = /^#{1,6}\s/.test(editor.getLine(line));
     const sel = wholeLine && isHead ? '' : editor.getSelection();
@@ -10780,7 +10786,6 @@ const MARK_COLORS = ['浅红', '深红', '暗红'];
 // 荧光笔的五条命令：[命令 id, 名字, 颜色（null = 去掉标记）]；快捷键在插件设置"荧光笔快捷键"里设，记进 Obsidian 自己的快捷键设置
 const MARK_CMDS = [['mark-yellow', '标黄', '黄'], ['mark-light-red', '标浅红', '浅红'], ['mark-red', '标深红', '深红'], ['mark-dark-red', '标暗红', '暗红'], ['mark-clear', '去掉标记', null]];
 const MARK_PREFIX = /^\{(浅红|深红|暗红)\}/;
-const MARK_WHOLE = /^==(\{(?:浅红|深红|暗红)\})?([\s\S]*)==$/;
 const MARK_COLORED = /==\{(浅红|深红|暗红)\}([^\n]*?)==/g;
 
 // 编辑模式：屏幕上看得见的行里找 =={颜色}字==

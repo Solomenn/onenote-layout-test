@@ -166,6 +166,16 @@ const log = (s) => { lines.push(s); console.log(s); };
   const line7 = await run(`return app.workspace.getMostRecentLeaf().view.editor.getLine(6)`);
   log('设置里"标浅红"的快捷键：' + keyText + '；在"问题三"那一行按 ⌥2 后：' + line7);
   log(keyText.startsWith('⌥2') && line7 === '#### =={浅红}问题三==' ? '通过：荧光笔快捷键' : '没通过：荧光笔快捷键');
+  // 跨行标色：选中"答二"到"答三"（中间夹着已经标了浅红的标题"问题三"）→ 标暗红：每行分别包，标题的 #### 留在外面，原来的浅红换成暗红
+  const ml = await run(`const p = app.plugins.plugins['onenote-layout']; const e = app.workspace.getMostRecentLeaf().view.editor;
+    e.setSelection({ line: 4, ch: 0 }, { line: 7, ch: 2 }); p.setMarkColor(e, '暗红'); e.setCursor({ line: 12, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
+    return [4, 5, 6, 7].map((i) => e.getLine(i))`);
+  log('跨行标暗红后：' + JSON.stringify(ml));
+  log(JSON.stringify(ml) === JSON.stringify(['=={暗红}答二==', '', '#### =={暗红}问题三==', '=={暗红}答三==']) ? '通过：跨行标色' : '没通过：跨行标色');
+  const ed = await run(`const v = app.workspace.getMostRecentLeaf().view; const b = v.containerEl.querySelector('.cm-content').getBoundingClientRect(); return { x: b.left - 10, y: b.top, width: 520, height: 480 }`);
+  if (ed) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...ed, scale: 2 } }); fs.writeFileSync(`${out}/颜色-正文颜色.png`, Buffer.from(sh.result.data, 'base64')); }
+  const bgs = await run(`const v = app.workspace.getMostRecentLeaf().view; return [...v.containerEl.querySelectorAll('.cm-line')].slice(0, 13).map((l) => { const m = l.querySelector('[class*=onl-mark-]'); const h = l.querySelector('.cm-highlight'); return l.textContent.slice(0, 8) + ' 红底=' + (m ? getComputedStyle(m).backgroundColor : '') + ' 黄底=' + (h ? getComputedStyle(h).backgroundColor : ''); })`);
+  log('每行的底色：' + JSON.stringify(bgs));
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);
