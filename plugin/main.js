@@ -7043,7 +7043,9 @@ class FloatingOutline {
       }
       // 笔记的标题：**加粗**、==高亮== 照正文的样子画出来；PDF 的书签名字原样放
       const text = row.createDiv('fo-text');
-      if (this.isPdf) text.setText(node.h.heading); else headingInto(text, node.h.heading);
+      //   标题里的图片链接（![[paste-….png]]、![说明](图.png)）在目录里不显示，只在正文里
+      //   例："84_完全平方数 ![[paste-c6427ef….png]]" → 目录里是"84_完全平方数"
+      if (this.isPdf) text.setText(node.h.heading); else headingInto(text, node.h.heading.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim());
       row.onclick = () => this.jump(node);
       node.rowEl = row;
       row.toggleClass('is-marked', !!node.marked);

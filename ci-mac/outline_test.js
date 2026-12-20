@@ -45,7 +45,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   log('套到目录高亮上的 background 样式：' + JSON.stringify(await run(`const m = document.querySelector('.fo-text mark'); if (!m) return null; const out = [];
     for (const sh of document.styleSheets) { let rules; try { rules = sh.cssRules; } catch (e) { continue; } for (const r of rules) { if (r.selectorText && r.style && (r.style.background || r.style.backgroundColor) && m.matches(r.selectorText)) out.push(r.selectorText + ' { ' + (r.style.background || r.style.backgroundColor) + ' }'); } }
     return { 规则: out, 变量: getComputedStyle(m).getPropertyValue('--text-highlight-bg') }`)));
-  const want = ['策略 <strong>梯度</strong>', '讲 <mark>重要性采样</mark> 的一节', '<strong><mark>又粗又高亮</mark></strong> 和普通字', '没有格式的标题'];
+  const want = ['策略 <strong>梯度</strong>', '讲 <mark>重要性采样</mark> 的一节', '<strong><mark>又粗又高亮</mark></strong> 和普通字', '没有格式的标题', '84_完全平方数'];
   const ok = JSON.stringify(html) === JSON.stringify(want) && colors.目录高亮底色 && colors.目录高亮底色 === colors.正文高亮底色 && Number(colors.目录加粗字重) > Number(colors.目录普通字重);
   log(ok ? '通过：目录里加粗、高亮都画出来了，高亮和正文同一种颜色' : '没通过');
   execSync(`screencapture -x "${out}/目录-加粗高亮.png"`);
@@ -76,7 +76,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await clickAt('.fo-root .fo-level');
   const m2 = await shown(); await outlineShot('目录-点数字回到层级');
   log('点数字"1"后目录里看得见的标题：' + JSON.stringify(m2));
-  log(m2.length === 4 ? '通过：点数字回到按层级显示，4 个标题都在' : '没通过：点数字');
+  log(m2.length === 5 ? '通过：点数字回到按层级显示，5 个标题都在' : '没通过：点数字');
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);
