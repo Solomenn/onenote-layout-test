@@ -443,7 +443,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       // 用别的方式（比如左边文件列表）打开了一篇小节笔记 → 左边也打开 PDF；打开了普通笔记 → 关掉左边的 PDF
       if (file instanceof TFile && activeLeaf && !this.syncing) this.syncBookPane(activeLeaf, file);
       // 这一页在分区（或分区里的小节）里 → 记成当前选中的，并记成这个分区（或小节）上次打开的页
-      if (file instanceof TFile) {
+      //   正文盖着空白页、这次报的"打开"就是空白页底下原来那一页（你只是点了一下那个窗口）→ 不换：左栏、右栏留在空白页那个小节
+      //     以前会换成底下那一页所在的分区：空白页写着「你好」，右栏却列着别的分区的页
+      const underBlank = this.emptyHolder && activeLeaf === this.emptyLeaf && file === this.emptyFile;
+      if (file instanceof TFile && !underBlank) {
         const holder = this.holderOf(file);
         if (holder) {
           this.settings.lastPage[holder.path] = file.path;
