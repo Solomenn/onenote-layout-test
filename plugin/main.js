@@ -4109,6 +4109,24 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }, 10000);
   }
 
+  // 把 items（小节、分区文件夹）移走或合并走之前调用：run 是真正移动的那一步
+  //   items 里有你正开着的那一页、或者正文盖着的空白页（emptyHolder）在 items 里 → 和删除一样，先换到旁边的（nextAfterRemove），移完再打开要显示空白页的那个
+  //   都没有 → 只做 run
+  // 为什么：移走正开着的小节时，正文会跟着那一页到别的笔记本，左栏、右栏却还停在原来的分区，三处对不上
+  // 例：分区 A1 里有小节 a甲（开着 a甲 里的 p1）、a乙；把 a甲 拖到别的笔记本的分区 B1 → 先打开 a乙，再移；正文、左栏、右栏都在 A1/a乙
+  async leaveFirst(items, run) {
+    const active = this.app.workspace.getActiveFile();
+    const eh = this.emptyHolder;
+    const under = (x) => x && items.some((it) => x === it || x.path.startsWith(it.path + '/'));
+    let blank = null;
+    if (under(active)) blank = await this.nextAfterRemove(items, active);
+    else if (under(eh)) blank = await this.nextAfterRemove(items, eh);
+    const r = await run();
+    this.refresh();
+    if (blank) await this.openHolder(blank);
+    return r;
+  }
+
   // 删掉的东西里有你正开着的那一页（active）时，先换一页开着；在 trashWithUndo 里、真正删之前调用
   //   删的是页 → 右栏里它下面那一页（下面没有就上面那一页）；这个文件夹里不剩页了 → 返回这个文件夹，删完显示空白页
   //   删的是小节 → 旁边的小节（右边没有就左边）；一个小节都不剩 → 返回分区，删完显示空白页
@@ -4125,21 +4143,22 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (next) { await this.openPage(next); return null; }
       return it.parent;
     }
+    // 换到的那个小节或分区一页都没有 → 现在不开，返回它：删完（或移完）再打开它，显示空白页
+    //   为什么不现在开：正开着的那一页马上要被删掉，现在盖上的空白页，删完会跟着那个窗口一起变成 Obsidian 的空标签页
+    const go = async (holder) => { if (!holder) return null; if (this.shownPages(holder).length) { await this.openHolder(holder); return null; } return holder; };
     if (it instanceof TFolder && it.parent === this.root() && this.notebooks().includes(it)) {
       const tab = this.navTabOf(it);
       const next = pick(this.shownNotebooks().filter((n) => n === it || this.navTabOf(n) === tab), it);
       const first = next && this.shownSections(next)[0];
-      if (first) await this.openSection(first);
-      return null;
+      return first ? go(this.holderFor(first)) : null;
     }
     if (this.isSub(it)) {
       const next = pick(this.shownSubs(it.parent), it);
-      if (next) { await this.openHolder(next); return null; }
-      return it.parent;
+      return next ? go(next) : it.parent;
     }
     if (this.isSection(it) && !this.isNotebookItself(it)) {
       const next = pick(this.shownSections(it.parent), it);
-      if (next) await this.openSection(next);
+      return next ? go(this.holderFor(next)) : null;
     }
     return null;
   }
@@ -4166,11 +4185,14 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 把小节 sub 移进分区 to；to 原来散落着页（没有小节）→ 移完 fixLoose 把这些页放进一个和 to 同名的新小节（sub 是空的时放进 sub）
   //   移的这段时间里 to 记进 _fixing：标签栏这时重画到 to 也不会先把这些页放进 sub（见 fixLoose）
+  //   移的是正开着的小节（或正盖着它的空白页）→ 先换到旁边的小节（leaveFirst），正文、左栏、右栏都留在原来的分区
   async moveSubTo(sub, to) {
-    this._fixing = this._fixing || new Set();
-    this._fixing.add(to.path);
-    try { await this.moveInto(sub, to); } finally { this._fixing.delete(to.path); }
-    await this.fixLoose(to, true);
+    await this.leaveFirst([sub], async () => {
+      this._fixing = this._fixing || new Set();
+      this._fixing.add(to.path);
+      try { await this.moveInto(sub, to); } finally { this._fixing.delete(to.path); }
+      await this.fixLoose(to, true);
+    });
   }
 
   // 页要放进 folder 时，实际放进哪个文件夹（新建页、拖页、移动页都先问它）：页只放在最里面那一层
@@ -4634,7 +4656,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // from 是笔记本文件夹自己那个分区时，只移页，不删文件夹（它下面的子文件夹是别的分区，不能搬）
   //   to 里有小节 → from 的页放进 to 当前选中的小节（holderFor），不直接放在 to 里
   //   搬完 to 里既有小节、又有散落的页（to 原来没有小节、from 带来了小节）→ fixLoose 把 to 自己的散落页放进空小节或和 to 同名的新小节
+  //   合并走的是正开着的分区（或正盖着它的空白页）→ 先换到旁边的分区（leaveFirst）
   async mergeSection(from, to) {
+    return this.leaveFirst(this.isNotebookItself(from) ? this.nbLoose(from) : [from], () => this.mergeSectionNow(from, to));
+  }
+  async mergeSectionNow(from, to) {
     const pageTo = this.shownSubs(to).length ? this.holderFor(to) : to;
     // 搬的这段时间里 to 记进 _fixing：标签栏这时重画到 to 也不会先把 to 的散落页放进搬来的小节（见 fixLoose）
     this._fixing = this._fixing || new Set();
@@ -4838,8 +4864,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       });
     }
     // 笔记本文件夹自己那个分区（笔记本里直接放着页）→ 先在笔记本里转成一个同名的普通分区，再把它移到选的笔记本
-    else if (own) add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.moveInto(folder, t); await this.fixNbLoose(t); this.refresh(); }));
-    else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { await this.moveInto(item, t); await this.fixNbLoose(t); }));
+    else if (own) add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.leaveFirst([folder], async () => { await this.moveInto(folder, t); await this.fixNbLoose(t); }); }));
+    else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.leaveFirst([item], async () => { await this.moveInto(item, t); await this.fixNbLoose(t); })));
     else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把小节"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
     else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
     if (kind === 'page') add('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
@@ -4912,7 +4938,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 把小节 sub 里的页全部移进 to（分区或小节），然后删掉已经空了的 sub 文件夹
+  //   合并走的是正开着的小节（或正盖着它的空白页）→ 先换到旁边的小节（leaveFirst）
   async mergeSub(sub, to) {
+    return this.leaveFirst([sub], () => this.mergeSubNow(sub, to));
+  }
+  async mergeSubNow(sub, to) {
     for (const page of this.pages(sub)) await this.moveInto(page, to);
     const left = await this.app.vault.adapter.list(sub.path);
     if (left.files.length === 0 && left.folders.length === 0) await this.app.vault.delete(sub, true);
@@ -5157,13 +5187,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (sec.parent === nb) return { mark, run: place };
       return {
         mark,
-        run: async () => {
+        run: () => this.leaveFirst([sec], async () => {
           const newPath = await this.moveInto(sec, nb);
           if (!newPath) return;
           const moved = this.app.vault.getAbstractFileByPath(newPath);
           this.reorderFolders(nb, moved, own ? null : target, mark === 'after');
           await this.fixNbLoose(nb);
-        },
+        }),
       };
     }
     return null;
@@ -5199,7 +5229,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 拖的是分区，或者标签栏上的小节 → 移进这个笔记本，成为它的一个分区；这个笔记本原来直接放着页 → 这些页搬进同名的真分区（fixNbLoose）
     if (drag.kind === 'section' || drag.kind === 'sub') {
       if (drag.item.parent === target) return null;
-      return { mark: 'into', run: async () => { await this.moveInto(drag.item, target); await this.fixNbLoose(target); } };
+      return { mark: 'into', run: () => this.leaveFirst([drag.item], async () => { await this.moveInto(drag.item, target); await this.fixNbLoose(target); }) };
     }
     // 拖的是笔记本、放到另一个笔记本的上半或下半：调整顺序，放到它前面或后面
     //   两个笔记本不在同一个书架上 → 拖的笔记本也换到目标所在的书架（目标不在书架上 → 拖的也拿下书架）
