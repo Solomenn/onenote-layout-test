@@ -64,6 +64,9 @@ const log = (s) => { lines.push(s); console.log(s); };
   const esc = async () => { await key('Escape', 'Escape', 27); await sleep(300); };
   const kids = (path) => run(`const f = app.vault.getAbstractFileByPath(${JSON.stringify(path)}); return f ? f.children.map((c) => c.name).sort() : null`);
 
+  await run(`app.workspace.rightSplit.expand(); app.workspace.leftSplit.expand(); return 1`);
+  await sleep(800);
+  log('系统菜单：' + JSON.stringify(await run(`return app.vault.getConfig('nativeMenus')`)));
   // 1. 正开着"第二章"的页；右键左栏里的笔记本"测试笔记本"→ 新建页 → 应该建在"第二章"里（以前会建到"第一章"）
   await run(`${P} p.settings.collapsed['${NB}'] = false; await p.openPage(app.vault.getAbstractFileByPath('${NB}/第二章/第二章的页.md')); return 1`);
   await sleep(2500);

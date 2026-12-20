@@ -12,6 +12,8 @@ N="$V/笔记本/测试笔记本"
 rm -rf "$V"; mkdir -p "$V/.obsidian/plugins" "$N/第一章/甲" "$N/第一章/乙" "$N/第二章" "$V/笔记本/乙本/乙一" "$V/笔记本/丙本"
 cp -R "$REPO/plugin" "$V/.obsidian/plugins/onenote-layout"
 echo '["onenote-layout"]' > "$V/.obsidian/community-plugins.json"
+# 测试库里关掉"系统菜单"：Mac 上 Obsidian 默认用系统自带的菜单，网页里读不到菜单项；只改测试库
+echo '{"nativeMenus": false}' > "$V/.obsidian/app.json"
 printf '# 甲的页\n' > "$N/第一章/甲/甲的页.md"; printf '# 乙的页\n' > "$N/第一章/乙/乙的页.md"
 printf '# 第二章的页\n' > "$N/第二章/第二章的页.md"
 printf '# 乙一的页\n' > "$V/笔记本/乙本/乙一/乙一的页.md"; printf '# 丙散页\n' > "$V/笔记本/丙本/丙散页.md"
