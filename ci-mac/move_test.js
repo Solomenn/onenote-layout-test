@@ -87,6 +87,13 @@ const log = (s) => { lines.push(s); console.log(s); };
   shot('3-多选'); await press(blank, 1);
   const s5b = await run(`return document.querySelectorAll('.onl-page-item.is-selected').length`);
   check('3. 多选两页后单击右栏空白处：取消多选', s5a >= 2 && s5b === 0, { 点之前选中: s5a, 点之后选中: s5b });
+  // 4. 小节"丙"里只有一页"丙的页"，正开着它；把它移到笔记本"乙本"→ 正文换成"「丙」里还没有页"，标签栏照常显示，选中"丙"
+  await run(`${P} await app.vault.createFolder('${NB}/第一章/丙'); const f = await app.vault.create('${NB}/第一章/丙/丙的页.md', '# 丙的页'); await p.openPage(f); return 1`); await sleep(2000);
+  await run(`${P} await p.moveMany([${F(NB + '/第一章/丙/丙的页.md')}], ${F('笔记本/乙本')}); return 1`); await sleep(2500);
+  const s4 = await run(`${P} const tabs = [...document.querySelectorAll('.workspace-leaf.mod-active .onl-tab, .onl-tab')].filter((x) => x.offsetParent).map((x) => x.textContent.trim() + (x.classList.contains('is-active') || x.classList.contains('is-selected') ? '(选中)' : ''));
+    return { 空白页: !!document.querySelector('.onl-blank-cover'), 空白页的字: document.querySelector('.onl-blank-cover')?.textContent.trim().slice(0, 30), 标签: tabs, 当前: p.settings.currentSection, 丙的页在: app.vault.getAbstractFileByPath('笔记本/乙本/丙的页.md') ? '乙本' : (app.vault.getFiles().find((x) => x.basename === '丙的页') || {}).path }`);
+  shot('4-移走小节里最后一页');
+  check('4. 移走正开着的、小节里最后一页：正文是"「丙」里还没有页"，标签栏照常显示', s4.空白页 && /丙/.test(s4.空白页的字 || '') && s4.标签.length >= 2, s4);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
   fs.writeFileSync(`${out}/移动-结果.txt`, lines.join('\n') + '\n');

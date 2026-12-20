@@ -4252,9 +4252,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (pg.parent === target) continue;
       if (await this.moveInto(pg, target)) n++;
     }
+    // 移走的有正开着的那一页（src 是它原来所在的文件夹）：
+    //   原来那里还剩别的页 → 打开它后面那一页（没有后面的 → 最后一页）
+    //   原来那里空了 → 打开这个空的小节（或分区）：标签栏照常列出这个分区的小节，正文是"「X」里还没有页"的空白页（openHolder）
+    //     以前什么都不做：正文还开着移走的那一页（它已经在别的笔记本里，标签栏就不出来），右栏列着空了的小节
+    //     → 看上去原来笔记本里的页全没了
+    // 例：分区"leetcode硬背诵"的小节"test"里只有"大模型-手写代码"，把它移到别的笔记本 → 正文是"「test」里还没有页"，标签栏上 hot20题目、hot100一句话留档…都在
     if (src) {
-      if (this.holderOf(active) === src) this.setCurrent(src);
       if (next) await this.openPage(next);
+      else await this.openHolder(src);
     }
     if (n > 1) new Notice(`已把 ${n} 页移到"${target.name}"`);
     this.refresh();
