@@ -80,7 +80,7 @@ const log = (s) => { lines.push(s); console.log(s); };
     log('右键页的菜单：' + JSON.stringify(items));
     shot('1-右键页');
     const moreR = await at(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '更多')`);
-    if (moreR) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: moreR.x, y: moreR.y }); await sleep(900); }
+    if (moreR) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: moreR.x - 20, y: moreR.y }); await sleep(300); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: moreR.x, y: moreR.y }); await sleep(1500); if ((await run(`return document.querySelectorAll('.menu').length`)) < 2) await press(moreR, 1); await sleep(900); }
     const sub = await run(`const ms = [...document.querySelectorAll('.menu')]; return ms.length > 1 ? [...ms[ms.length - 1].querySelectorAll('.menu-item')].map((x) => x.textContent.trim()) : []`);
     log('"更多"里：' + JSON.stringify(sub));
     shot('1-更多');
