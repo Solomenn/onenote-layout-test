@@ -1622,3 +1622,8 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-key-erase svg { width: 14px; height: 14px; }
 .onl-key-field { min-width: 150px; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 6px; text-align: center; cursor: pointer; color: var(--text-muted); font-size: 13px; }
 .onl-key-field.is-recording { border-color: #1a6fd6; color: #1a6fd6; }
+
+/* 正文右键菜单里"标记颜色"那一行：一排色块 + 橡皮，代替文字 */
+.onl-menu-swatches { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.onl-menu-swatches .onl-markpal-dot { width: 18px; height: 18px; }
+.onl-menu-swatches .onl-markpal-erase { width: 20px; height: 20px; }

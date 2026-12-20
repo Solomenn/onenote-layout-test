@@ -130,7 +130,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   log(JSON.stringify(r5) === '["黄","浅红","深红","暗红","去掉标记"]' && line5 === '#### ==问题三==' ? '通过：右键色块面板' : '没通过：右键色块面板');
   // 正文右键菜单里关掉的项不显示：设置里关掉"Cut"（测试机上 Obsidian 是英文，"剪切"叫 Cut）→ 在正文里右键，菜单里没有 Cut，有"标记颜色"
   await run(`const p = app.plugins.plugins['onenote-layout']; p.settings.editorMenuHidden = ['Cut']; return 1`);
-  const rc = await run(`const v = app.workspace.getMostRecentLeaf().view; const l = [...v.containerEl.querySelectorAll('.cm-line')].find((x) => x.textContent.includes('答二')); const b = l.getBoundingClientRect(); return { x: b.left + 10, y: b.top + b.height / 2 }`);
+  const rc = await run(`const v = app.workspace.getMostRecentLeaf().view; v.editor.setCursor({ line: 3, ch: 3 }); const l = [...v.containerEl.querySelectorAll('.cm-line')].find((x) => x.textContent.includes('问题二')); const b = l.getBoundingClientRect(); return { x: b.left + 60, y: b.top + b.height / 2 }`);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rc.x, y: rc.y });
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rc.x, y: rc.y, button: 'right', buttons: 2, clickCount: 1 });
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rc.x, y: rc.y, button: 'right', buttons: 0, clickCount: 1 });
@@ -139,7 +139,15 @@ const log = (s) => { lines.push(s); console.log(s); };
   execSync(`screencapture -x "${out}/颜色-正文右键.png"`);
   const seen6 = await run(`return app.plugins.plugins['onenote-layout'].settings.editorMenuSeen`);
   log('正文右键菜单：' + JSON.stringify(items6) + '；记下的项：' + JSON.stringify(seen6));
-  log(!items6.includes('Cut') && items6.includes('标记颜色') && seen6.includes('Cut') ? '通过：关掉的项不显示，设置里能列出它' : '没通过：右键菜单开关');
+  const sw6 = await run(`return [...document.querySelectorAll('.menu .onl-menu-swatches > div')].map((x) => x.getAttribute('aria-label'))`);
+  log('右键菜单里的色块：' + JSON.stringify(sw6));
+  log(!items6.includes('Cut') && JSON.stringify(sw6) === '["黄","浅红","深红","暗红","去掉标记"]' && seen6.includes('Cut') ? '通过：关掉的项不显示、设置里能列出它；Mac 默认系统菜单时，正文右键也是带色块的菜单' : '没通过：右键菜单开关、色块');
+  const dotAt = await run(`const d = document.querySelector('.menu .onl-menu-swatches .onl-markpal-深红'); if (!d) return null; const b = d.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }`);
+  if (dotAt) await clickAt2(dotAt);
+  await sleep(600);
+  const line3 = await run(`return app.workspace.getMostRecentLeaf().view.editor.getLine(3)`);
+  log('点右键菜单里的"深红"后这一行：' + line3 + '；菜单还开着：' + (await run(`return !!document.querySelector('.menu')`)));
+  log(line3 === '#### =={深红}问题二==' ? '通过：右键菜单里点色块标色' : '没通过：右键菜单里点色块');
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   // 荧光笔快捷键：插件设置里点"标浅红"那一行的框，按 ⌥2 → 记下；回到正文，光标在"问题三"那一行，按 ⌥2 → 变成 =={浅红}问题三==
   await run(`app.setting.open(); return 1`); await sleep(1200);

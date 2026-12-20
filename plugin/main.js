@@ -396,10 +396,31 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       menu._onlEditor = true;
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
-      // 标记颜色 → 在右键的地方弹出一排色块（黄、浅红、深红、暗红）和一块橡皮（去掉标记），点哪个标哪个（setMarkColor）
-      //   为什么不做成二级菜单：Mac 上右键菜单是系统菜单，只能放文字，放不了色块
+      // 标记颜色：右键菜单里这一行直接是一排色块（黄、浅红、深红、暗红）和一块橡皮（去掉标记），点哪个标哪个（setMarkColor）
+      //   Mac 上右键菜单默认是系统菜单，只能放文字 → 正文的右键菜单改用 Obsidian 自己画的菜单（setUseNativeMenu(false)），色块才放得进去
+      //   这个版本的 Obsidian 没有 setUseNativeMenu → 这一行是文字"标记颜色"，点了在右键的地方弹出色块面板（markPalette）
       menu._onlEditor = true;
-      menu.addItem((i) => { i.setTitle('标记颜色').setIcon('highlighter').onClick(() => this.markPalette(this._ctxAt || null, { onPick: (c) => this.setMarkColor(editor, c) })); i._onlKey = '标记颜色'; });
+      if (typeof menu.setUseNativeMenu === 'function') menu.setUseNativeMenu(false);
+      menu.addItem((i) => {
+        i._onlKey = '标记颜色';
+        i.setIcon('highlighter').setTitle('标记颜色');
+        if (typeof menu.setUseNativeMenu !== 'function' || !i.titleEl) {
+          i.onClick(() => this.markPalette(this._ctxAt || null, { onPick: (c) => this.setMarkColor(editor, c) }));
+          return;
+        }
+        i.titleEl.empty();
+        const row = i.titleEl.createDiv('onl-menu-swatches');
+        const pick = (c) => (e) => { e.preventDefault(); e.stopPropagation(); menu.hide(); this.setMarkColor(editor, c); };
+        for (const c of ['黄'].concat(MARK_COLORS)) {
+          const d = row.createDiv({ cls: 'onl-markpal-dot onl-markpal-' + c, attr: { 'aria-label': c } });
+          d.addEventListener('click', pick(c));
+        }
+        const er = row.createDiv({ cls: 'onl-markpal-erase', attr: { 'aria-label': '去掉标记' } });
+        setIcon(er, 'eraser');
+        er.addEventListener('click', pick(null));
+        // 点这一行色块以外的地方：什么都不做（菜单照常关掉）
+        i.onClick(() => {});
+      });
       // 笔记正文里右键（主窗口、便笺都是）→ 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这篇笔记所在的文件夹、选中它的 .md 文件
       if (view && view.file && Platform.isDesktopApp) {
         menu.addItem((i) => i.setTitle(Platform.isMacOS ? '在访达中显示' : '在资源管理器中显示').setIcon('folder-open').onClick(() => this.showInSystem(view.file)));
