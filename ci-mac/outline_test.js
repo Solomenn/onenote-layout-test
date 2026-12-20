@@ -142,7 +142,8 @@ const log = (s) => { lines.push(s); console.log(s); };
   log(!items6.includes('Cut') && items6.includes('标记颜色') && seen6.includes('Cut') ? '通过：关掉的项不显示，设置里能列出它' : '没通过：右键菜单开关');
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   // 荧光笔快捷键：插件设置里点"标浅红"那一行的框，按 ⌥2 → 记下；回到正文，光标在"问题三"那一行，按 ⌥2 → 变成 =={浅红}问题三==
-  await run(`app.setting.open(); app.setting.openTabById('onenote-layout'); return 1`); await sleep(1500);
+  await run(`app.setting.open(); return 1`); await sleep(1200);
+  await run(`app.setting.openTabById('onenote-layout'); return 1`); await sleep(1500);
   log('设置页里的行：' + JSON.stringify(await run(`let err = null; try { app.setting.activeTab.display(); } catch (e) { err = e.stack.slice(0, 600); } return { 报错: err, 标签页: app.setting.activeTab && app.setting.activeTab.id, 行: [...app.setting.activeTab.containerEl.querySelectorAll('.setting-item-name')].map((x) => x.textContent).slice(0, 40) }`)));
   const fieldAt = await run(`const s = [...document.querySelectorAll('.setting-item')].find((x) => x.querySelector('.setting-item-name') && x.querySelector('.setting-item-name').textContent.includes('标浅红')); const f = s && s.querySelector('.onl-key-field'); if (!f) return null; f.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); const b = f.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }`);
   await clickAt2(fieldAt);
