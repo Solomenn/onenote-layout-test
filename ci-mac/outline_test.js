@@ -52,6 +52,25 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 目录那一块放大截一张
   const r = await run(`const e = document.querySelector('.workspace-leaf.mod-active .onl-outline') || document.querySelector('.onl-outline'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }`);
   if (r) { const shot = await send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 2 } }); fs.writeFileSync(`${out}/目录-放大.png`, Buffer.from(shot.result.data, 'base64')); }
+  // 荧光笔按钮：用鼠标点 → 目录只剩带 ==标黄== 的两个标题；再点数字"1" → 回到按层级显示
+  const clickAt = async (sel) => {
+    const b = await run(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, 看得见: r.width > 0 }`);
+    if (!b || !b.看得见) return b;
+    for (const [type, buttons] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 0]]) await send('Input.dispatchMouseEvent', { type, x: b.x, y: b.y, button: 'left', buttons, clickCount: 1 });
+    await sleep(700);
+    return b;
+  };
+  const shown = () => run(`return [...document.querySelectorAll('.fo-root .fo-item')].filter((x) => x.offsetParent).map((x) => x.textContent.trim())`);
+  const outlineShot = async (name) => { const r2 = await run(`const e = document.querySelector('.fo-root .fo-panel'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }`); if (r2) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...r2, scale: 2 } }); fs.writeFileSync(`${out}/${name}.png`, Buffer.from(sh.result.data, 'base64')); } };
+  const btn = await clickAt('.fo-root .fo-markonly');
+  const m1 = await shown(); await outlineShot('目录-只显示标黄');
+  log('点荧光笔后目录里看得见的标题：' + JSON.stringify(m1));
+  const ok2 = !!(btn && btn.看得见) && JSON.stringify(m1) === JSON.stringify(['讲 重要性采样 的一节', '又粗又高亮 和普通字']);
+  log(ok2 ? '通过：点荧光笔只剩标黄的两个标题' : '没通过：点荧光笔' + JSON.stringify(btn));
+  await clickAt('.fo-root .fo-level');
+  const m2 = await shown(); await outlineShot('目录-点数字回到层级');
+  log('点数字"1"后目录里看得见的标题：' + JSON.stringify(m2));
+  log(m2.length === 4 ? '通过：点数字回到按层级显示，4 个标题都在' : '没通过：点数字');
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);

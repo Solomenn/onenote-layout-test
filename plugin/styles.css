@@ -632,6 +632,19 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 .fo-kids-inner { overflow: hidden; min-height: 0; padding-left: 14px; }
 .fo-kids.is-collapsed { grid-template-rows: 0fr; opacity: 0; }
 
+/* 荧光笔按钮（目录顶上数字后面）：这篇笔记有带 ==标黄== 的标题才出现；点亮时紫色 */
+.fo-markonly { display: none; flex: none; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 4px; cursor: pointer; color: var(--text-faint); }
+.fo-markonly.is-shown { display: flex; }
+.fo-markonly:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.fo-markonly.is-on { color: #7719aa; background: rgba(119, 25, 170, 0.1); }
+.fo-markonly svg { width: 15px; height: 15px; }
+/* 只显示标黄的标题：别的标题行、横线都藏起来；子标题全部摊开、不缩进；不显示展开收起的箭头 */
+.fo-root.fo-mark-only .fo-item:not(.is-marked),
+.fo-root.fo-mark-only .fo-bar:not(.is-marked) { display: none; }
+.fo-root.fo-mark-only .fo-kids { grid-template-rows: 1fr; opacity: 1; }
+.fo-root.fo-mark-only .fo-kids-inner { padding-left: 0; }
+.fo-root.fo-mark-only .fo-arrow { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .fo-bar, .fo-panel, .fo-strip, .fo-item, .fo-arrow svg, .fo-kids, .fo-pin { transition: none !important; }
 }

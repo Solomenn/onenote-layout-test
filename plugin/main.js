@@ -105,6 +105,7 @@ const DEFAULT_SETTINGS = {
   topBarV: 0,          // 把"窗口最上面那一行"强制改成一直显示到了第几次：小于 2 → 插件加载时改成 'always' 并记成 2；等于 2 → 以后照你在设置里选的
   hidden: { notebook: {}, section: {}, page: {} }, // 右键隐藏掉的笔记本、分区、页：路径 → true；在设置页里可以找回来
   outlineEnabled: true, // 悬浮目录开不开
+  outlineMarkOnly: false, // 悬浮目录只列出带 ==标黄== 的标题（目录顶上荧光笔按钮点亮）；点任何一个数字按钮 → 变回 false，按层级显示
   outlineLevel: 3,      // 悬浮目录默认展开到第几级：比它浅的标题下面的子标题都显示
   outlineAuto: true,    // 悬浮目录读到哪一节自动展开那一节
   outlinePinned: false, // 悬浮目录的图钉：true 表示一直展开着
@@ -6649,6 +6650,13 @@ class FloatingOutline {
     // 面板顶上左边：一排数字按钮（这篇笔记里有哪几级标题就列哪几个），点几就展开到第几级
     // 数字后面的"设为默认"按钮：选的级别和默认级别不一样时才出现，点了把这一级存成默认
     this.levelsEl = head.createDiv('fo-levels');
+    // 数字后面的荧光笔按钮：这篇笔记有带 ==标黄== 的标题才出现（PDF 的目录没有）
+    //   点亮 → 目录只列出带标黄的标题，排成一列、不缩进、没有展开收起；横线也只留这些标题的
+    //   再点一下、或者点任何一个数字 → 回到按层级显示
+    //   选的是哪种存进设置的 outlineMarkOnly，所有笔记的目录都跟着变
+    this.markBtn = head.createDiv({ cls: 'fo-markonly', attr: { 'aria-label': '只显示标黄的标题' } });
+    setIcon(this.markBtn, 'highlighter');
+    this.markBtn.onclick = () => this.setMarkOnly(!this.plugin.settings.outlineMarkOnly);
     this.defaultBtn = head.createDiv({ cls: 'fo-setdefault', attr: { 'aria-label': '设为默认级别' } });
     setIcon(this.defaultBtn, 'bookmark-check');
     this.defaultBtn.onclick = () => {
@@ -6997,6 +7005,9 @@ class FloatingOutline {
   // 收起一个标题 = 给它的 .fo-kids 加 is-collapsed，高度过渡到 0
   buildDom() {
     this.root.toggleClass('is-empty', this.nodes.length === 0);
+    // 标题里有没有 ==标黄==：有 → marked（荧光笔按钮点亮时只列出这些）
+    for (const n of this.nodes) n.marked = !this.isPdf && /==[^=]+?==/.test(n.h.heading);
+    this.markBtn.toggleClass('is-shown', this.nodes.some((n) => n.marked));
     this.strip.empty();
     this.list.empty();
     this.levelsEl.empty();
@@ -7015,6 +7026,7 @@ class FloatingOutline {
       node.barEl = this.strip.createDiv('fo-bar');
       node.barEl.style.width = `${Math.max(8, 22 - (node.level - minLevel) * 4)}px`;
       node.barEl.onclick = () => this.jump(node);
+      node.barEl.toggleClass('is-marked', !!node.marked);
     }
 
     const add = (node, box) => {
@@ -7034,6 +7046,7 @@ class FloatingOutline {
       if (this.isPdf) text.setText(node.h.heading); else headingInto(text, node.h.heading);
       row.onclick = () => this.jump(node);
       node.rowEl = row;
+      row.toggleClass('is-marked', !!node.marked);
       if (this.flashKey === node.key) {
         row.addClass('fo-flash');
         setTimeout(() => row.removeClass('fo-flash'), 900);
@@ -7142,18 +7155,29 @@ class FloatingOutline {
 
   // 点了面板顶上的数字 n：展开到第 n 级，清掉用箭头手动展开收起的状态，并记住这篇笔记选的是第 n 级
   setLevel(n) {
+    if (this.plugin.settings.outlineMarkOnly) { this.setMarkOnly(false); }
     this.level = n;
     this.manual.clear();
     if (this.file) this.plugin.outlineLevels.set(this.file.path, n);
     this.applyState();
   }
 
+  // 荧光笔按钮：on 为 true → 只列出带 ==标黄== 的标题；false → 按层级显示。存进设置，所有笔记的目录一起重画状态
+  setMarkOnly(on) {
+    this.plugin.settings.outlineMarkOnly = on;
+    this.plugin.save();
+    for (const o of this.plugin.outlines.values()) o.applyState();
+  }
+
   // 按当前状态改 class：哪些子标题收着、哪条横线藏起来、哪个是你正在读的
   applyState() {
+    const markOnly = !!this.plugin.settings.outlineMarkOnly && !this.isPdf && this.nodes.some((n) => n.marked);
+    this.root.toggleClass('fo-mark-only', markOnly);
+    this.markBtn.toggleClass('is-on', markOnly);
     this.root.toggleClass('is-open', this.root.hasClass('is-open') || this.plugin.settings.outlinePinned);
     this.pin.toggleClass('is-on', this.plugin.settings.outlinePinned);
     const lv = this.effectiveLevel();
-    this.levelsEl.querySelectorAll('.fo-level').forEach((b) => b.toggleClass('is-on', Number(b.dataset.level) === lv));
+    this.levelsEl.querySelectorAll('.fo-level').forEach((b) => b.toggleClass('is-on', !markOnly && Number(b.dataset.level) === lv));
     this.defaultBtn.toggleClass('is-shown', !!this.level && this.level !== this.plugin.settings.outlineLevel);
     this.pin.setAttr('aria-label', this.plugin.settings.outlinePinned ? '取消固定' : '固定');
     for (const node of this.nodes) {
@@ -7163,8 +7187,9 @@ class FloatingOutline {
         node.rowEl.toggleClass('is-folded', !expanded);
       }
       // 横线：它所有的上级标题都展开着才显示
+      //   只显示标黄的标题时：带标黄的横线都显示，不管上级收没收起
       let shown = true;
-      for (let n = node.parent; n; n = n.parent) if (!this.isExpanded(n)) { shown = false; break; }
+      if (!markOnly) for (let n = node.parent; n; n = n.parent) if (!this.isExpanded(n)) { shown = false; break; }
       node.barEl.toggleClass('is-hidden', !shown);
       node.barEl.toggleClass('is-current', node === this.current);
       node.rowEl.toggleClass('is-current', node === this.current);
