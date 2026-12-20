@@ -54,7 +54,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 启动 3 秒后插件会清理以前留下的散落页；再多等几秒
   await sleep(4000);
   const k1 = { Clippings: await kids('Clippings'), 'Clippings/Clippings': await kids('Clippings/Clippings'), 你: await kids('Clippings/Clippings/你') };
-  check('1. 启动后：分区"Clippings"里散落的 3 篇、笔记本最外层的"旧剪藏"都搬进了小节"你"，没有多出分区"Clippings 2"', JSON.stringify(k1.Clippings) === '["Clippings"]' && JSON.stringify(k1['Clippings/Clippings']) === '["你"]' && k1.你 && k1.你.length === 4, k1);
+  check('1. 启动后：分区"Clippings"里散落的 3 篇、笔记本最外层的"旧剪藏"都搬进了小节"你"，_回收站.md 留在最外层，没有多出分区"Clippings 2"', JSON.stringify(k1.Clippings) === '["Clippings","_回收站.md"]' && JSON.stringify(k1['Clippings/Clippings']) === '["你"]' && k1.你 && k1.你.length === 4, k1);
   // 先开着"Solomen"里的"95%"那一页
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('Solomen/95%代码有效性/95%和5%有效代码和工程性.md')); return 1`);
   await sleep(2500);
@@ -71,7 +71,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 4. Obsidian 开着时，网页剪藏把新文章存进 Clippings 文件夹（笔记本最外层）→ 1.5 秒后进了"你"
   await run(`await app.vault.create('Clippings/新剪藏.md', '# 新剪藏'); return 1`); await sleep(3500);
   const k4 = { Clippings: await kids('Clippings'), 你: await kids('Clippings/Clippings/你') };
-  check('4. 开着时新文章存进笔记本最外层：自动进了"你"', JSON.stringify(k4.Clippings) === '["Clippings"]' && (k4.你 || []).includes('新剪藏.md'), k4);
+  check('4. 开着时新文章存进笔记本最外层：自动进了"你"', JSON.stringify(k4.Clippings) === '["Clippings","_回收站.md"]' && (k4.你 || []).includes('新剪藏.md'), k4);
   // 5. 新文章存进分区"Clippings"里（不在小节里）→ 也进了"你"
   await run(`await app.vault.create('Clippings/Clippings/新剪藏二.md', '# 新剪藏二'); return 1`); await sleep(3500);
   const k5 = { 'Clippings/Clippings': await kids('Clippings/Clippings'), 你: await kids('Clippings/Clippings/你') };

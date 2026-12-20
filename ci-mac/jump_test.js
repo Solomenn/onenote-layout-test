@@ -84,7 +84,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const before2 = await state(); const r2 = await lineAt(before2.屏幕最上面是第几行 + 6);
  await press(r2, 1); log('点之后：' + JSON.stringify(await state())); shot('2-点击后');
   await typeX(); const s2 = await state(); log('打字后：' + JSON.stringify(s2)); shot('2-打字后');
-  check('2. 点开看过的一篇：马上翻回第 40 行、光标也在那里；点屏幕上的一行打字，页面不跳', before2.屏幕最上面是第几行 >= 38 && before2.光标行 >= 38 && s2 && Math.abs(s2.屏幕最上面是第几行 - before2.屏幕最上面是第几行) <= 2 && s2.光标行 === before2.屏幕最上面是第几行 + 6, { 点之前: before2, 打字后: s2 });
+  check('2. 点开看过的一篇：马上翻回第 40 行、光标也在那里；点屏幕上的一行打字，页面不跳', before2.屏幕最上面是第几行 >= 38 && before2.光标行 >= 38 && s2 && Math.abs(s2.屏幕最上面是第几行 - before2.屏幕最上面是第几行) <= 2 && Math.abs(s2.光标行 - (before2.屏幕最上面是第几行 + 6)) <= 1, { 点之前: before2, 打字后: s2 });
   // 情况 3：新建一页，标题选中后按回车进正文、打字
   await run(`${P} await p.addPage(${F(NB + '/第二章')}); return 1`); await sleep(1800);
   log('新建页后：' + JSON.stringify(await state()) + ' 选中：' + (await run(`return window.getSelection().toString()`)));

@@ -3738,7 +3738,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 返回搬了几页；没有散落的页 → 0，什么都不动
   async absorbLoose(section, sub) {
     const st = this.settings;
-    const loose = this.pages(section).filter((f) => !this.isBookPdf(f));
+    const loose = this.pages(section).filter((f) => !this.isBookPdf(f) && !this.staysPut(f));
     if (!loose.length) return 0;
     const last = this.app.vault.getAbstractFileByPath(st.lastPage[section.path] || '');
     const had = this.pages(sub);
@@ -3770,7 +3770,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this._fixing = this._fixing || new Set();
     if (this._fixing.has(section.path)) return;
     const subs = this.shownSubs(section);
-    if (!subs.length || !this.pages(section).some((f) => !this.isBookPdf(f))) return;
+    if (!subs.length || !this.pages(section).some((f) => !this.isBookPdf(f) && !this.staysPut(f))) return;
     this._fixing.add(section.path);
     try {
       const empty = subs.filter((sub) => !this.pages(sub).length);
@@ -4191,7 +4191,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   async routeLoose(f) {
     if (!this.app.vault.getAbstractFileByPath(f.path)) return;
     const dir = f.parent;
-    if (!this.isSection(dir) || this.isBookPdf(f) || this.isBookPage(f)) return;
+    if (!this.isSection(dir) || this.isBookPdf(f) || this.isBookPage(f) || this.staysPut(f)) return;
     if (this._fixing && this._fixing.has(dir.path)) return;
     let to = null;
     if (this.isNotebookItself(dir)) {
@@ -4302,8 +4302,14 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   不算：导入的书、论文（笔记本里有 onl-outline.json）—— 这种笔记本最外层本来就放着原书 PDF 和书页，整个不动，返回空的
   nbLoose(nb) {
     if (this.outlineOf(nb)) return [];
-    return this.pages(nb).filter((f) => !this.isBookPdf(f) && !this.isBookPage(f));
+    return this.pages(nb).filter((f) => !this.isBookPdf(f) && !this.isBookPage(f) && !this.staysPut(f));
   }
+
+  // 插件自己从不挪的文件：Anki 同步程序（anki-craft 的 Anki同步软件/anki_obsidian_sync.py）的回收站 _回收站.md
+  //   为什么：同步程序把 Anki 里删掉的卡片写进同步文件夹最外层的 _回收站.md，读卡片时跳过叫这个名字的文件；
+  //   插件把它挪进分区以后，同步程序下次又在最外层新建一个，插件再挪就和已经挪过去的那个重名，
+  //   新的只能改叫"_回收站 2.md"，同步程序不再跳过它，里面删掉的卡片会被当成新卡片加回 Anki
+  staysPut(f) { return f && f.name === '_回收站.md'; }
 
   // ---------- 自动编号 ----------
   // 笔记本右键"自动编号"：分区编 1、2、3，小节编 1.1、1.2，页编 1.1.1，子页再往下一级 1.1.1.1
