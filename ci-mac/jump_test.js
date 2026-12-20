@@ -85,6 +85,16 @@ const log = (s) => { lines.push(s); console.log(s); };
  await press(r2, 1); log('点之后：' + JSON.stringify(await state())); shot('2-点击后');
   await typeX(); const s2 = await state(); log('打字后：' + JSON.stringify(s2)); shot('2-打字后');
   check('2. 点开看过的一篇：马上翻回第 40 行、光标也在那里；点屏幕上的一行打字，页面不跳', before2.屏幕最上面是第几行 >= 38 && before2.光标行 >= 38 && s2 && Math.abs(s2.屏幕最上面是第几行 - before2.屏幕最上面是第几行) <= 2 && Math.abs(s2.光标行 - (before2.屏幕最上面是第几行 + 6)) <= 1, { 点之前: before2, 打字后: s2 });
+  // 情况 4：每一帧记一下屏幕最上面是第几行：从右栏点开看过的"乙文"（记过第 40 行）后 1.2 秒里，有没有先显示开头再跳
+  await run(`${P} p.settings.readPos['${NB}/第二章/乙文.md'] = { scroll: 40, t: Date.now() }; window.__frames = []; const t0 = performance.now();
+    const tick = () => { try { const v = app.workspace.getMostRecentLeaf().view; const cm = v.editor && v.editor.cm; if (cm) { const top = cm.lineBlockAtHeight(cm.scrollDOM.getBoundingClientRect().top - cm.documentTop); window.__frames.push([Math.round(performance.now() - t0), v.file.basename, cm.state.doc.lineAt(top.from).number - 1, v.editor.getCursor().line]); } } catch (e) {} if (performance.now() - t0 < 2500) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); return 1`);
+  await press(await at(`[...document.querySelectorAll('.onl-page-item')].find((x) => x.textContent.includes('乙文'))`), 1); await sleep(2700);
+  const fr = await run(`return window.__frames`);
+  // 只看换成乙文以后的帧：[毫秒, 文件, 屏幕最上面第几行, 光标行]
+  const after = fr.filter((x) => x[1] === '乙文');
+  log('换成乙文以后每一帧（毫秒, 屏幕最上面第几行, 光标行）：' + after.map((x) => x[0] + ',' + x[2] + ',' + x[3]).join(' | '));
+  check('4. 点开看过的一篇：换成它以后，没有一帧先显示开头', after.length > 0 && after.every((x) => x[2] >= 35), { 帧数: after.length, 先显示开头的帧: after.filter((x) => x[2] < 35).length });
   // 情况 3：新建一页，标题选中后按回车进正文、打字
   await run(`${P} await p.addPage(${F(NB + '/第二章')}); return 1`); await sleep(1800);
   log('新建页后：' + JSON.stringify(await state()) + ' 选中：' + (await run(`return window.getSelection().toString()`)));

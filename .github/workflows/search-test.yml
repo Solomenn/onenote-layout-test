@@ -16,7 +16,7 @@ jobs:
       - name: 新建小节搬页、点进空小节
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          bash ci-mac/clippings_test.sh "$RUNNER_TEMP/out"
+          bash ci-mac/jump_test.sh "$RUNNER_TEMP/out"
       - name: 结果和截图推到 search-shots 分支
         if: always()
         run: |
