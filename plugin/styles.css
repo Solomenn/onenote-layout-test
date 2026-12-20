@@ -1601,3 +1601,16 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-page-add:hover { color: #7719aa; background: rgba(119, 25, 170, 0.06); }
 .onl-page-add-icon { display: flex; }
 .onl-page-add-icon svg { width: calc(15 * var(--onl-u, 1px)); height: calc(15 * var(--onl-u, 1px)); }
+
+/* ---------- 色块面板：正文右键"标记颜色"、目录的荧光笔都弹它 ---------- */
+.onl-markpal { position: fixed; z-index: 1000; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--background-primary, #fff); border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16); }
+.onl-markpal-dot { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; border: 1px solid rgba(0, 0, 0, 0.15); box-sizing: border-box; }
+.onl-markpal-dot:hover { transform: scale(1.15); }
+.onl-markpal-dot.is-on { outline: 2px solid #1a6fd6; outline-offset: 2px; }
+.onl-markpal-黄 { background: #f6dc7a; }
+.onl-markpal-浅红 { background: #ffb3b3; }
+.onl-markpal-深红 { background: #e64545; }
+.onl-markpal-暗红 { background: #7d1212; }
+.onl-markpal-erase { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: #616161; }
+.onl-markpal-erase:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
+.onl-markpal-erase svg { width: 16px; height: 16px; }

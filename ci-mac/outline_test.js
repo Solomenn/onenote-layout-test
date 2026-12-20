@@ -63,6 +63,8 @@ const log = (s) => { lines.push(s); console.log(s); };
   const shown = () => run(`return [...document.querySelectorAll('.fo-root .fo-item')].filter((x) => x.offsetParent).map((x) => x.textContent.trim())`);
   const outlineShot = async (name) => { const r2 = await run(`const e = document.querySelector('.fo-root .fo-panel'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }`); if (r2) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...r2, scale: 2 } }); fs.writeFileSync(`${out}/${name}.png`, Buffer.from(sh.result.data, 'base64')); } };
   const btn = await clickAt('.fo-root .fo-markonly');
+  await clickAt('.onl-markpal .onl-markpal-黄');
+  await run(`document.querySelectorAll('.onl-markpal').forEach((x) => x.remove()); return 1`);
   const m1 = await shown(); await outlineShot('目录-只显示标黄');
   log('点荧光笔后目录里看得见的标题：' + JSON.stringify(m1));
   const ok2 = !!(btn && btn.看得见) && JSON.stringify(m1) === JSON.stringify(['讲 重要性采样 的一节', '又粗又高亮 和普通字']);
@@ -105,6 +107,39 @@ const log = (s) => { lines.push(s); console.log(s); };
   const ok3 = lp.length === 4 && !lp.some((x) => x.看得见的字.includes('{')) && new Set(lp.map((x) => x.底色)).size === 4
     && ol.length === 4 && new Set(ol.map((x) => x.底色)).size === 4 && rd.length === 4 && !rd.some((x) => x.字.includes('{')) && new Set(rd.map((x) => x.底色)).size === 4;
   log(ok3 ? '通过：编辑模式、目录、阅读模式里 4 种颜色各不相同，{颜色} 不显示' : '没通过：颜色显示');
+  // 目录按颜色筛选：点荧光笔 → 色块里只点亮"浅红" → 目录只剩"问题二"；再点亮"暗红" → "问题二""问题四"
+  await run(`const leaf = app.workspace.getMostRecentLeaf(); const st = leaf.getViewState(); st.state.mode = 'source'; await leaf.setViewState(st); app.plugins.plugins['onenote-layout'].settings.outlineMarkColors = []; for (const o of app.plugins.plugins['onenote-layout'].outlines.values()) o.applyState(); return 1`); await sleep(1200);
+  await clickAt('.fo-root .fo-markonly');
+  await clickAt('.onl-markpal .onl-markpal-浅红');
+  const f1 = (await shown()).filter((x) => x.includes('问题'));
+  await clickAt('.onl-markpal .onl-markpal-暗红');
+  const f2 = (await shown()).filter((x) => x.includes('问题'));
+  await outlineShot('颜色-目录按颜色筛选');
+  const palShot = await run(`const e = document.querySelector('.onl-markpal'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left - 6, y: b.top - 6, width: b.width + 12, height: b.height + 12 }`);
+  if (palShot) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...palShot, scale: 3 } }); fs.writeFileSync(`${out}/颜色-色块面板.png`, Buffer.from(sh.result.data, 'base64')); }
+  log('只亮浅红：' + JSON.stringify(f1) + '；再亮暗红：' + JSON.stringify(f2));
+  log(JSON.stringify(f1) === '["问题二"]' && JSON.stringify(f2) === '["问题二","问题四"]' ? '通过：目录按颜色筛选' : '没通过：目录按颜色筛选');
+  await run(`document.querySelectorAll('.onl-markpal').forEach((x) => x.remove()); return 1`);
+  // 正文右键"标记颜色"的色块面板：光标在"问题三"那一行，点色块里的"黄" → 变成 ==问题三==
+  const r5 = await run(`const p = app.plugins.plugins['onenote-layout']; const v = app.workspace.getMostRecentLeaf().view; const e = v.editor; e.setCursor({ line: 6, ch: 2 });
+    p.markPalette({ x: 300, y: 300 }, { onPick: (c) => p.setMarkColor(e, c) }); return [...document.querySelectorAll('.onl-markpal > div')].map((x) => x.getAttribute('aria-label'))`);
+  await clickAt('.onl-markpal .onl-markpal-黄');
+  const line5 = await run(`return app.workspace.getMostRecentLeaf().view.editor.getLine(6)`);
+  log('右键色块面板里的：' + JSON.stringify(r5) + '；点"黄"后这一行：' + line5);
+  log(JSON.stringify(r5) === '["黄","浅红","深红","暗红","去掉标记"]' && line5 === '#### ==问题三==' ? '通过：右键色块面板' : '没通过：右键色块面板');
+  // 正文右键菜单里关掉的项不显示：设置里关掉"Cut"（测试机上 Obsidian 是英文，"剪切"叫 Cut）→ 在正文里右键，菜单里没有 Cut，有"标记颜色"
+  await run(`const p = app.plugins.plugins['onenote-layout']; p.settings.editorMenuHidden = ['Cut']; return 1`);
+  const rc = await run(`const v = app.workspace.getMostRecentLeaf().view; const l = [...v.containerEl.querySelectorAll('.cm-line')].find((x) => x.textContent.includes('答二')); const b = l.getBoundingClientRect(); return { x: b.left + 10, y: b.top + b.height / 2 }`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rc.x, y: rc.y });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rc.x, y: rc.y, button: 'right', buttons: 2, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rc.x, y: rc.y, button: 'right', buttons: 0, clickCount: 1 });
+  await sleep(900);
+  const items6 = await run(`return [...document.querySelectorAll('.menu .menu-item')].map((x) => x.textContent.trim())`);
+  execSync(`screencapture -x "${out}/颜色-正文右键.png"`);
+  const seen6 = await run(`return app.plugins.plugins['onenote-layout'].settings.editorMenuSeen`);
+  log('正文右键菜单：' + JSON.stringify(items6) + '；记下的项：' + JSON.stringify(seen6));
+  log(!items6.includes('Cut') && items6.includes('标记颜色') && seen6.includes('Cut') ? '通过：关掉的项不显示，设置里能列出它' : '没通过：右键菜单开关');
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);

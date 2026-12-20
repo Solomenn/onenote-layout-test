@@ -107,7 +107,10 @@ const DEFAULT_SETTINGS = {
   topBarV: 0,          // 把"窗口最上面那一行"强制改成一直显示到了第几次：小于 2 → 插件加载时改成 'always' 并记成 2；等于 2 → 以后照你在设置里选的
   hidden: { notebook: {}, section: {}, page: {} }, // 右键隐藏掉的笔记本、分区、页：路径 → true；在设置页里可以找回来
   outlineEnabled: true, // 悬浮目录开不开
-  outlineMarkOnly: false, // 悬浮目录只列出带 ==标黄== 的标题（目录顶上荧光笔按钮点亮）；点任何一个数字按钮 → 变回 false，按层级显示
+  outlineMarkOnly: false, // 旧版的开关（只列出带标记的标题）；现在用 outlineMarkColors，这一项为 true、又没选颜色时当作四种颜色都选了
+  outlineMarkColors: [],  // 悬浮目录只列出标了这几种颜色的标题（'黄'、'浅红'、'深红'、'暗红'；目录顶上荧光笔弹出的色块里点亮的）；空 → 按层级显示
+  editorMenuHidden: [],   // 正文右键菜单里不显示的项（按名字记，"查询 “…”"这种只记"查询"）；在设置"正文右键菜单"里勾
+  editorMenuSeen: [],     // 正文右键菜单里出现过的每一项的名字（设置里按它列出开关）
   outlineLevel: 3,      // 悬浮目录默认展开到第几级：比它浅的标题下面的子标题都显示
   outlineAuto: true,    // 悬浮目录读到哪一节自动展开那一节
   outlinePinned: false, // 悬浮目录的图钉：true 表示一直展开着
@@ -250,6 +253,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.closeSideTabs(), 1500));
     // 单击选中、按回车改名（照 Mac 访达）
     this.setupRenameKeys();
+    // 正文右键菜单：设置里关掉的项不显示；"标记颜色"弹色块面板
+    this.setupEditorMenuFilter();
     // 启动 3 秒后（等 Obsidian 读完所有文件）把以前留下的"总述"清掉：既有小节又有散落页的分区，散落的页搬进小节（见 fixLoose）
     this.app.workspace.onLayoutReady(() => window.setTimeout(() => this.checkAllLoose(), 3000));
     // 每秒记一下右栏是你收着还是开着（见 syncRightMemory）
@@ -389,12 +394,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     });
     this.watchMdPos();   // 记住每篇笔记看到哪里，下次打开翻回去（PDF 的在 PdfiumView 里记）
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
+      menu._onlEditor = true;
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
-      // 标记颜色 › 标黄、标浅红、标深红、标暗红、去掉标记（见 setMarkColor）
-      this.addSubmenu(menu, '标记颜色', 'highlighter', null, (sub) => {
-        for (const c of ['黄'].concat(MARK_COLORS)) sub.addItem((i) => i.setTitle('标' + c).onClick(() => this.setMarkColor(editor, c)));
-        sub.addItem((i) => i.setTitle('去掉标记').onClick(() => this.setMarkColor(editor, null)));
-      });
+      // 标记颜色 → 在右键的地方弹出一排色块（黄、浅红、深红、暗红）和一块橡皮（去掉标记），点哪个标哪个（setMarkColor）
+      //   为什么不做成二级菜单：Mac 上右键菜单是系统菜单，只能放文字，放不了色块
+      menu._onlEditor = true;
+      menu.addItem((i) => { i.setTitle('标记颜色').setIcon('highlighter').onClick(() => this.markPalette(this._ctxAt || null, { onPick: (c) => this.setMarkColor(editor, c) })); i._onlKey = '标记颜色'; });
       // 笔记正文里右键（主窗口、便笺都是）→ 在访达中显示（Windows 上叫"在资源管理器中显示"）：打开这篇笔记所在的文件夹、选中它的 .md 文件
       if (view && view.file && Platform.isDesktopApp) {
         menu.addItem((i) => i.setTitle(Platform.isMacOS ? '在访达中显示' : '在资源管理器中显示').setIcon('folder-open').onClick(() => this.showInSystem(view.file)));
@@ -406,6 +411,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         const page = view.file;
         menu.addSeparator();
         this.addSubmenu(menu, page.basename, 'file-text', null, (sub) => this.itemMenu(null, 'page', page, null, sub));
+        // 这一项的名字是页名、每篇不一样 → 在设置"正文右键菜单"里统一叫"这一页的菜单（页名 ›）"
+        if (menu.items && menu.items.length) menu.items[menu.items.length - 1]._onlKey = '这一页的菜单（页名 ›）';
       }
     }));
     this.addCommand({
@@ -4819,6 +4826,90 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     new Notice(`已复制：${link}`);
   }
 
+  // ---------- 色块面板（标记颜色、目录按颜色筛选都用它） ----------
+  // at：面板出现在哪——一个元素（出现在它下面）或者 { x, y }（屏幕上的位置，比如右键的地方）
+  // opts.multi 为 false（正文右键"标记颜色"）：黄、浅红、深红、暗红四个色块 + 一块橡皮（去掉标记）；点一个 → onPick(颜色名或 null)，面板关掉
+  // opts.multi 为 true（目录的荧光笔）：四个色块，点一个亮一个、再点灭掉；每点一下 → onPick(亮着的颜色列表)，面板不关
+  // 点面板外面、按 Esc → 关掉；鼠标停在色块上显示颜色名
+  markPalette(at, opts) {
+    const doc = at && at.ownerDocument ? at.ownerDocument : document;
+    doc.querySelectorAll('.onl-markpal').forEach((x) => x.remove());
+    const pal = doc.body.createDiv('onl-markpal');
+    const sel = new Set(opts.selected || []);
+    const close = () => { pal.remove(); doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', esc, true); };
+    const outside = (e) => { if (!pal.contains(e.target) && e.target !== at && !(at && at.contains && at.contains(e.target))) close(); };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    for (const c of ['黄'].concat(MARK_COLORS)) {
+      const d = pal.createDiv({ cls: 'onl-markpal-dot onl-markpal-' + c + (sel.has(c) ? ' is-on' : ''), attr: { 'aria-label': c } });
+      d.onclick = () => {
+        if (!opts.multi) { close(); opts.onPick(c); return; }
+        if (sel.has(c)) sel.delete(c); else sel.add(c);
+        d.toggleClass('is-on', sel.has(c));
+        opts.onPick(['黄'].concat(MARK_COLORS).filter((x) => sel.has(x)));
+      };
+    }
+    if (!opts.multi) {
+      const er = pal.createDiv({ cls: 'onl-markpal-erase', attr: { 'aria-label': '去掉标记' } });
+      setIcon(er, 'eraser');
+      er.onclick = () => { close(); opts.onPick(null); };
+    }
+    // 放的位置：元素 → 它正下方、左边对齐；{ x, y } → 那个点的右下；超出窗口就往回挪
+    const r = at && at.getBoundingClientRect ? at.getBoundingClientRect() : null;
+    let x = r ? r.left : (at ? at.x : 200), y = r ? r.bottom + 6 : (at ? at.y : 200);
+    const win = doc.defaultView || window;
+    const w = pal.offsetWidth, h = pal.offsetHeight;
+    x = Math.max(6, Math.min(x, win.innerWidth - w - 6));
+    y = Math.max(6, Math.min(y, win.innerHeight - h - 6));
+    pal.style.left = x + 'px';
+    pal.style.top = y + 'px';
+    window.setTimeout(() => { doc.addEventListener('pointerdown', outside, true); doc.addEventListener('keydown', esc, true); }, 0);
+  }
+
+  // ---------- 正文右键菜单：设置里关掉的项不显示 ----------
+  // 每一项的名字（key）：插件自己的项记在 _onlKey；别的项取菜单上的字，"查询 “…”""查找 “…”"这种只取引号前面的
+  editorMenuKey(item) {
+    if (item._onlKey) return item._onlKey;
+    const t = item.titleEl ? item.titleEl.textContent : '';
+    return (t || '').split(/[“"「]/)[0].trim();
+  }
+  // 正文右键菜单弹出来之前（Menu 的 showAtPosition 里）调用：
+  //   1. 记下这次菜单里有哪些项（editorMenuSeen，设置里按它列开关）
+  //   2. editorMenuHidden 里的项从菜单里拿掉
+  //   3. 拿掉以后，开头、结尾、连着的分隔线去掉
+  filterEditorMenu(menu) {
+    const st = this.settings;
+    const hidden = new Set(st.editorMenuHidden || []);
+    st.editorMenuSeen = st.editorMenuSeen || [];
+    let seenChanged = false;
+    const isSep = (it) => !it.titleEl;
+    const keep = [];
+    for (const it of menu.items || []) {
+      if (isSep(it)) { keep.push(it); continue; }
+      const k = this.editorMenuKey(it);
+      if (k && !st.editorMenuSeen.includes(k)) { st.editorMenuSeen.push(k); seenChanged = true; }
+      if (k && hidden.has(k)) { if (it.dom) it.dom.remove(); continue; }
+      keep.push(it);
+    }
+    const out = [];
+    for (const it of keep) {
+      if (isSep(it) && (!out.length || isSep(out[out.length - 1]))) { if (it.dom) it.dom.remove(); continue; }
+      out.push(it);
+    }
+    while (out.length && isSep(out[out.length - 1])) { const it = out.pop(); if (it.dom) it.dom.remove(); }
+    menu.items = out;
+    if (seenChanged) this.saveSoon();
+  }
+  setupEditorMenuFilter() {
+    const plugin = this, proto = Menu.prototype, orig = proto.showAtPosition;
+    proto.showAtPosition = function (pos, doc) {
+      if (this._onlEditor && !this._onlFiltered) { this._onlFiltered = true; try { plugin.filterEditorMenu(this); } catch (e) { /* 出错就照原样显示 */ } }
+      return orig.call(this, pos, doc);
+    };
+    this.register(() => { proto.showAtPosition = orig; });
+    // 记下最近一次右键的位置：色块面板出现在那里
+    this.registerDomEvent(document, 'contextmenu', (e) => { this._ctxAt = { x: e.clientX, y: e.clientY }; }, true);
+  }
+
   // 正文里右键 → 标记颜色 › 某一项：给文字加上（或换成、去掉）标记
   //   color：'黄' → ==字==；'浅红' / '深红' / '暗红' → =={浅红}字==；null → 去掉标记，只留字
   //   给哪段字：
@@ -6573,6 +6664,18 @@ class OneNoteSettingTab extends PluginSettingTab {
         await p.save();
         p.refresh();
       }));
+    // 正文右键菜单：每一项一个开关，关掉的不显示（见 filterEditorMenu）；列的是你右键时出现过的项
+    //   macOS 自己加在最下面的"自动填充""服务"插件管不到，不列
+    new Setting(box).setName('正文右键菜单').setHeading();
+    const seen = s.editorMenuSeen || [];
+    if (!seen.length) box.createDiv({ cls: 'setting-item-description', text: '在正文里右键一次，这里就会列出菜单里的每一项。' });
+    for (const k of seen) {
+      new Setting(box).setName(k).addToggle((t) => t.setValue(!(s.editorMenuHidden || []).includes(k)).onChange(async (v) => {
+        s.editorMenuHidden = (s.editorMenuHidden || []).filter((x) => x !== k);
+        if (!v) s.editorMenuHidden.push(k);
+        await p.save();
+      }));
+    }
     new Setting(box)
       .setName('音效')
       .setDesc('左栏翻页、展开笔记本、拖页、打开便笺菜单时响一声（声音从纸桌搬来）。命令面板里也能开关。')
@@ -6857,13 +6960,15 @@ class FloatingOutline {
     // 面板顶上左边：一排数字按钮（这篇笔记里有哪几级标题就列哪几个），点几就展开到第几级
     // 数字后面的"设为默认"按钮：选的级别和默认级别不一样时才出现，点了把这一级存成默认
     this.levelsEl = head.createDiv('fo-levels');
-    // 数字后面的荧光笔按钮：这篇笔记有带 ==标黄== 的标题才出现（PDF 的目录没有）
-    //   点亮 → 目录只列出带标黄的标题，排成一列、不缩进、没有展开收起；横线也只留这些标题的
-    //   再点一下、或者点任何一个数字 → 回到按层级显示
-    //   选的是哪种存进设置的 outlineMarkOnly，所有笔记的目录都跟着变
-    this.markBtn = head.createDiv({ cls: 'fo-markonly', attr: { 'aria-label': '只显示标黄的标题' } });
+    // 数字后面的荧光笔按钮：这篇笔记有带标记（==字==、=={浅红}字==……）的标题才出现（PDF 的目录没有）
+    //   点它 → 弹出四个色块；亮着哪几种颜色，目录就只列出标了这几种颜色的标题，排成一列、不缩进、没有展开收起；横线也只留这些标题的
+    //   色块全灭、或者点任何一个数字 → 回到按层级显示
+    //   亮着的颜色存进设置的 outlineMarkColors，所有笔记的目录都跟着变
+    this.markBtn = head.createDiv({ cls: 'fo-markonly', attr: { 'aria-label': '按标记颜色筛选标题' } });
     setIcon(this.markBtn, 'highlighter');
-    this.markBtn.onclick = () => this.setMarkOnly(!this.plugin.settings.outlineMarkOnly);
+    // 点荧光笔 → 下面弹出四个色块（黄、浅红、深红、暗红），点一个亮一个、再点灭掉，可以亮好几个
+    //   亮着的颜色：目录只列出标了这些颜色的标题；全灭 → 按层级显示
+    this.markBtn.onclick = () => this.plugin.markPalette(this.markBtn, { multi: true, selected: this.markColors(), onPick: (sel) => this.setMarkColors(sel) });
     this.defaultBtn = head.createDiv({ cls: 'fo-setdefault', attr: { 'aria-label': '设为默认级别' } });
     setIcon(this.defaultBtn, 'bookmark-check');
     this.defaultBtn.onclick = () => {
@@ -7213,7 +7318,12 @@ class FloatingOutline {
   buildDom() {
     this.root.toggleClass('is-empty', this.nodes.length === 0);
     // 标题里有没有 ==标黄==：有 → marked（荧光笔按钮点亮时只列出这些）
-    for (const n of this.nodes) n.marked = !this.isPdf && /==[^=]+?==/.test(n.h.heading);
+    // 每个标题标了哪几种颜色：==字== 是黄，=={浅红}字== 是浅红……（PDF 的目录没有）
+    for (const n of this.nodes) {
+      n.colors = new Set();
+      if (!this.isPdf) for (const m of n.h.heading.matchAll(/==(.+?)==/g)) { const c = m[1].match(MARK_PREFIX); n.colors.add(c ? c[1] : '黄'); }
+      n.marked = n.colors.size > 0;
+    }
     this.markBtn.toggleClass('is-shown', this.nodes.some((n) => n.marked));
     this.strip.empty();
     this.list.empty();
@@ -7233,7 +7343,6 @@ class FloatingOutline {
       node.barEl = this.strip.createDiv('fo-bar');
       node.barEl.style.width = `${Math.max(8, 22 - (node.level - minLevel) * 4)}px`;
       node.barEl.onclick = () => this.jump(node);
-      node.barEl.toggleClass('is-marked', !!node.marked);
     }
 
     const add = (node, box) => {
@@ -7255,7 +7364,6 @@ class FloatingOutline {
       if (this.isPdf) text.setText(node.h.heading); else headingInto(text, node.h.heading.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim());
       row.onclick = () => this.jump(node);
       node.rowEl = row;
-      row.toggleClass('is-marked', !!node.marked);
       if (this.flashKey === node.key) {
         row.addClass('fo-flash');
         setTimeout(() => row.removeClass('fo-flash'), 900);
@@ -7364,23 +7472,34 @@ class FloatingOutline {
 
   // 点了面板顶上的数字 n：展开到第 n 级，清掉用箭头手动展开收起的状态，并记住这篇笔记选的是第 n 级
   setLevel(n) {
-    if (this.plugin.settings.outlineMarkOnly) { this.setMarkOnly(false); }
+    if (this.markColors().length) this.setMarkColors([]);
     this.level = n;
     this.manual.clear();
     if (this.file) this.plugin.outlineLevels.set(this.file.path, n);
     this.applyState();
   }
 
-  // 荧光笔按钮：on 为 true → 只列出带 ==标黄== 的标题；false → 按层级显示。存进设置，所有笔记的目录一起重画状态
-  setMarkOnly(on) {
-    this.plugin.settings.outlineMarkOnly = on;
+  // 荧光笔色块里亮着的颜色（outlineMarkColors）；旧版开关 outlineMarkOnly 开着、又没选过颜色 → 当作四种都亮
+  markColors() {
+    const s = this.plugin.settings;
+    if ((!s.outlineMarkColors || !s.outlineMarkColors.length) && s.outlineMarkOnly) return ['黄'].concat(MARK_COLORS);
+    return s.outlineMarkColors || [];
+  }
+  // 换成只列出 sel 这几种颜色的标题（空 → 按层级显示）；存进设置，所有笔记的目录一起重画状态
+  setMarkColors(sel) {
+    this.plugin.settings.outlineMarkColors = sel.slice();
+    this.plugin.settings.outlineMarkOnly = false;
     this.plugin.save();
     for (const o of this.plugin.outlines.values()) o.applyState();
   }
 
   // 按当前状态改 class：哪些子标题收着、哪条横线藏起来、哪个是你正在读的
   applyState() {
-    const markOnly = !!this.plugin.settings.outlineMarkOnly && !this.isPdf && this.nodes.some((n) => n.marked);
+    // 只列出标了亮着的颜色的标题：sel 是亮着的颜色；一个标题标了其中任何一种就算（hit）
+    const sel = this.markColors();
+    const hit = (n) => !!n.colors && [...n.colors].some((c) => sel.includes(c));
+    const markOnly = sel.length > 0 && !this.isPdf && this.nodes.some(hit);
+    for (const n of this.nodes) { n.rowEl.toggleClass('is-marked', hit(n)); n.barEl.toggleClass('is-marked', hit(n)); }
     this.root.toggleClass('fo-mark-only', markOnly);
     this.markBtn.toggleClass('is-on', markOnly);
     this.root.toggleClass('is-open', this.root.hasClass('is-open') || this.plugin.settings.outlinePinned);
@@ -7393,10 +7512,10 @@ class FloatingOutline {
     //   只显示标黄的标题时，正在读的那个可能没标黄、不在列表里 → 标它前面最近的一个标黄标题（它自己标黄就是它自己）
     // 例：读到"怎么做到8线程并行的？"（没标黄），它前面最近的标黄标题是"为什么每题采样 4 次？"→ 目录里这一条蓝色加粗
     let cur = this.current;
-    if (markOnly && cur && !cur.marked) {
+    if (markOnly && cur && !hit(cur)) {
       const i = this.nodes.indexOf(cur);
       cur = null;
-      for (let k = i - 1; k >= 0; k--) if (this.nodes[k].marked) { cur = this.nodes[k]; break; }
+      for (let k = i - 1; k >= 0; k--) if (hit(this.nodes[k])) { cur = this.nodes[k]; break; }
     }
     this.shownCurrent = cur;  // scrollToCurrent 滚到它
     for (const node of this.nodes) {
