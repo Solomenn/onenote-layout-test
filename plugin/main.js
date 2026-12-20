@@ -3783,9 +3783,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   笔记本文件夹里直接放着页、同时又有分区（左栏多出一行和笔记本同名的分区）→ 这些页搬进一个和笔记本同名的真分区，排在最前面（convertToSectionNamed）
   //   分区里既有小节、又有散落的页（标签栏上原来的"总述"）→ fixLoose
   async checkAllLoose() {
+    // 先清分区里的，再清笔记本最外层的：笔记本最外层的页可能要放进分区里的小节，先放就会让本来空着的小节有了页，分区里散落的页就不会再搬进这个小节
     for (const nb of this.shownNotebooks()) {
-      await this.fixNbLoose(nb);
       for (const sec of this.shownSections(nb)) await this.fixLoose(sec);
+      await this.fixNbLoose(nb);
     }
   }
 
