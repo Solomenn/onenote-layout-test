@@ -72,7 +72,7 @@ const DEFAULT_SETTINGS = {
                        //   例：分区"面试"里建了"新小节 1"又删掉 → 标签栏上还有"+"，点它新建小节，分区里直接放着的页都搬进去
   pageLevel: {},       // 页文件路径 → 这一页在右栏里往右缩进几级（1 或 2，就是子页、子页的子页）；没记的是 0
   pageFold: {},
-  autoNumber: {},      // 笔记本文件夹路径 → true 表示这个笔记本显示自动编号（右键"自动编号 → 显示编号"）        // 页文件路径 → true 表示右栏里这一页的子页是收起来的      // 分区文件夹路径 → 这个分区里上次选的小节文件夹路径（选的是"总述"标签时，是分区自己的路径）
+  autoNumber: {},      // 笔记本文件夹路径 → true 表示这个笔记本显示自动编号（右键"自动编号 → 显示编号"）        // 页文件路径 → true 表示右栏里这一页的子页是收起来的      // 分区文件夹路径 → 这个分区里上次选的小节文件夹路径
   collapsed: {},       // 笔记本文件夹路径 → true 表示左栏里这个笔记本是收起来的
   pdfLang: 'zh',       // 论文库的 PDF 默认看哪一份：'zh' = （译文）纯中文；'dual' = （双语·中左）
   showBookNote: false, // 打开论文时要不要同时显示它配套的笔记本（书页）；默认不显示，只看 PDF
@@ -3598,7 +3598,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   一页都没有 → 不建页：右栏列出这个空的分区（或小节）；正文那里盖上一块空白页（见 applyBlank），写着"「你」里还没有页"和"添加页"按钮
   //     这时记下 emptyHolder（这个空的文件夹）、emptyLeaf（盖空白页的那个窗口）、emptyFile（空白页底下原来开着的那一页）
   //   例：新建分区"新分区 1" → 左栏多一行、右栏是空的、正文是空白页，不会多出一页"无标题页"
-  //   例：在"总述"下看着一页时新建小节"你" → 标签栏选中"你"，正文是空白页（以前正文还是总述那一页、选中的还是"总述"标签，看着像点不进去）
+  //   例：分区里只有小节"你"（有页），点"+"新建小节"项目" → 标签栏选中"项目"，正文是空白页（以前正文还是"你"里那一页、选中的还是"你"，看着像点不进去）
   async openHolder(holder) {
     if (!holder) return;
     this.setCurrent(holder);
@@ -3636,13 +3636,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //     都没有 → 新页是空的
   //   例：在"1 引言"（原书 attention.pdf，页码 2-3）上点"添加页" → 无标题页.md 里写着 原书: "[[attention.pdf]]"、页码: 2-3
   async addPage(folder) {
-    // 给笔记本建页、笔记本里已经有分区（不是导入的书）→ 页不直接放在笔记本文件夹里，建在这个笔记本选中的分区（没选过 → 第一个分区）
-    if (this.isNotebookItself(folder) && !this.outlineOf(folder) && this.ordered(folder).length) {
-      const cur = this.currentSection();
-      folder = cur && cur.parent === folder ? cur : this.ordered(folder)[0];
-    }
-    // 分区里有小节 → 页不直接放在分区里，建在这个分区选中的小节里（holderFor）
-    if (this.isSection(folder) && this.shownSubs(folder).length) folder = this.holderFor(folder);
+    folder = this.pageTarget(folder);
     const name = this.freeName(folder.path, '无标题页', '.md');
     // 新页连不连着 PDF（抄不抄"原书""页码"这两个属性）？按顺序找一页连着 PDF 的页，找到就抄它的：
     //   1. 你正在看的页就在 folder 里、连着 PDF → 抄它
@@ -3754,10 +3748,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   分区里既有小节、又有散落的页（标签栏上原来的"总述"）→ fixLoose
   async checkAllLoose() {
     for (const nb of this.shownNotebooks()) {
-      if (this.ordered(nb).length && this.nbLoose(nb).length) {
-        const folder = await this.convertToSectionNamed(nb, nb.name, true);
-        new Notice(`笔记本"${nb.name}"里直接放着的页已搬进分区"${folder.name}"`);
-      }
+      await this.fixNbLoose(nb);
       for (const sec of this.shownSections(nb)) await this.fixLoose(sec);
     }
   }
@@ -4077,13 +4068,39 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     await this.fixLoose(to);
   }
 
+  // 页要放进 folder 时，实际放进哪个文件夹（新建页、拖页、移动页都先问它）：页只放在最里面那一层
+  //   folder 是笔记本、笔记本里已经有分区（不是导入的书）→ 这个笔记本里选中的分区；没选过 → 第一个分区
+  //   （上一步得到的）是分区、分区里已经有小节 → 这个分区选中的小节（holderFor）
+  //   别的情况 → folder 自己
+  // 例：把一页拖到左栏的分区"第一章"上，"第一章"里有小节"甲""乙"，上次选的是"乙" → 页放进"乙"
+  // 例：把一页拖到左栏的笔记本"面试"上，正看着它的分区"八股" → 页放进"八股"（"八股"有小节 → 放进选中的小节）
+  pageTarget(folder) {
+    let f = folder;
+    if (this.isNotebookItself(f) && !this.outlineOf(f) && this.ordered(f).length) {
+      const cur = this.currentSection();
+      f = cur && cur.parent === f ? cur : this.ordered(f)[0];
+    }
+    if (this.isSection(f) && !this.isNotebookItself(f) && this.shownSubs(f).length) f = this.holderFor(f);
+    return f;
+  }
+
+  // 笔记本 nb 里既有分区、又直接放着页（左栏会多出一行和笔记本同名的分区）→ 这些页搬进一个和笔记本同名的真分区，排在最前面
+  //   谁调用：插件启动后（checkAllLoose）、分区移进一个笔记本以后（不用等下次启动）
+  async fixNbLoose(nb) {
+    if (!nb || !this.isNotebookItself(nb) || !this.ordered(nb).length || !this.nbLoose(nb).length) return;
+    const folder = await this.convertToSectionNamed(nb, nb.name, true);
+    new Notice(`笔记本"${nb.name}"里直接放着的页已搬进分区"${folder.name}"`);
+  }
+
   // 把一串页（pages）都移进 target 这个文件夹（分区、小节或笔记本文件夹），一页一页移；已经在里面的跳过
+  //   实际放进哪个文件夹先问 pageTarget（target 是有分区的笔记本、有小节的分区时，放进选中的那个）
   // 移完以后你还留在原来的分区（或小节），方便接着整理：
   //   移走的页里有你正打开着的那一页 → 正文换成原来那里紧挨着它的下一页（下面没有了就换成上一页）
   //   原来那里一页都不剩 → 正文不换，右栏显示原来那个空的分区（或小节）
   //   移走的页里没有你正打开着的那一页 → 什么都不换
   // 移了不止一页时弹一个提示，说移了几页、移到了哪里
   async moveMany(pages, target) {
+    target = this.pageTarget(target);
     const active = this.app.workspace.getActiveFile();
     const src = active && pages.includes(active) ? active.parent : null;
     let next = null;
@@ -4635,8 +4652,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       });
     }
     // 笔记本文件夹自己那个分区（笔记本里直接放着页）→ 先在笔记本里转成一个同名的普通分区，再把它移到选的笔记本
-    else if (own) add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.moveInto(folder, t); this.refresh(); }));
-    else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.moveInto(item, t)));
+    else if (own) add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.moveInto(folder, t); await this.fixNbLoose(t); this.refresh(); }));
+    else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { await this.moveInto(item, t); await this.fixNbLoose(t); }));
     else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把小节"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
     else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
     if (kind === 'page') add('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
@@ -4925,9 +4942,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 拖到左栏的一个分区行上时怎么办（拖到正文上方的小节标签上见 dropOnSub）：
-  //   拖的是页，页不在这个分区里 → 移进这个分区
+  //   拖的是页，页不在这个分区里 → 移进这个分区（分区里有小节 → 移进它选中的小节，见 pageTarget）
   //   拖的是同一个笔记本里的另一个分区 → 调整顺序，放到这个分区的前面或后面
-  //   拖的是别的笔记本里的分区 → 移进这个分区所在的笔记本，放在这个分区的前面或后面
+  //   拖的是别的笔记本里的分区 → 移进这个分区所在的笔记本，放在这个分区的前面或后面；那个笔记本原来直接放着页 → fixNbLoose
   //   别的情况 → 不能放
   // 笔记本文件夹自己那个分区永远排第一：往它前面放和往它后面放，都是放到第一个子文件夹的位置
   dropOnSection(target, drag, side) {
@@ -4952,14 +4969,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
           if (!newPath) return;
           const moved = this.app.vault.getAbstractFileByPath(newPath);
           this.reorderFolders(nb, moved, own ? null : target, mark === 'after');
+          await this.fixNbLoose(nb);
         },
       };
     }
     return null;
   }
 
-  // 拖到一个小节标签上时怎么办；target 是小节文件夹，或者分区文件夹自己（"总述"标签）
-  //   拖的是页，页不在这里 → 移进这个小节（拖到"总述"上 → 移成直接放在分区里的页）
+  // 拖到一个小节标签上时怎么办；target 是小节文件夹
+  //   拖的是页，页不在这里 → 移进这个小节
   //   拖的是同一个分区里的另一个小节，放到另一个小节标签上 → 调整顺序，放到它的前面或后面
   //   别的情况 → 不能放
   dropOnSub(target, drag, side) {
@@ -4975,8 +4993,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 拖到左栏的笔记本行上时怎么办：
-  //   拖的是页 → 移进这个笔记本文件夹自己（显示在和笔记本同名的那个分区里）
-  //   拖的是别的笔记本里的分区 → 移进这个笔记本，排在最后
+  //   拖的是页 → 笔记本里没有分区 → 移进笔记本文件夹自己（显示在和笔记本同名的那个分区里）；有分区 → 移进选中的分区（见 pageTarget）
+  //   拖的是别的笔记本里的分区 → 移进这个笔记本，排在最后；这个笔记本原来直接放着页 → 这些页搬进同名的真分区（fixNbLoose）
   //   拖的是另一个笔记本 → 调整笔记本的顺序，放到它的前面或后面
   //   别的情况 → 不能放
   dropOnNotebook(target, drag, side) {
@@ -4987,7 +5005,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }
     if (drag.kind === 'section') {
       if (drag.item.parent === target) return null;
-      return { mark: 'into', run: () => this.moveInto(drag.item, target) };
+      return { mark: 'into', run: async () => { await this.moveInto(drag.item, target); await this.fixNbLoose(target); } };
     }
     // 拖的是笔记本、放到另一个笔记本的上半或下半：调整顺序，放到它前面或后面
     //   两个笔记本不在同一个书架上 → 拖的笔记本也换到目标所在的书架（目标不在书架上 → 拖的也拿下书架）
