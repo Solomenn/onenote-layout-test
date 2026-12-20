@@ -1598,7 +1598,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       return origSet.call(this, st);
     };
     this.register(() => { proto.setEphemeralState = origSet; });
-    const viewOf = (file) => { let v = null; this.app.workspace.iterateAllLeaves((leaf) => { if (!v && leaf.view instanceof MarkdownView && leaf.view.file === file) v = leaf.view; }); return v; };
     this.registerInterval(window.setInterval(() => {
       this.app.workspace.iterateAllLeaves((leaf) => {
         const v = leaf.view;
@@ -1620,56 +1619,19 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       this.app.workspace.iterateAllLeaves((leaf) => { if (leaf.view instanceof MarkdownView && leaf.view.containerEl.contains(el)) leaf.view._onlTouchedAt = Date.now(); });
     };
     for (const type of ['mousedown', 'keydown', 'wheel', 'touchstart']) this.registerDomEvent(document, type, touch, true);
-    // 打开一篇笔记（file-open，同一个标签页里换笔记也算）→ 每一帧看一次，最多看 2 秒：
-    //   这段时间里有人让它跳过（_onlJumpAt）、或者你在这个窗口里动过（_onlTouchedAt）→ 不再看
-    //   正文里还不是这篇的内容（Obsidian 先报"打开了"、后换内容；这时正文还是上一篇）→ 下一帧再看
-    //   已经是这篇的内容 → 不在上次那一行就滚过去；排版可能还在变，接下来 3 帧再各对一次，然后不再看
-    //   这个窗口里本来就开着这篇（_onlOpenedPath 就是它）→ 不理，不重新翻
-    //     Obsidian 什么时候会这样报：你从右栏点开笔记，焦点还在右栏；你一点正文，这个窗口变成当前窗口，Obsidian 再报一次"打开了这篇"
-    //     以前插件当成新打开，又翻回上次的位置 → 你一点正文就被拽到中间
-    // 以前是 0.2 秒、0.7 秒各翻一次：前 0.2 秒先显示开头再跳；0.7 秒那次会落在你点正文之后，把你拽回上次的位置
-    // 例：打开很长的 QA-RSI（上次看到第 300 行）→ 内容一出来的那一帧就停在第 300 行；你点正文以后，插件不再动它
-    this.registerEvent(this.app.workspace.on('file-open', async (file) => {
-      if (!(file instanceof TFile) || file.extension !== 'md') return;
-      const t0 = Date.now();
-      const v0 = viewOf(file);
-      if (v0 && v0._onlOpenedPath === file.path) return;
-      if (v0) { v0._onlOpenedPath = file.path; v0._onlOpenedAt = t0; }
-      // 这时还找不到显示这篇的窗口（窗口还没换成这篇）→ 下一帧再记；不记的话，上面每 2 秒一次的记录不会记这篇看到哪里
-      else window.requestAnimationFrame(() => { const v = viewOf(file); if (v && v._onlOpenedPath !== file.path) { v._onlOpenedPath = file.path; v._onlOpenedAt = t0; } });
-      const rec = (this.settings.readPos || {})[file.path];
-      if (!rec || !(rec.scroll > 0)) return;
-      const text = await this.app.vault.cachedRead(file);
-      // 滚到上次那一行：编辑模式里光标也放到那一行行首；阅读模式没有光标，用 setEphemeralState
-      const go = (v) => {
-        const st = v.getEphemeralState();
-        if (st && Math.abs((st.scroll || 0) - rec.scroll) < 1) return;
-        v._onlRestoring = true;
-        const cm = v.getMode() === 'source' && v.editor && v.editor.cm;
-        if (cm && cm.constructor.scrollIntoView) {
-          const line = Math.min(Math.floor(rec.scroll), v.editor.lastLine());
-          const pos = v.editor.posToOffset({ line, ch: 0 });
-          cm.dispatch({ selection: { anchor: pos }, effects: cm.constructor.scrollIntoView(pos, { y: 'start' }) });
-        } else v.setEphemeralState({ scroll: rec.scroll });
-        window.setTimeout(() => { v._onlRestoring = false; }, 300);
-      };
-      let ready = 0;
-      const tick = () => {
-        if (Date.now() - t0 > 2000) return;
-        const v = viewOf(file);
-        // 还没有窗口换成这篇 → 下一帧再看
-        if (!v || !v.getEphemeralState) { window.requestAnimationFrame(tick); return; }
-        if ((v._onlJumpAt || 0) >= t0 - 300 || (v._onlTouchedAt || 0) >= t0) return;
-        // 搜索结果正在跳到这篇笔记的某一行（openAt 记下的 _jumpTo，5 秒内）→ 不翻回上次的位置
-        const j = this._jumpTo;
-        if (j && j.path === file.path && Date.now() - j.at < 5000) return;
-        // 正文内容和文件对不上、但已经过了 0.4 秒（比如文件里的换行是 Windows 的 \r\n，Obsidian 读进来换成了 \n）→ 也当作换好了
-        if (v.file !== file || !v.editor || (v.editor.getValue() !== text && Date.now() - t0 < 400)) { window.requestAnimationFrame(tick); return; }
-        go(v);
-        if (++ready < 4) window.requestAnimationFrame(tick);
-      };
-      tick();
-    }));
+    // 一个笔记窗口装进一篇笔记（MarkdownView 的 onLoadFile 做完：这时正文已经是这篇的内容）→ 翻到上次看到的地方
+    //   为什么不用 Obsidian 的 file-open：它在内容装进来之前就报，而且窗口只是变成当前窗口时也会再报一次
+    //     （你从右栏点开笔记，焦点还在右栏；一点正文，Obsidian 再报一次"打开了这篇"→ 以前插件又翻一次，把你拽到中间）
+    //   翻的时候：当场一次，接下来 3 帧再各对一次（长笔记排版还在变）
+    //   每次翻之前：有人让它跳过（_onlJumpAt）、你在这个窗口里动过（_onlTouchedAt）、搜索结果正在跳到这篇（_jumpTo）→ 不再翻
+    // 例：打开很长的 QA-RSI（上次看到第 300 行）→ 内容一出来就停在第 300 行，光标在这一行行首；你点正文以后，插件不再动它
+    const plugin = this, origLoad = proto.onLoadFile;
+    proto.onLoadFile = async function (file) {
+      const r = await origLoad.call(this, file);
+      try { plugin.restoreMdPos(this, file); } catch (e) { /* 翻不过去不影响打开 */ }
+      return r;
+    };
+    this.register(() => { proto.onLoadFile = origLoad; });
     // 改名、移动 → 记的位置跟着换路径；删掉 → 不再记
     this.registerEvent(this.app.vault.on('rename', (f, oldPath) => {
       const all = this.settings.readPos;
@@ -1679,6 +1641,36 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const all = this.settings.readPos;
       if (all && all[f.path]) { delete all[f.path]; this.saveSoon(); }
     }));
+  }
+
+  // 笔记窗口 v 刚装进笔记 file：记下开着的是哪篇（上面每 2 秒一次的记录要等 1.5 秒后才记），记过位置就翻过去（见 watchMdPos）
+  restoreMdPos(v, file) {
+    if (!(file instanceof TFile) || file.extension !== 'md') return;
+    const t0 = Date.now();
+    v._onlOpenedPath = file.path; v._onlOpenedAt = t0;
+    const rec = (this.settings.readPos || {})[file.path];
+    if (!rec || !(rec.scroll > 0)) return;
+    let n = 0;
+    const go = () => {
+      if (v.file !== file || !v.getEphemeralState) return;
+      if ((v._onlJumpAt || 0) >= t0 - 300 || (v._onlTouchedAt || 0) >= t0) return;
+      const j = this._jumpTo;
+      if (j && j.path === file.path && Date.now() - j.at < 5000) return;
+      const st = v.getEphemeralState();
+      if (!(st && Math.abs((st.scroll || 0) - rec.scroll) < 1)) {
+        v._onlRestoring = true;
+        // 编辑模式：光标放到那一行行首，这一行滚到屏幕最上面；阅读模式没有光标，用 setEphemeralState
+        const cm = v.getMode() === 'source' && v.editor && v.editor.cm;
+        if (cm && cm.constructor.scrollIntoView) {
+          const line = Math.min(Math.floor(rec.scroll), v.editor.lastLine());
+          const pos = v.editor.posToOffset({ line, ch: 0 });
+          cm.dispatch({ selection: { anchor: pos }, effects: cm.constructor.scrollIntoView(pos, { y: 'start' }) });
+        } else v.setEphemeralState({ scroll: rec.scroll });
+        window.setTimeout(() => { v._onlRestoring = false; }, 300);
+      }
+      if (++n < 4) window.requestAnimationFrame(go);
+    };
+    go();
   }
 
   saveSoon() { if (this._saveSoonT) return; this._saveSoonT = window.setTimeout(() => { this._saveSoonT = 0; this.save(); }, 400); }
