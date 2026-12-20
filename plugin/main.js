@@ -405,12 +405,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         i._onlKey = '标记颜色';
         i.setIcon('highlighter').setTitle('标记颜色');
         if (typeof menu.setUseNativeMenu !== 'function' || !i.titleEl) {
-          i.onClick(() => this.markPalette(this._ctxAt || null, { onPick: (c) => this.setMarkColor(editor, c) }));
+          const wholeLine = this._ctxEmptySel;
+          i.onClick(() => this.markPalette(this._ctxAt || null, { onPick: (c) => this.setMarkColor(editor, c, wholeLine) }));
           return;
         }
         i.titleEl.empty();
         const row = i.titleEl.createDiv('onl-menu-swatches');
-        const pick = (c) => (e) => { e.preventDefault(); e.stopPropagation(); menu.hide(); this.setMarkColor(editor, c); };
+        // 右键之前没选中文字（Mac 右键会自动选中鼠标底下那个词）、这一行是标题 → 标整个标题，不只标那个词
+        const wholeLine = this._ctxEmptySel;
+        const pick = (c) => (e) => { e.preventDefault(); e.stopPropagation(); menu.hide(); this.setMarkColor(editor, c, wholeLine); };
         for (const c of ['黄'].concat(MARK_COLORS)) {
           const d = row.createDiv({ cls: 'onl-markpal-dot onl-markpal-' + c, attr: { 'aria-label': c } });
           d.addEventListener('click', pick(c));
@@ -4949,6 +4952,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.register(() => { proto.showAtPosition = orig; });
     // 记下最近一次右键的位置：色块面板出现在那里
     this.registerDomEvent(document, 'contextmenu', (e) => { this._ctxAt = { x: e.clientX, y: e.clientY }; }, true);
+    // 右键按下的那一刻（Mac 会紧接着自动选中鼠标底下那个词）：正文里原来有没有选中文字 → _ctxEmptySel
+    this.registerDomEvent(document, 'mousedown', (e) => {
+      if (e.button !== 2 && !(e.button === 0 && e.ctrlKey)) return;
+      const v = this.app.workspace.getActiveViewOfType(MarkdownView);
+      this._ctxEmptySel = !!(v && v.editor && !v.editor.somethingSelected());
+    }, true);
   }
 
   // 正文里右键 → 标记颜色 › 某一项：给文字加上（或换成、去掉）标记
@@ -4959,16 +4968,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //     没选中、也不在标题行 → 提示先选中文字
   //   这段字本来就整个标着（==…== 或 =={颜色}…==）→ 先去掉原来的，再按 color 标
   // 例：光标在"#### 为什么采样用500题？ #暂停"这一行，点"标浅红" → "#### =={浅红}为什么采样用500题？== #暂停"
-  setMarkColor(editor, color) {
+  //   wholeLine 为 true（右键之前没选中文字，选中的是 Mac 右键自动选的那个词）、光标所在行是标题 → 当作没选中，标整个标题
+  setMarkColor(editor, color, wholeLine) {
     const wrap = (t) => {
       const m = t.match(MARK_WHOLE);
       const inner = m ? m[2] : t;
       if (!color) return inner;
       return color === '黄' ? `==${inner}==` : `=={${color}}${inner}==`;
     };
-    const sel = editor.getSelection();
-    if (sel) { editor.replaceSelection(wrap(sel)); return; }
     const line = editor.getCursor().line;
+    const isHead = /^#{1,6}\s/.test(editor.getLine(line));
+    const sel = wholeLine && isHead ? '' : editor.getSelection();
+    if (sel) { editor.replaceSelection(wrap(sel)); return; }
     const text = editor.getLine(line);
     const m = text.match(/^(#{1,6}\s+)(.*?)(\s+#暂停)?\s*$/);
     if (!m || !m[2]) { new Notice('先选中要标的文字，或者把光标放在标题那一行'); return; }
