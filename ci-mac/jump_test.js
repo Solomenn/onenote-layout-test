@@ -62,31 +62,29 @@ const log = (s) => { lines.push(s); console.log(s); };
   await send('Page.bringToFront'); await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await run(`const w = window.electron.remote.getCurrentWindow(); w.show(); w.focus(); return 1`);
   log('页面可见：' + (await run(`return document.visibilityState + ' 有焦点 ' + document.hasFocus()`)));
-  const state = () => run(`const v = app.workspace.getMostRecentLeaf().view; if (!v) return null; const e = v.editor; const sc = v.containerEl.querySelector('.cm-scroller');
-    return { 文件: v.file.basename, 模式: v.getMode(), 光标行: e.getCursor().line, 共几行: e.lineCount(), 滚到: Math.round(sc.scrollTop), 最多滚到: sc.scrollHeight - sc.clientHeight, 焦点: document.activeElement && document.activeElement.className }`);
+  const V = `const v = app.workspace.getMostRecentLeaf().view; const cm = v.editor.cm;`;
+  // 现在的样子：正文开着哪篇、光标在第几行、屏幕最上面是第几行、焦点在哪
+  const state = () => run(`${V} const top = cm.lineBlockAtHeight(cm.scrollDOM.scrollTop - cm.documentTop + cm.scrollDOM.getBoundingClientRect().top);
+    return { 文件: v.file.basename, 光标行: v.editor.getCursor().line, 屏幕最上面是第几行: cm.state.doc.lineAt(top.from).number - 1, 滚到: Math.round(cm.scrollDOM.scrollTop), 焦点: document.activeElement && document.activeElement.className, 新写法可用: !!cm.constructor.scrollIntoView }`);
   const typeX = async () => { await send('Input.insertText', { text: 'X' }); await sleep(800); };
-  const clickText = async (word) => {
-    const r = await run(`const v = app.workspace.getMostRecentLeaf().view; const el = [...v.containerEl.querySelectorAll('.cm-line')].find((x) => x.textContent.includes(${JSON.stringify(word)})); if (!el) return null; el.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); const b = el.getBoundingClientRect(); return { x: b.left + 30, y: b.top + b.height / 2 }`);
-    if (!r) return null; await press(r, 1); return r;
-  };
+  // 点屏幕上正文里的第 line 行（这一行要在屏幕上）
+  const lineAt = (line) => run(`${V} const pos = v.editor.posToOffset({ line: ${line}, ch: 2 }); const c = cm.coordsAtPos(pos); return c ? { x: c.left + 2, y: (c.top + c.bottom) / 2 } : null`);
   await run(`app.workspace.leftSplit.expand(); app.workspace.rightSplit.expand(); return 1`);
   // 情况 1：右栏单击另一篇（没看过），在正文中间点一下、打字
   await run(`${P} await p.openPage(${F(NB + '/第二章/甲文.md')}); return 1`); await sleep(1500);
   await press(await at(`[...document.querySelectorAll('.onl-page-item')].find((x) => x.textContent.includes('乙文'))`), 1); await sleep(1500);
   log('点开乙文后：' + JSON.stringify(await state()));
-  await clickText('第 20 段'); log('点第 20 段后：' + JSON.stringify(await state())); shot('1-点击后');
+  await press(await lineAt(6), 1); log('点第 6 行后：' + JSON.stringify(await state())); shot('1-点击后');
   await typeX(); const s1 = await state(); log('打字后：' + JSON.stringify(s1)); shot('1-打字后');
-  check('1. 点开没看过的一篇，点第 20 段打字：光标在第 20 段附近，没跳到最后', s1 && s1.光标行 < 30 && s1.滚到 < s1.最多滚到 - 50, s1);
+  check('1. 点开没看过的一篇，点第 6 行打字：光标在第 6 行，页面还在开头', s1 && s1.光标行 === 6 && s1.屏幕最上面是第几行 < 5, s1);
   // 情况 2：看过的一篇（记过位置在第 40 段），点开后点它屏幕上的一段，打字
   await run(`${P} p.settings.readPos['${NB}/第二章/甲文.md'] = { scroll: 40, t: Date.now() }; return 1`);
   await press(await at(`[...document.querySelectorAll('.onl-page-item')].find((x) => x.textContent.includes('甲文'))`), 1); await sleep(1800);
   log('点开甲文后：' + JSON.stringify(await state()));
-  const vis = await run(`const v = app.workspace.getMostRecentLeaf().view; const sc = v.containerEl.querySelector('.cm-scroller').getBoundingClientRect(); const el = [...v.containerEl.querySelectorAll('.cm-line')].find((x) => { const b = x.getBoundingClientRect(); return b.top > sc.top + 150 && x.textContent.includes('段'); }); return el ? el.textContent.slice(0, 12) : null`);
-  log('屏幕上点的是：' + vis);
-  const r2 = await run(`const v = app.workspace.getMostRecentLeaf().view; const sc = v.containerEl.querySelector('.cm-scroller').getBoundingClientRect(); const el = [...v.containerEl.querySelectorAll('.cm-line')].find((x) => { const b = x.getBoundingClientRect(); return b.top > sc.top + 150 && x.textContent.includes('段'); }); const b = el.getBoundingClientRect(); return { x: b.left + 30, y: b.top + b.height / 2 }`);
-  const before2 = await state(); await press(r2, 1); log('点之后：' + JSON.stringify(await state())); shot('2-点击后');
+  const before2 = await state(); const r2 = await lineAt(before2.屏幕最上面是第几行 + 6);
+ await press(r2, 1); log('点之后：' + JSON.stringify(await state())); shot('2-点击后');
   await typeX(); const s2 = await state(); log('打字后：' + JSON.stringify(s2)); shot('2-打字后');
-  check('2. 点开看过的一篇：马上翻回上次的地方、光标也在那里；点屏幕上的一段打字，页面不跳', before2.滚到 > 500 && before2.光标行 >= 35 && s2 && Math.abs(s2.滚到 - before2.滚到) < 150 && s2.光标行 > 30, { 点之前: before2, 打字后: s2 });
+  check('2. 点开看过的一篇：马上翻回第 40 行、光标也在那里；点屏幕上的一行打字，页面不跳', before2.屏幕最上面是第几行 >= 38 && before2.光标行 >= 38 && s2 && Math.abs(s2.屏幕最上面是第几行 - before2.屏幕最上面是第几行) <= 2 && s2.光标行 === before2.屏幕最上面是第几行 + 6, { 点之前: before2, 打字后: s2 });
   // 情况 3：新建一页，标题选中后按回车进正文、打字
   await run(`${P} await p.addPage(${F(NB + '/第二章')}); return 1`); await sleep(1800);
   log('新建页后：' + JSON.stringify(await state()) + ' 选中：' + (await run(`return window.getSelection().toString()`)));
