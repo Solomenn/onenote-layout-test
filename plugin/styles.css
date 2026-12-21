@@ -1585,7 +1585,7 @@ body .cm-s-obsidian span.cm-highlight, body .cm-s-obsidian span.cm-formatting-hi
 .onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红 {
   --onl-hl: #ffeccb;
   background: var(--onl-hl);
-  box-shadow: 0 0 3px 1px var(--onl-hl);
+  box-shadow: 0 0 3px 0 var(--onl-hl);
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
   color: inherit; border-radius: 3px; padding: 0; margin: 0;
 }
