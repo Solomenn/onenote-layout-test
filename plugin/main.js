@@ -10774,7 +10774,7 @@ class TufteStyle {
 //   笔记窗口宽于 760 像素（比这窄时，阅读视图把旁注收起来，编辑模式也照旧把旁注排在正文下面）
 //   三条都满足时，样式在 .cm-content 上写 --onl-margin-on: 1，第 2 件事看这个值
 // 不满足时：记号照样加，但没有样式用它；第 2 件事把 --onl-margin-shift 都去掉；第 3 件事不做，单击旁注照 Obsidian 原来的样子
-const { RangeSetBuilder: OnlRangeSetBuilder } = require('@codemirror/state');
+const { RangeSetBuilder: OnlRangeSetBuilder, Prec: OnlPrec } = require('@codemirror/state');
 const { ViewPlugin: OnlViewPlugin } = require('@codemirror/view');
 
 // ---------- 彩色标记 ----------
@@ -10794,43 +10794,63 @@ const MARK_STRAY = /\{(浅红|深红|暗红)\}/g;
 // 编辑模式：屏幕上看得见的行里找 =={颜色}字==
 //   整段（连 == 一起）套一层 class onl-mark-颜色 → 底色换成这种颜色
 //   {颜色} 这几个字：光标不在这一行 → 藏起来；在这一行 → 照常显示
+// 编辑模式里的荧光笔：
+//   每一段 ==字==（黄）和 =={浅红}字==（红），每一行套一个最外层的整块（class onl-hlw，红的再加 onl-mark-浅红）
+//   这样划线两端的笔头只画在这一整块的两端；里面夹着加粗、行内代码这些被拆开的小块，不会在一行中间冒出笔头
+//   光标不在那一行时：{浅红} 藏起来，整块只包住字（不包 == 记号）；光标在那一行时：整块包住记号和字
+//   落单的 {浅红}（旧版本留下的）：光标不在那一行时也藏起来
+const MARK_ANY = /==(\{(浅红|深红|暗红)\})?((?:(?!\n[ \t]*\n)[\s\S])*?)==/g;
 function markColorExtension() {
+  const isHl = (state, pos) => {
+    // 黄色的 ==字==：要 Obsidian 也把它当成高亮（不是写在代码、公式里的 ==）
+    if (!OnlSyntaxTree) return true;
+    try { const n = OnlSyntaxTree(state).resolveInner(pos, 1); return /highlight/.test(n.name) || /highlight/.test(n.type.name); } catch (e) { return true; }
+  };
   const build = (view) => {
     const all = [];
     const sel = view.state.selection.main;
     const doc = view.state.doc;
     const cur0 = doc.lineAt(sel.from).number, cur1 = doc.lineAt(sel.to).number;
+    const onCur = (pos) => { const n = doc.lineAt(pos).number; return n >= cur0 && n <= cur1; };
     for (const { from, to } of view.visibleRanges) {
       const text = doc.sliceString(from, to);
-      MARK_COLORED.lastIndex = 0;
+      const tags = new Set();
       let m;
-      const items = [];
-      while ((m = MARK_COLORED.exec(text))) {
+      MARK_ANY.lastIndex = 0;
+      while ((m = MARK_ANY.exec(text))) {
         const start = from + m.index, end = start + m[0].length;
-        const tagFrom = start + 2, tagTo = tagFrom + m[1].length + 2;
-        const ln = doc.lineAt(start).number;
-        const cls = Decoration.mark({ class: 'onl-mark-' + m[1] });
-        if (ln >= cur0 && ln <= cur1) items.push([start, end, cls]);
-        else { items.push([start, tagFrom, cls], [tagFrom, tagTo, Decoration.replace({})], [tagTo, end, cls]); }
+        const color = m[2];
+        if (!m[3].trim()) continue;
+        if (!color && !isHl(view.state, start + 2)) continue;
+        const tagFrom = start + 2, tagTo = color ? tagFrom + m[1].length : tagFrom;
+        if (color) tags.add(tagFrom);
+        const cls = 'onl-hlw' + (color ? ' onl-mark-' + color : '');
+        // 每一行一段
+        for (let pos = start; pos < end;) {
+          const line = doc.lineAt(pos);
+          const segEnd = Math.min(end, line.to);
+          let a = pos, z = segEnd;
+          if (!onCur(pos)) { if (a === start) a = tagTo; if (z === end) z = end - 2; }
+          if (z > a) all.push(Decoration.mark({ class: cls }).range(a, z));
+          pos = line.to + 1;
+        }
+        if (color && !onCur(start)) all.push(Decoration.replace({}).range(tagFrom, tagTo));
       }
-      // 落单的 {浅红}（不在上面认出来的标记开头）：光标不在那一行时藏起来
-      const used = items.filter((it) => !(it[2].spec && it[2].spec.class)).map((it) => it[0]);
       MARK_STRAY.lastIndex = 0;
       while ((m = MARK_STRAY.exec(text))) {
-        const a = from + m.index, z = a + m[0].length;
-        if (used.includes(a)) continue;
-        const ln = doc.lineAt(a).number;
-        if (ln >= cur0 && ln <= cur1) continue;
-        items.push([a, z, Decoration.replace({})]);
+        const a = from + m.index;
+        if (tags.has(a) || onCur(a)) continue;
+        all.push(Decoration.replace({}).range(a, a + m[0].length));
       }
-      for (const [a, z, d] of items) all.push(d.range(a, z));
     }
     return Decoration.set(all, true);
   };
-  return OnlViewPlugin.fromClass(class {
+  const plugin = OnlViewPlugin.fromClass(class {
     constructor(view) { this.decorations = build(view); }
     update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet) this.decorations = build(u.view); }
   }, { decorations: (v) => v.decorations });
+  // 优先级最高：这一整块画在最外层，把 Obsidian 自己的高亮、加粗这些小块包在里面
+  return OnlPrec ? OnlPrec.highest(plugin) : plugin;
 }
 
 // 阅读模式：Obsidian 把 =={浅红}字== 画成 <mark>{浅红}字</mark> → 去掉开头的 {浅红}，加上 class onl-mark-浅红

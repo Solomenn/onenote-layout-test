@@ -168,7 +168,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   log(keyText.startsWith('⌥2') && line7 === '#### =={浅红}问题三==' ? '通过：荧光笔快捷键' : '没通过：荧光笔快捷键');
   // 跨行标色：选中"答二"到"答三"（中间夹着已经标了浅红的标题"问题三"）→ 标暗红：每行分别包，标题的 #### 留在外面，原来的浅红换成暗红
   const ml = await run(`const p = app.plugins.plugins['onenote-layout']; const e = app.workspace.getMostRecentLeaf().view.editor;
-    e.setSelection({ line: 4, ch: 0 }, { line: 7, ch: 2 }); p.setMarkColor(e, '暗红'); e.setCursor({ line: 12, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
+    e.setSelection({ line: 4, ch: 0 }, { line: 7, ch: 2 }); p.setMarkColor(e, '暗红'); e.setCursor({ line: 14, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
     return [4, 5, 6, 7].map((i) => e.getLine(i))`);
   log('跨行标暗红后：' + JSON.stringify(ml));
   log(JSON.stringify(ml) === JSON.stringify(['=={暗红}答二==', '', '#### =={暗红}问题三==', '=={暗红}答三==']) ? '通过：跨行标色' : '没通过：跨行标色');
@@ -177,13 +177,17 @@ const log = (s) => { lines.push(s); console.log(s); };
   const bgs = await run(`const v = app.workspace.getMostRecentLeaf().view; return [...v.containerEl.querySelectorAll('.cm-line')].slice(0, 13).map((l) => { const m = l.querySelector('[class*=onl-mark-]'); const h = l.querySelector('.cm-highlight'); return l.textContent.slice(0, 8) + ' 红底=' + (m ? getComputedStyle(m).backgroundColor : '') + ' 黄底=' + (h ? getComputedStyle(h).backgroundColor : ''); })`);
   log('每行的底色：' + JSON.stringify(bgs));
   // 旧版本留下的样子（照用户截图）：跨行的 =={暗红}…==、落单的 {暗红}、深浅红挨着
-  const oldTxt = '#### 给出一个轨迹样本？\n轨迹样本主要是json里面调用的工具名，参数，使用原因，（输出里的工具是否执行成功，轨迹是否结束，输出=={浅红}返回==）\n\n训练样本主=={暗红}要是以LLaMA-Factory 的 alpaca 格式存储，包含system，\ninstruction，input，output，==metadata\n{暗红}\n到真正投入训练的时候=={浅红}组装成 qwen3 的对话模版，system对应system，\ninstruction对应user，think块空掉让assistant往==下接\n\n因为我不希望这只是做一年就结束了的事。我希望做一件能够长期延续下去的==事情，于是，在这门课程中，我讲述了一些商业的底层逻辑，因为只有底层逻辑才有生命力。在面临变化的时候，底层逻辑能够应用到新的变化里面，从而产生新的方法论。==\n\n最后一行';
+  const oldTxt = '#### 给出一个轨迹样本？\n轨迹样本主要是json里面调用的工具名，参数，使用原因，（输出里的工具是否执行成功，轨迹是否结束，输出=={浅红}返回==）\n\n训练样本主=={暗红}要是以LLaMA-Factory 的 alpaca 格式存储，包含system，\ninstruction，input，output，==metadata\n{暗红}\n到真正投入训练的时候=={浅红}组装成 qwen3 的对话模版，system对应system，\ninstruction对应user，think块空掉让assistant往==下接\n\n因为我不希望这只是做一年就结束了的事。我希望做一件能够长期延续下去的==事情，于是，在这门课程中，我讲述了一些商业的底层逻辑，因为只有底层逻辑才有生命力。在面临变化的时候，底层逻辑能够应用到新的变化里面，从而产生新的方法论。==\n\n一段==夹着**加粗**和`代码`的划线==后面\n\n最后一行';
   const seen = await run(`const f = await app.vault.create('旧标记.md', ${JSON.stringify(oldTxt)}); const leaf = app.workspace.getLeaf(false); await leaf.openFile(f);
-    await new Promise((r) => setTimeout(r, 800)); const e = leaf.view.editor; e.setCursor({ line: 12, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, 800)); const e = leaf.view.editor; e.setCursor({ line: 14, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
     const c = leaf.view.containerEl.querySelector('.cm-content'); return { 看得见: c.innerText.includes('{暗红}') || c.innerText.includes('{浅红}'), 红色段数: c.querySelectorAll('[class*=onl-mark-]').length }`);
   log('旧标记那一页：' + JSON.stringify(seen));
+  const blocks = await run(`const c = app.workspace.getMostRecentLeaf().view.containerEl; return [...c.querySelectorAll('.cm-line')].filter((l) => l.querySelector('.onl-hlw')).map((l) => l.textContent.slice(0, 6) + '：' + l.querySelectorAll('.onl-hlw').length + ' 块')`);
+  log('每一行套的整块：' + JSON.stringify(blocks));
+  const bold = JSON.stringify(blocks || []).includes('一段夹着加粗：1 块');
+  log(bold ? '通过：夹着加粗和代码的划线还是一整块（一行中间不冒笔头）' : '没通过：夹着加粗和代码的划线还是一整块（一行中间不冒笔头）');
   log(seen && !seen.看得见 && seen.红色段数 >= 3 ? '通过：旧版本跨行标的颜色认得出来，{暗红} 不显示' : '没通过：旧版本跨行标的颜色认得出来，{暗红} 不显示');
-  const ed2 = await run(`const v = app.workspace.getMostRecentLeaf().view; const b = v.containerEl.querySelector('.cm-content').getBoundingClientRect(); return { x: b.left - 10, y: b.top, width: 640, height: 460 }`);
+  const ed2 = await run(`const v = app.workspace.getMostRecentLeaf().view; const b = v.containerEl.querySelector('.cm-content').getBoundingClientRect(); return { x: b.left - 10, y: b.top, width: 640, height: 560 }`);
   if (ed2) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...ed2, scale: 2 } }); fs.writeFileSync(`${out}/颜色-旧标记.png`, Buffer.from(sh.result.data, 'base64')); }
   const cleared = await run(`const p = app.plugins.plugins['onenote-layout']; const e = app.workspace.getMostRecentLeaf().view.editor;
     e.setSelection({ line: 3, ch: 0 }, { line: 7, ch: e.getLine(7).length }); p.setMarkColor(e, null); return [3, 4, 5, 6, 7].map((i) => e.getLine(i))`);
