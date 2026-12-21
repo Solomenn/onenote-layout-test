@@ -1578,20 +1578,20 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .notice .onl-undo { margin-left: 6px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
 
 /* ---------- 荧光笔（==字== 黄、=={浅红}字==、=={深红}字==、=={暗红}字==）：马克笔划线的样子 ----------
- * 照用户给的微信读书截图量的：淡米黄 #ffeccb 的纯色底盖住整个字（字顶上约 3px 到字底下约 2px），边缘干净不晕染，两端稍圆
+ * 照用户给的微信读书截图量的：划线里的字比外面浅、带底色的色调（字色 = 底色按 R×0.337、G×0.305、B×0.227 压暗，黄色是 #56482e）；淡米黄 #ffeccb 的纯色底盖住整个字（字顶上约 3px 到字底下约 2px），边缘干净不晕染，两端稍圆
  * --onl-hl 是这一种的颜色；正文编辑模式、阅读模式、悬浮目录都用这一套
  * 编辑模式里 Obsidian 自己给 ==…== 套的那一层（.cm-highlight）：标了红色的地方去掉它，免得两层颜色叠在一起 */
 body .cm-s-obsidian span.cm-highlight, body .cm-s-obsidian span.cm-formatting-highlight, body .markdown-rendered mark, body .fo-text mark,
 .onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红 {
-  --onl-hl: #ffeccb;
+  --onl-hl: #ffeccb; --onl-hl-text: #56482e;
   background: var(--onl-hl);
   box-shadow: none;
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
-  color: inherit; border-radius: 3px; padding: 0; margin: 0;
+  color: var(--onl-hl-text); border-radius: 3px; padding: 0; margin: 0;
 }
-body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #ffe8e4; }
-body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #fbbdb2; }
-body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #ee877b; }
+body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #ffe8e4; --onl-hl-text: #564734; }
+body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #fbbdb2; --onl-hl-text: #553a28; }
+body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #ee877b; --onl-hl-text: #50291c; }
 body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红), body .onl-mark-浅红 .cm-highlight, body .onl-mark-深红 .cm-highlight, body .onl-mark-暗红 .cm-highlight { background: transparent !important; }
 
 /* ---------- 笔记本收叠栏（左栏最下面）：收起来的笔记本一个个小本子图标，贴底、不跟着列表滚走 ---------- */
