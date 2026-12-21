@@ -219,6 +219,16 @@ const log = (s) => { lines.push(s); console.log(s); };
   if (sideBox) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...sideBox, scale: 2 } }); fs.writeFileSync(`${out}/目录-右侧栏.png`, Buffer.from(sh.result.data, 'base64')); }
   const icons = side && side.标签 ? side.标签.filter((t) => /目录/.test(t)) : [];
   log(side && side.手柄看得见 === false && side.圆点 === 4 && icons.length === 2 && new Set(icons.map((t) => t.split(':')[1])).size === 2 ? '通过：右侧栏目录没有拖动手柄、四个颜色圆点在顶上，两个目录标签图标不一样' : '没通过：右侧栏目录没有拖动手柄、四个颜色圆点在顶上，两个目录标签图标不一样');
+  // 目录跟着光标：屏幕最上面是"第 1 题"，光标点进下面"第 3 题"的标题里 → 目录高亮"第 3 题"
+  const caretTxt = Array.from({ length: 6 }, (_, i) => `#### 第 ${i + 1} 题\n答案 ${i + 1}\n\n第二行\n`).join('\n');
+  await run(`const p = app.plugins.plugins['onenote-layout']; const f = await app.vault.create('光标.md', ${JSON.stringify(caretTxt)}); await p.openPage(f); await new Promise((r) => setTimeout(r, 1500)); return 1`);
+  const ln3 = await run(`const v = app.workspace.getMostRecentLeaf().view; const cm = v.editor.cm; const l = [...cm.contentDOM.querySelectorAll('.cm-line')].find((x) => x.textContent.includes('第 3 题')); const b = l.getBoundingClientRect(); return { x: b.left + 60, y: (b.top + b.bottom) / 2 }`);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ln3.x, y: ln3.y, button: 'left', buttons: 1, clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ln3.x, y: ln3.y, button: 'left', buttons: 0, clickCount: 1 });
+  await sleep(1000);
+  const curByCaret = await run(`const e = [...document.querySelectorAll('.fo-root .fo-item.is-current')].find((x) => x.offsetParent); return { 目录高亮: e && e.textContent.trim(), 光标行: app.workspace.getMostRecentLeaf().view.editor.getCursor().line }`);
+  log('光标点进第 3 题：' + JSON.stringify(curByCaret));
+  log(curByCaret && curByCaret.目录高亮 === '第 3 题' ? '通过：目录高亮光标所在的标题' : '没通过：目录高亮光标所在的标题');
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);

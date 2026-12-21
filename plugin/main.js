@@ -7224,6 +7224,9 @@ class FloatingOutline {
       this.raf = requestAnimationFrame(() => { this.raf = 0; this.updateCurrent(); });
     };
     view.containerEl.addEventListener('scroll', this.onScroll, true);
+    // 光标挪了（点了正文、按方向键、打字换行）→ 也重新算你正在读的标题（光标所在的那个标题）
+    this.onCaret = () => { if (view.containerEl.contains(document.activeElement)) this.onScroll(); };
+    document.addEventListener('selectionchange', this.onCaret);
   }
 
   // 把目录放到该放的地方
@@ -7382,6 +7385,7 @@ class FloatingOutline {
     clearTimeout(this.settleTimer);
     this.endJumpSettle();
     this.view.containerEl.removeEventListener('scroll', this.onScroll, true);
+    document.removeEventListener('selectionchange', this.onCaret);
     this.view.containerEl.removeClass('fo-host');
     this.root.remove(); // 拖出来放在 document.body 上的也一起拿掉
   }
@@ -7622,11 +7626,22 @@ class FloatingOutline {
     this.setCurrent(cur, force);
   }
 
-  // 编辑模式下找你正在读的标题：返回最后一个顶边在可见区域最上面 30 像素以内（或者更上面）的标题
+  // 编辑模式下找你正在读的标题：光标在屏幕上 → 光标所在的标题；不在 → 最后一个顶边在可见区域最上面 30 像素以内（或者更上面）的标题
   // 30 像素：点目录跳过去的标题停在离顶边 16 像素的地方，算得上；紧跟在它下面的下一个标题（至少再往下一行字）算不上
   // 已经滚到最底下、再也滚不动时：返回可见区域里最后一个标题（最后几个标题没法滚到最上面，不这样就永远轮不到它们）
   findCurrentInEditor(cm) {
     const box = cm.scrollDOM.getBoundingClientRect();
+    // 光标在屏幕上看得见 → 你正在读的就是光标所在的那个标题（光标那一行或它上面最近的一个标题）
+    //   例：屏幕最上面还是"LoRA 参数"那一节，光标点在下面"假设第一轮只擅长简单题"标题里 → 高亮"假设第一轮…"
+    // 光标被滚出了屏幕（只是滚着看、没点正文）→ 照下面按屏幕最上面的标题算
+    const head = cm.state.selection.main.head;
+    const cc = cm.coordsAtPos(head);
+    if (cc && cc.bottom > box.top && cc.top < box.bottom) {
+      const lineNo = cm.state.doc.lineAt(head).number - 1; // Obsidian 的行号从 0 开始
+      let byCaret = null;
+      for (const node of this.nodes) { if (node.h.position.start.line <= lineNo) byCaret = node; else break; }
+      return byCaret;
+    }
     const atBottom = cm.scrollDOM.scrollTop + cm.scrollDOM.clientHeight >= cm.scrollDOM.scrollHeight - 2;
     const limit = atBottom ? box.bottom - 40 : box.top + 30;
     const doc = cm.state.doc;
