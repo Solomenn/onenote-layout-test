@@ -1671,6 +1671,48 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       this.app.workspace.iterateAllLeaves((leaf) => { if (leaf.view instanceof MarkdownView && leaf.view.containerEl.contains(el)) leaf.view._onlTouchedAt = Date.now(); });
     };
     for (const type of ['mousedown', 'keydown', 'wheel', 'touchstart']) this.registerDomEvent(document, type, touch, true);
+    // 你在正文里按下鼠标 → 接下来 1.5 秒盯住你点的那一行：不管什么原因（图片加载完撑开、编辑器把旧光标滚回屏幕……）
+    //   它在屏幕上的位置被挪开 30 像素以上 → 马上滚回去，让这一行停在你点的地方
+    //   你滚滚轮、按键、点了跳到别处的链接（_onlJumpAt）、又按了一次鼠标 → 不再盯
+    // 例：打开很长的 QA-RSI，点第 8 行"答1-2"→ 页面突然想跳到中间 → 同一帧滚回来，"答1-2"还在你点的位置，光标在这一行
+    let pin = null;
+    this.registerDomEvent(document, 'mousedown', (e) => {
+      pin = null;
+      if (e.button !== 0 || !(e.target instanceof Element) || !e.target.closest('.cm-content')) return;
+      let view = null;
+      this.app.workspace.iterateAllLeaves((leaf) => { if (leaf.view instanceof MarkdownView && leaf.view.containerEl.contains(e.target)) view = leaf.view; });
+      const cm = view && view.editor && view.editor.cm;
+      if (!cm || typeof cm.posAtCoords !== 'function') return;
+      const pos = cm.posAtCoords({ x: e.clientX, y: e.clientY });
+      if (pos == null) return;
+      const y0 = e.clientY, t0 = Date.now(), me = { cm, view, pos, y0, t0 };
+      pin = me;
+      const lineTop = () => {
+        const p2 = Math.min(me.pos, cm.state.doc.length);
+        const c = cm.coordsAtPos(p2);
+        if (c) return (c.top + c.bottom) / 2;
+        const b = cm.lineBlockAt(p2);
+        return cm.documentTop + b.top + b.height / 2;
+      };
+      // 按下那一刻被点的字在屏幕上的高度（用字本身的位置，不用鼠标的位置：鼠标可能点在行间空白上）
+      try { me.y0 = lineTop(); } catch (err) { return; }
+      const tick = () => {
+        if (pin !== me || Date.now() - t0 > 1500 || view.editor.cm !== cm) return;
+        if ((view._onlJumpAt || 0) > t0 || (me.stopAt || 0)) return;
+        try {
+          const y = lineTop();
+          if (Math.abs(y - me.y0) > 30) cm.scrollDOM.scrollTop += y - me.y0;
+        } catch (err) { /* 量不到就算了 */ }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, true);
+    // 你自己滚、按键 → 不再盯（打字时跟着光标走是编辑器自己的事）
+    const unpin = () => { if (pin) pin.stopAt = Date.now(); };
+    this.registerDomEvent(document, 'wheel', unpin, true);
+    this.registerDomEvent(document, 'keydown', unpin, true);
+    // 光标被拖着选字、跑到了别的行（按住鼠标往下拖选） → 跟着选区走，不盯了
+    this.registerDomEvent(document, 'mousemove', (e) => { if (pin && e.buttons && Math.abs(e.clientY - pin.y0) > 20) pin.stopAt = Date.now(); }, true);
     // 一个笔记窗口装进一篇笔记（MarkdownView 的 onLoadFile 做完：这时正文已经是这篇的内容）→ 翻到上次看到的地方
     //   为什么不用 Obsidian 的 file-open：它在内容装进来之前就报，而且窗口只是变成当前窗口时也会再报一次
     //     （你从右栏点开笔记，焦点还在右栏；一点正文，Obsidian 再报一次"打开了这篇"→ 以前插件又翻一次，把你拽到中间）

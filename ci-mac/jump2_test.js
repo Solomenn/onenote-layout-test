@@ -104,6 +104,10 @@ const log = (s) => { lines.push(s); console.log(s); };
   await scenario('A. 点开没看过的 QA长文，0.4 秒时点屏幕上的一行', `delete p.settings.readPos['${Q}'];`, 0);
   await scenario('B. 点开看过的 QA长文（记过第 300 行），0.4 秒时点屏幕上的一行', `p.settings.readPos['${Q}'] = { scroll: 300, t: Date.now() };`, 0);
   await scenario('C. 点开看过的 QA长文（记过第 300 行），等 3 秒再点', `p.settings.readPos['${Q}'] = { scroll: 300, t: Date.now() };`, 3000);
+  // D. 故意制造跳动：点正文 0.15 秒后，有东西把页面拽到第 300 行（模拟你那边不知道是什么原因的跳动）→ 插件要把被点的那一行拉回原处
+  await run(`document.addEventListener('mousedown', function f(e) { if (!e.target.closest || !e.target.closest('.cm-content')) return; document.removeEventListener('mousedown', f, true);
+    setTimeout(() => { const v = app.workspace.getMostRecentLeaf().view; const cm = v.editor.cm; cm.dispatch({ effects: cm.constructor.scrollIntoView(v.editor.posToOffset({ line: 300, ch: 0 }), { y: 'start' }) }); }, 150); }, true); return 1`);
+  await scenario('D. 点正文 0.15 秒后页面被拽到第 300 行：被点的那一行回到原处', `delete p.settings.readPos['${Q}'];`, 1500);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
   fs.writeFileSync(`${out}/跳动2-结果.txt`, lines.join('\n') + '\n');
