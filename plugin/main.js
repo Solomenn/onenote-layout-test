@@ -6204,6 +6204,10 @@ class NavView extends ItemView {
         // 空出来的高度 = 这一栏的底边（去掉下内边距）− 这一块的底边；内容多到要滚时是负的 → 不推
         const gap = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom || '0') - wrap.getBoundingClientRect().bottom;
         if (gap > 1) wrap.style.marginTop = (parseFloat(getComputedStyle(wrap).marginTop) + gap) + 'px';
+        // 内容多到要滚（gap 不大于 1）→ 这一块固定在底部，铺上左栏实际的底色，盖住滚上来的行；不滚 → 不铺底色
+        let bg = '';
+        if (gap <= 1) for (let el = box; el && !bg; el = el.parentElement) { const c = getComputedStyle(el).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') bg = c; }
+        wrap.style.backgroundColor = bg;
       };
       requestAnimationFrame(fit);
       if (this._stashRO) this._stashRO.disconnect();
