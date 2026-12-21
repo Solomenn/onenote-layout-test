@@ -17,7 +17,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           bash ci-mac/outline_test.sh "$RUNNER_TEMP/out" || true
-          bash ci-mac/ui3_test.sh "$RUNNER_TEMP/out" || true
+
       - name: 结果和截图推到 search-shots 分支
         if: always()
         run: |

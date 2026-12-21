@@ -4970,6 +4970,31 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   这段字本来就整个标着（==…== 或 =={颜色}…==）→ 先去掉原来的，再按 color 标
   // 例：光标在"#### 为什么采样用500题？ #暂停"这一行，点"标浅红" → "#### =={浅红}为什么采样用500题？== #暂停"
   //   wholeLine 为 true（右键之前没选中文字，选中的是 Mac 右键自动选的那个词）、光标所在行是标题 → 当作没选中，标整个标题
+  // 光标在一段划线（==字== 或 =={浅红}字==）里面 → 把这一整段换成 color，返回 true；不在任何划线里 → 什么都不做，返回 false
+  //   color 是 '黄' → "==字=="；'浅红' 这些 → "=={浅红}字=="；null → 去掉 == 和 {浅红}，只留字
+  //   划线可以跨行（同一段里，旧版本标的），碰到空行就不算
+  recolorMarkAt(editor, color) {
+    const text = editor.getValue();
+    const at = editor.posToOffset(editor.getCursor());
+    const re = /==(\{(浅红|深红|暗红)\})?((?:(?!\n[ \t]*\n)[\s\S])*?)==/g;
+    let m;
+    while ((m = re.exec(text))) {
+      const a = m.index, z = a + m[0].length;
+      if (a > at) break;
+      if (at > z || !m[3].trim()) continue;
+      const body = m[3];
+      const out = !color ? body : color === '黄' ? `==${body}==` : `=={${color}}${body}==`;
+      editor.replaceRange(out, editor.offsetToPos(a), editor.offsetToPos(z));
+      // 光标留在原来那个字上：开头的记号从 oldHead 个字变成 newHead 个字（"==" 是 2 个，"=={浅红}" 是 6 个，去掉是 0 个）
+      const oldHead = 2 + (m[1] ? m[1].length : 0);
+      const newHead = !color ? 0 : color === '黄' ? 2 : 4 + color.length;
+      const inBody = Math.min(Math.max(at - a - oldHead, 0), body.length);
+      editor.setCursor(editor.offsetToPos(a + newHead + inBody));
+      return true;
+    }
+    return false;
+  }
+
   setMarkColor(editor, color, wholeLine) {
     // 给一段字 t 标色：
     //   t 里原来带的标记（==、=={浅红} 这些记号）先全部去掉，再按 color 包一层（null → 只去掉）；不会套成 =={浅红}=={深红}…
@@ -4985,8 +5010,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }).join('\n');
     const line = editor.getCursor().line;
     const isHead = /^#{1,6}\s/.test(editor.getLine(line));
-    const sel = wholeLine && isHead ? '' : editor.getSelection();
+    const sel = wholeLine ? '' : editor.getSelection();
+    // 没选中字、光标在一段划线里 → 这一整段划线换成 color（null → 去掉这段划线）
+    //   例："=={暗红}问题二==" 光标在"题"字上，标浅红 → "=={浅红}问题二=="；点橡皮 → "问题二"
+    if (!sel && this.recolorMarkAt(editor, color)) return;
     if (sel) { editor.replaceSelection(wrap(sel)); return; }
+    // 右键时 Mac 会自动选中鼠标下的词：不是标题行、也不在划线里 → 照旧标这个词
+    if (wholeLine && !isHead && editor.getSelection()) { editor.replaceSelection(wrap(editor.getSelection())); return; }
     const text = editor.getLine(line);
     const m = text.match(/^(#{1,6}\s+)(.*?)(\s+#暂停)?\s*$/);
     if (!m || !m[2]) { new Notice('先选中要标的文字，或者把光标放在标题那一行'); return; }
