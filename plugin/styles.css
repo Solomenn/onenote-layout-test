@@ -1612,6 +1612,8 @@ body .onl-hlw.onl-mark-暗红, body mark.onl-mark-暗红 { --onl-cap-l: url(data
 /* Obsidian 自己的高亮小块（包在插件划线外面或里面）：不再画底色，免得叠一层纯色、一行中间冒出直边 */
 body .cm-s-obsidian span.cm-highlight:has(.onl-hlw), body .cm-s-obsidian span.cm-formatting-highlight:has(.onl-hlw), body .onl-hlw .cm-highlight, body .onl-hlw .cm-formatting-highlight, body .onl-hlw mark { background: transparent !important; box-shadow: none; padding: 0; }
 body .onl-hlw .cm-highlight, body .onl-hlw mark { color: inherit; }
+/* 行内代码里的那一截：代码字号小一号（14px），划线跟着矮了，上沿往上补 2.75px，和两边的划线一样高（测试机上量的） */
+body .cm-inline-code .onl-hlw { padding-top: calc(0.2em + 2.75px); }
 /* 插件没套上整块时（例如别的插件改了编辑器）：Obsidian 的高亮照样是一块淡米黄，不会没颜色 */
 body .cm-s-obsidian span.cm-highlight { background-color: #ffeccb; color: #56482e; }
 
