@@ -183,16 +183,18 @@ const log = (s) => { lines.push(s); console.log(s); };
     await new Promise((r) => setTimeout(r, 800)); const e = leaf.view.editor; e.setCursor({ line: 14, ch: 0 }); await new Promise((r) => setTimeout(r, 600));
     const c = leaf.view.containerEl.querySelector('.cm-content'); return { 看得见: c.innerText.includes('{暗红}') || c.innerText.includes('{浅红}'), 红色段数: c.querySelectorAll('[class*=onl-mark-]').length }`);
   log('旧标记那一页：' + JSON.stringify(seen));
-  const blocks = await run(`const c = app.workspace.getMostRecentLeaf().view.containerEl; return [...c.querySelectorAll('.cm-line')].filter((l) => l.querySelector('.onl-hlw')).map((l) => l.textContent.slice(0, 6) + '：' + l.querySelectorAll('.onl-hlw').length + ' 块')`);
-  log('每一行套的整块：' + JSON.stringify(blocks));
+  const blocks = await run(`const c = app.workspace.getMostRecentLeaf().view.containerEl; return [...c.querySelectorAll('.cm-line')].filter((l) => l.querySelector('.onl-hlw')).map((l) => l.textContent.slice(0, 6) + '：左笔头 ' + l.querySelectorAll('.onl-hlw-s').length + ' 个、右笔头 ' + l.querySelectorAll('.onl-hlw-e').length + ' 个、外面带底色的高亮小块 ' + [...l.querySelectorAll('.cm-highlight')].filter((h) => getComputedStyle(h).backgroundColor !== 'rgba(0, 0, 0, 0)').length + ' 个')`);
+  log('每一行的划线：' + JSON.stringify(blocks));
   const dbg = await run(`const v = app.workspace.getMostRecentLeaf().view; const c = v.containerEl; const l = [...c.querySelectorAll('.cm-line')].find((x) => x.textContent.startsWith('一段'));
     return { html: l ? l.innerHTML.slice(0, 1500) : '没找到' }`);
   log('调试：' + JSON.stringify(dbg));
-  const bold = JSON.stringify(blocks || []).includes('一段夹着加粗：1 块');
-  log(bold ? '通过：夹着加粗和代码的划线还是一整块（一行中间不冒笔头）' : '没通过：夹着加粗和代码的划线还是一整块（一行中间不冒笔头）');
+  const bold = JSON.stringify(blocks || []).includes('一段夹着加粗：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个');
+  log(bold ? '通过：夹着加粗和代码的划线只在两头有笔头（一行中间不冒笔头）' : '没通过：夹着加粗和代码的划线只在两头有笔头（一行中间不冒笔头）');
   log(seen && !seen.看得见 && seen.红色段数 >= 3 ? '通过：旧版本跨行标的颜色认得出来，{暗红} 不显示' : '没通过：旧版本跨行标的颜色认得出来，{暗红} 不显示');
   const ed2 = await run(`const v = app.workspace.getMostRecentLeaf().view; const b = v.containerEl.querySelector('.cm-content').getBoundingClientRect(); return { x: b.left - 10, y: b.top, width: 640, height: 560 }`);
   if (ed2) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...ed2, scale: 2 } }); fs.writeFileSync(`${out}/颜色-旧标记.png`, Buffer.from(sh.result.data, 'base64')); }
+  const zb = await run(`const l = [...app.workspace.getMostRecentLeaf().view.containerEl.querySelectorAll('.cm-line')].find((x) => x.textContent.startsWith('一段')); const b = l.getBoundingClientRect(); return { x: b.left - 6, y: b.top - 4, width: 330, height: b.height + 8 }`);
+  if (zb) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...zb, scale: 4 } }); fs.writeFileSync(`${out}/颜色-夹着加粗.png`, Buffer.from(sh.result.data, 'base64')); }
   const cleared = await run(`const p = app.plugins.plugins['onenote-layout']; const e = app.workspace.getMostRecentLeaf().view.editor;
     e.setSelection({ line: 3, ch: 0 }, { line: 7, ch: e.getLine(7).length }); p.setMarkColor(e, null); return [3, 4, 5, 6, 7].map((i) => e.getLine(i))`);
   log('选中那一段按橡皮后：' + JSON.stringify(cleared));
