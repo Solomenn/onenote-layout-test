@@ -1598,9 +1598,10 @@ body .onl-hlw, body .markdown-rendered mark, body .fo-text mark {
 }
 /* 编辑模式里一行一段拆成三段：中间的字只画纯色条，第一个字加左笔头，最后一个字加右笔头 */
 body .onl-hlw { background-image: var(--onl-cap-m); background-size: 100% 100%; background-position: left top; }
-body .onl-hlw.onl-hlw-s { background-image: var(--onl-cap-l), var(--onl-cap-m); background-size: 0.65em 100%, calc(100% - 0.55em) 100%; background-position: left top, right top; }
-body .onl-hlw.onl-hlw-e { background-image: var(--onl-cap-r), var(--onl-cap-m); background-size: 0.81em 100%, calc(100% - 0.7em) 100%; background-position: right top, left top; }
-body .onl-hlw.onl-hlw-s.onl-hlw-e { background-image: var(--onl-cap-l), var(--onl-cap-r), var(--onl-cap-m); background-size: 0.65em 100%, 0.81em 100%, calc(100% - 1.25em) 100%; background-position: left top, right top, 0.55em top; }
+/* 笔头最宽不超过那个字本身（i、l 这种窄字母也能看到完整的笔头边缘） */
+body .onl-hlw.onl-hlw-s { background-image: var(--onl-cap-l), var(--onl-cap-m); background-size: min(0.65em, 100%) 100%, max(0px, calc(100% - 0.55em)) 100%; background-position: left top, right top; }
+body .onl-hlw.onl-hlw-e { background-image: var(--onl-cap-r), var(--onl-cap-m); background-size: min(0.81em, 100%) 100%, max(0px, calc(100% - 0.7em)) 100%; background-position: right top, left top; }
+body .onl-hlw.onl-hlw-s.onl-hlw-e { background-image: var(--onl-cap-l), var(--onl-cap-r), var(--onl-cap-m); background-size: min(0.65em, 50%) 100%, min(0.81em, 50%) 100%, max(0px, calc(100% - 1.25em)) 100%; background-position: left top, right top, center top; }
 body .onl-hlw, body .markdown-rendered mark, body .fo-text mark {
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
   color: var(--onl-hl-text); border-radius: 0; box-shadow: none; padding: 0.2em 0; margin: 0;
