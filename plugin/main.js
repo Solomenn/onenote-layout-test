@@ -6201,8 +6201,9 @@ class NavView extends ItemView {
       const fit = () => {
         if (!wrap.isConnected) return;
         wrap.style.marginTop = '';
-        const gap = box.clientHeight - box.scrollHeight;
-        if (gap > 0) wrap.style.marginTop = (parseFloat(getComputedStyle(wrap).marginTop) + gap) + 'px';
+        // 空出来的高度 = 这一栏的底边（去掉下内边距）− 这一块的底边；内容多到要滚时是负的 → 不推
+        const gap = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom || '0') - wrap.getBoundingClientRect().bottom;
+        if (gap > 1) wrap.style.marginTop = (parseFloat(getComputedStyle(wrap).marginTop) + gap) + 'px';
       };
       requestAnimationFrame(fit);
       if (this._stashRO) this._stashRO.disconnect();
