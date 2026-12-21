@@ -1589,9 +1589,9 @@ body .cm-s-obsidian span.cm-highlight, body .cm-s-obsidian span.cm-formatting-hi
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
   color: inherit; border-radius: 3px; padding: 0; margin: 0;
 }
-body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #ffe3dd; }
-body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #fdd2ca; }
-body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #fabfb5; }
+body .onl-mark-浅红, body mark.onl-mark-浅红, body .fo-text mark.onl-mark-浅红 { --onl-hl: #ffe8e4; }
+body .onl-mark-深红, body mark.onl-mark-深红, body .fo-text mark.onl-mark-深红 { --onl-hl: #fbbdb2; }
+body .onl-mark-暗红, body mark.onl-mark-暗红, body .fo-text mark.onl-mark-暗红 { --onl-hl: #ee877b; }
 body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .onl-mark-暗红), body .onl-mark-浅红 .cm-highlight, body .onl-mark-深红 .cm-highlight, body .onl-mark-暗红 .cm-highlight { background: transparent !important; }
 
 /* ---------- 笔记本收叠栏（左栏最下面）：收起来的笔记本一个个小本子图标，贴底、不跟着列表滚走 ---------- */
@@ -1618,9 +1618,9 @@ body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .o
 .onl-markpal-dot:hover { transform: scale(1.15); }
 .onl-markpal-dot.is-on { outline: 2px solid #1a6fd6; outline-offset: 2px; }
 .onl-markpal-黄 { background: #ffeccb; }
-.onl-markpal-浅红 { background: #ffe3dd; }
-.onl-markpal-深红 { background: #fdd2ca; }
-.onl-markpal-暗红 { background: #fabfb5; }
+.onl-markpal-浅红 { background: #ffe8e4; }
+.onl-markpal-深红 { background: #fbbdb2; }
+.onl-markpal-暗红 { background: #ee877b; }
 .onl-markpal-erase { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: #616161; }
 .onl-markpal-erase:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
 .onl-markpal-erase svg { width: 16px; height: 16px; }
