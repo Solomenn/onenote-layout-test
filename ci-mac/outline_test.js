@@ -201,7 +201,8 @@ const log = (s) => { lines.push(s); console.log(s); };
   log('选中那一段按橡皮后：' + JSON.stringify(cleared));
   log(cleared && !JSON.stringify(cleared).match(/==|\{暗红\}|\{浅红\}/) ? '通过：橡皮把旧标记和落单的 {暗红} 都清掉' : '没通过：橡皮把旧标记和落单的 {暗红} 都清掉');
   // 换颜色：光标放在一段划线里（不选字）→ 整段换色；橡皮 → 整段去掉
-  const recol = await run(`const p = app.plugins.plugins['onenote-layout']; const f = await app.vault.create('换色.md', '前面 =={暗红}问题二的答案== 后面\n\n## =={深红}标题划线==\n\n=={浅红}跨行的\n旧划线==\n\n没有划线的一行');
+  const recolTxt = '前面 =={暗红}问题二的答案== 后面\n\n## =={深红}标题划线==\n\n=={浅红}跨行的\n旧划线==\n\n没有划线的一行';
+  const recol = await run(`const p = app.plugins.plugins['onenote-layout']; const f = await app.vault.create('换色.md', ${JSON.stringify(recolTxt)});
     const leaf = app.workspace.getLeaf(false); await leaf.openFile(f); await new Promise((r) => setTimeout(r, 800)); const e = leaf.view.editor; const out = [];
     e.setCursor({ line: 0, ch: 12 }); p.setMarkColor(e, '浅红'); out.push(e.getLine(0) + ' 光标在 ' + e.getCursor().ch);
     e.setCursor({ line: 0, ch: 12 }); p.setMarkColor(e, '黄'); out.push(e.getLine(0));
