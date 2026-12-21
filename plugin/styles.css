@@ -1615,17 +1615,19 @@ body .onl-hlw .cm-highlight, body .onl-hlw mark { color: inherit; }
 /* 插件没套上整块时（例如别的插件改了编辑器）：Obsidian 的高亮照样是一块淡米黄，不会没颜色 */
 body .cm-s-obsidian span.cm-highlight { background-color: #ffeccb; color: #56482e; }
 
-/* ---------- 笔记本收叠栏（左栏最下面）：收起来的笔记本一个个小本子图标，贴底、不跟着列表滚走 ---------- */
-.onl-stash {
-  position: sticky; bottom: 0; z-index: 2;
-  display: flex; flex-wrap: wrap; gap: 4px;
-  margin-top: calc(10 * var(--onl-u, 1px));
-  padding: calc(6 * var(--onl-u, 1px)) calc(10 * var(--onl-u, 1px));
-  background: #efe8e8; border-top: 1px solid rgba(0, 0, 0, 0.08);
-}
-.onl-stash-nb { width: calc(28 * var(--onl-u, 1px)); height: calc(28 * var(--onl-u, 1px)); display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; }
-.onl-stash-nb:hover { background: rgba(0, 0, 0, 0.06); }
-.onl-stash-nb svg { width: calc(20 * var(--onl-u, 1px)); height: calc(20 * var(--onl-u, 1px)); }
+/* ---------- 收起的笔记本（笔记本列表最后，NavView.buildNav）：和最上面的"置顶"区一个样子 ----------
+ * 小标题"› 已收起 4"：灰色小字，和"置顶"一样在 24 的位置开始；展开后一行一个笔记本，行高、图标位置和置顶区一样，名字是灰色的 */
+.onl-stash { margin-top: calc(14 * var(--onl-u, 1px)); }
+.onl-stash-head { display: flex; align-items: center; gap: calc(4 * var(--onl-u, 1px)); padding: calc(6 * var(--onl-u, 1px)) 0 calc(4 * var(--onl-u, 1px)) calc(20 * var(--onl-u, 1px)); font-size: calc(12 * var(--onl-u, 1px)); color: #8a8a8a; cursor: pointer; user-select: none; }
+.onl-stash-head:hover { color: #555; }
+.onl-stash-chev { display: flex; width: calc(12 * var(--onl-u, 1px)); }
+.onl-stash-chev svg { width: calc(12 * var(--onl-u, 1px)); height: calc(12 * var(--onl-u, 1px)); }
+.onl-stash-count { margin-left: calc(2 * var(--onl-u, 1px)); color: #aaa; }
+.onl-stash-nb { display: flex; align-items: center; height: calc(34 * var(--onl-u, 1px)); padding-left: calc(24 * var(--onl-u, 1px)); border-radius: calc(6 * var(--onl-u, 1px)); cursor: pointer; font-size: calc(14 * var(--onl-u, 1px)); color: #8a8a8a; }
+.onl-stash-nb .onl-pin-icon { opacity: 0.55; }
+.onl-stash-nb:hover { background: rgba(255, 255, 255, 0.55); color: #242424; }
+.onl-stash-nb:hover .onl-pin-icon { opacity: 1; }
+body.onl-tyl .onl-stash-head, body.onl-tyl .onl-stash-nb { color: inherit; }
 
 /* 右栏页列表最下面一行"+ 添加页"：浅色、和页一样靠左，不占顶上一排（以前顶上是大按钮"添加页"和排序按钮） */
 .onl-page-add { display: flex; align-items: center; gap: calc(6 * var(--onl-u, 1px)); height: calc(34 * var(--onl-u, 1px)); padding-left: calc(16 * var(--onl-u, 1px)); margin: calc(2 * var(--onl-u, 1px)) calc(8 * var(--onl-u, 1px)) 0; border-radius: calc(6 * var(--onl-u, 1px)); color: #9a9a9a; font-size: calc(13.5 * var(--onl-u, 1px)); cursor: pointer; }

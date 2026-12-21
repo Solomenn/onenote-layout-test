@@ -68,7 +68,8 @@ const DEFAULT_SETTINGS = {
   pageOrder: {},       // 分区文件夹路径 → 这个分区里页的顺序（页文件路径列表），右栏拖动排序时写进来
   lastPage: {},        // 页所在的文件夹（分区或小节）的路径 → 上次在这里打开的页的路径，点分区、点小节标签时回到这一页
   currentSub: {},
-  stashed: {},         // 收进收叠栏的笔记本：笔记本文件夹路径 → true；左栏列表里不显示，左栏最下面的收叠栏里一个小图标（见 setStashed）
+  stashed: {},         // 收起的笔记本：笔记本文件夹路径 → true；左栏列表里不显示，列表最后"已收起"那一块里一行（见 setStashed）
+  stashOpen: false,    // 列表最后"已收起"那一块是不是展开着
   closedSideTabs: [],  // 你关掉的 Obsidian 自带左栏标签（文件列表 file-explorer、搜索 search、书签 bookmarks）；Obsidian 每次启动会重新打开，插件启动后再关掉（见 closeSideTabs）
   lastSection: {},     // 笔记本文件夹路径 → 这个笔记本里上次看的分区路径；点左栏笔记本那一行时打开它
   tabbed: {},          // 分区文件夹路径 → true：这个分区建过小节（或者打开时看到它有小节）；小节都删光以后，标签栏和"+"还留着
@@ -2267,8 +2268,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }));
   }
 
-  // 笔记本收进收叠栏（on 为 true）或者放回列表（false）；只改插件的记号，文件夹不动，搜索照样搜得到
-  //   open 为 true（点了收叠栏里的图标）→ 放回以后展开它，打开这个笔记本上次看的分区（没记过 → 第一个分区）
+  // 收起笔记本（on 为 true）或者放回列表（false）；只改插件的记号，文件夹不动，搜索照样搜得到
+  //   open 为 true（点了"已收起"里的那一行）→ 放回以后展开它，打开这个笔记本上次看的分区（没记过 → 第一个分区）
   async setStashed(nb, on, open) {
     if (on) this.settings.stashed[nb.path] = true;
     else delete this.settings.stashed[nb.path];
@@ -2946,7 +2947,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       }
       this.settings[key] = next;
     }
-    // 收叠栏里的笔记本改名 → 记号跟着换
+    // 收起的笔记本改名 → 记号跟着换
     { const next = {}; for (const [k, v] of Object.entries(this.settings.stashed || {})) next[swap(k)] = v; this.settings.stashed = next; }
     for (const kind of ['notebook', 'section', 'page']) {
       const next = {};
@@ -5151,8 +5152,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     more.push((s) => this.addRevealItems(s, item));
     add(`隐藏${word}`, 'eye-off', () => this.setHidden(kind === 'notebook' ? 'notebook' : kind === 'page' ? 'page' : 'section', item, true));
     if (kind === 'notebook') {
-      // 收进收叠栏：左栏列表里不显示这个笔记本，左栏最下面的收叠栏里多一个它的小图标；点图标 → 放回列表（见 setStashed）
-      add('收进收叠栏', 'archive', () => this.setStashed(item, true));
+      // 收起：左栏列表里不显示这个笔记本，挪到列表最后"已收起"那一块里；点那一行 → 放回列表
+      add('收起', 'archive', () => this.setStashed(item, true));
       toMore('展开所有笔记本', 'chevrons-up-down', () => this.setAllCollapsed(false));
       toMore('收起所有笔记本', 'chevrons-down-up', () => this.setAllCollapsed(true));
     }
@@ -5937,7 +5938,7 @@ class NavView extends ItemView {
     const p = this.plugin;
     // 左栏这一栏的笔记本：笔记本只有正式笔记本，资源库和你新建的栏只有 settings.library 里记成这一栏的
     const mode = p.navTab();
-    // 收进收叠栏的笔记本不在列表里画，画在最下面的收叠栏里（stashed）
+    // 收起的笔记本不在列表里画，画在列表最后"已收起"那一块里（stashed）
     const all = p.shownNotebooks().filter((nb) => p.navTabOf(nb) === mode);
     const notebooks = all.filter((nb) => !p.settings.stashed[nb.path]);
     const stashed = all.filter((nb) => p.settings.stashed[nb.path]);
@@ -5947,7 +5948,7 @@ class NavView extends ItemView {
     //   不一样 → 整个重画
     const pins = p.pinnedItems().map((x) => `${x.kind}:${x.file.path}:${x.kind === 'notebook' ? p.notebookColor(x.file) : x.kind === 'page' ? '' : p.color(x.kind === 'sub' ? x.file.parent : x.file).pill}`).join(',');
     const shelves = p.settings.shelves.filter((sh) => sh.tab === mode);
-    const sig = `${stashed.map((nb) => nb.path + ':' + p.notebookColor(nb)).join(',')}|${mode}|${p.navTabs().map((t) => t.join('=')).join(',')}|${pins}|`
+    const sig = `${stashed.map((nb) => nb.path + ':' + p.notebookColor(nb)).join(',')}|${p.settings.stashOpen ? 1 : 0}|${mode}|${p.navTabs().map((t) => t.join('=')).join(',')}|${pins}|`
       + shelves.map((sh) => `${sh.id}=${sh.name}:${sh.parent || ''}:${p.shelfColor(sh)}`).join(',') + '|' + notebooks.map((nb) => (p.shelfOfNb(nb) || {}).id || '').join(',') + '|' + notebooks.map((nb) => `${nb.path}:${p.notebookColor(nb)}:${p.settings.autoNumber[nb.path] ? 1 : 0}[` +
       p.shownSections(nb).map((s) => `${s.path}:${p.color(s).pill}`).join(',') + ']').join(';');
     if (sig !== this.sig) {
@@ -6105,24 +6106,33 @@ class NavView extends ItemView {
     });
     // 右键左栏下面的空白处（不在任何一行上）→ 新建笔记本、新建书架
     box.oncontextmenu = (e) => { if (e.target === box || e.target === list) { e.preventDefault(); p.navBlankMenu(e); } };
-    // 收叠栏：这一栏有收起来的笔记本才出现，贴在左栏最下面（列表再长也不跟着滚走）
-    //   每个笔记本一个小本子图标（笔记本自己的颜色），鼠标移上去显示名字
-    //   点图标 → 放回列表原来的位置，展开它、打开上次看的分区
-    //   右键图标 → "放回列表"
-    //   把左栏里的笔记本拖到收叠栏上 → 收进来
+    // 收起的笔记本：这一栏有收起来的笔记本才出现，接在笔记本列表最后（和最上面的"置顶"区一个样子）
+    //   一行灰色小标题"已收起 4"，前面一个小箭头；点它 → 展开或折起下面的笔记本（settings.stashOpen 记着，默认折起）
+    //   展开时一行一个笔记本：本子图标 + 灰色的名字
+    //     点一行 → 放回列表原来的位置，展开它、打开上次看的分区
+    //     右键一行 → "放回列表"
+    //   把左栏里的笔记本拖到小标题上 → 收进来
+    // 例：收起了"leetcode"和"读书"→ 列表最后一行"› 已收起 2"；点它 → 下面多出"leetcode""读书"两行
     if (this.stashedNbs.length) {
-      const strip = box.createDiv('onl-stash');
-      for (const nb of this.stashedNbs) {
-        const chip = strip.createDiv({ cls: 'onl-stash-nb', attr: { 'aria-label': nb.name } });
-        chip.innerHTML = notebookSvg(p.notebookColor(nb));
-        chip.onclick = () => p.setStashed(nb, false, true);
-        chip.oncontextmenu = (e) => {
+      const wrap = list.createDiv('onl-stash');
+      const head = wrap.createDiv('onl-stash-head');
+      setIcon(head.createSpan('onl-stash-chev'), p.settings.stashOpen ? 'chevron-down' : 'chevron-right');
+      head.createSpan({ text: '已收起' });
+      head.createSpan({ cls: 'onl-stash-count', text: String(this.stashedNbs.length) });
+      head.onclick = () => { p.settings.stashOpen = !p.settings.stashOpen; p.save(); p.refresh(); };
+      p.makeDropTarget(head, false, (drag) => (drag.kind === 'notebook' && !p.settings.stashed[drag.item.path] ? { mark: 'into', run: () => p.setStashed(drag.item, true) } : null));
+      if (p.settings.stashOpen) for (const nb of this.stashedNbs) {
+        const row = wrap.createDiv('onl-stash-nb');
+        row.dataset.path = nb.path;
+        row.createSpan('onl-pin-icon').innerHTML = notebookSvg(p.notebookColor(nb));
+        row.createSpan({ cls: 'onl-name', text: nb.name });
+        row.onclick = () => p.setStashed(nb, false, true);
+        row.oncontextmenu = (e) => {
           const m = new Menu();
           m.addItem((i) => i.setTitle('放回列表').setIcon('archive-restore').onClick(() => p.setStashed(nb, false, true)));
           m.showAtMouseEvent(e);
         };
       }
-      p.makeDropTarget(strip, false, (drag) => (drag.kind === 'notebook' && !p.settings.stashed[drag.item.path] ? { mark: 'into', run: () => p.setStashed(drag.item, true) } : null));
     }
   }
 
