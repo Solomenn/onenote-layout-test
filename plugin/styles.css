@@ -1629,11 +1629,12 @@ body .cm-s-obsidian span.cm-highlight { background-color: #ffeccb; color: #56482
 .onl-stash-chev { display: flex; width: calc(12 * var(--onl-u, 1px)); }
 .onl-stash-chev svg { width: calc(12 * var(--onl-u, 1px)); height: calc(12 * var(--onl-u, 1px)); }
 .onl-stash-count { margin-left: calc(2 * var(--onl-u, 1px)); color: #aaa; }
-.onl-stash-nb { display: flex; align-items: center; height: calc(34 * var(--onl-u, 1px)); padding-left: calc(24 * var(--onl-u, 1px)); border-radius: calc(6 * var(--onl-u, 1px)); cursor: pointer; font-size: calc(14 * var(--onl-u, 1px)); color: #8a8a8a; }
-.onl-stash-nb .onl-pin-icon { opacity: 0.55; }
-.onl-stash-nb:hover { background: rgba(255, 255, 255, 0.55); color: #242424; }
-.onl-stash-nb:hover .onl-pin-icon { opacity: 1; }
-body.onl-tyl .onl-stash-head, body.onl-tyl .onl-stash-nb { color: inherit; }
+/* 展开后里面的笔记本：和列表里一样的行，名字和本子图标淡一些，鼠标移上去恢复 */
+.onl-stash-list .onl-nb .onl-name { color: #8a8a8a; }
+.onl-stash-list .onl-nb .onl-nb-icon { opacity: 0.55; }
+.onl-stash-list .onl-nb:hover .onl-name { color: inherit; }
+.onl-stash-list .onl-nb:hover .onl-nb-icon { opacity: 1; }
+body.onl-tyl .onl-stash-head, body.onl-tyl .onl-stash-list .onl-nb .onl-name { color: inherit; }
 
 /* 右栏页列表最下面一行"+ 添加页"：浅色、和页一样靠左，不占顶上一排（以前顶上是大按钮"添加页"和排序按钮） */
 .onl-page-add { display: flex; align-items: center; gap: calc(6 * var(--onl-u, 1px)); height: calc(34 * var(--onl-u, 1px)); padding-left: calc(16 * var(--onl-u, 1px)); margin: calc(2 * var(--onl-u, 1px)) calc(8 * var(--onl-u, 1px)) 0; border-radius: calc(6 * var(--onl-u, 1px)); color: #9a9a9a; font-size: calc(13.5 * var(--onl-u, 1px)); cursor: pointer; }

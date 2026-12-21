@@ -102,14 +102,26 @@ const log = (s) => { lines.push(s); console.log(s); };
     check('2a. 收起：列表里没了"乙本"，列表最后一行"已收起1"，默认折着', !s2.列表里有乙本 && s2.小标题 === '已收起1' && s2.折着, s2);
     await press(await at(`document.querySelector('.onl-stash-head')`), 1);
     await sleep(800);
-    const s2b = await run(`return [...document.querySelectorAll('.onl-stash-nb')].map((x) => x.textContent.trim())`);
+    const s2b = await run(`return [...document.querySelectorAll('.onl-stash-list .onl-nb .onl-name')].map((x) => x.textContent.trim())`);
     shot('2-已收起展开');
-    check('2a2. 点"已收起"：展开，下面一行"乙本"', JSON.stringify(s2b) === '["乙本"]', s2b);
-    await press(await at(`document.querySelector('.onl-stash .onl-stash-nb')`), 1);
-    await sleep(2000);
-    const s3 = await run(`${P} return { 列表里有乙本: [...document.querySelectorAll('.onl-nb')].some((x) => x.textContent.trim() === '乙本'), 收叠栏: !!document.querySelector('.onl-stash'), 当前分区: p.settings.currentSection }`);
-    shot('2-放回');
-    check('2b. 点"已收起"里的乙本：乙本回到列表、"已收起"没了、打开了乙本的分区', s3.列表里有乙本 && !s3.收叠栏 && s3.当前分区 === '笔记本/乙本/乙一', s3);
+    check('2a2. 点"已收起"：展开，下面是"乙本"那一行（和列表里的笔记本一样）', JSON.stringify(s2b) === '["乙本"]', s2b);
+    // 点"乙本"那一行 → 展开它的分区；点分区"乙一" → 打开；乙本还在"已收起"里，不回到列表
+    await press(await at(`document.querySelector('.onl-stash-list .onl-nb')`), 1);
+    await sleep(800);
+    await press(await at(`[...document.querySelectorAll('.onl-stash-list .onl-name')].find((x) => x.textContent.trim() === '乙一')`), 1);
+    await sleep(1500);
+    const s3 = await run(`${P} return { 列表里有乙本: [...document.querySelectorAll('.onl-nb')].filter((x) => !x.closest('.onl-stash')).some((x) => x.textContent.trim() === '乙本'), 还在已收起里: [...document.querySelectorAll('.onl-stash-list .onl-nb .onl-name')].map((x) => x.textContent.trim()), 当前分区: p.settings.currentSection }`);
+    shot('2-打开收起的笔记本');
+    check('2b. 在"已收起"里打开乙本的分区乙一：打开了，乙本还留在"已收起"里', !s3.列表里有乙本 && JSON.stringify(s3.还在已收起里) === '["乙本"]' && s3.当前分区 === '笔记本/乙本/乙一', s3);
+    // 右键乙本 → "放回列表" → 回到列表，"已收起"没了
+    const nbr = await at(`document.querySelector('.onl-stash-list .onl-nb')`);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: nbr.x, y: nbr.y, button: 'right', buttons: 2, clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: nbr.x, y: nbr.y, button: 'right', buttons: 0, clickCount: 1 });
+    await sleep(800);
+    await press(await at(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '放回列表')`), 1);
+    await sleep(1200);
+    const s4 = await run(`return { 列表里有乙本: [...document.querySelectorAll('.onl-nb')].some((x) => x.textContent.trim() === '乙本'), 已收起: !!document.querySelector('.onl-stash') }`);
+    check('2c. 右键乙本选"放回列表"：回到列表，"已收起"没了', s4.列表里有乙本 && !s4.已收起, s4);
     // 3. 关掉 Obsidian 自带的"搜索"标签
     log('开始时左栏开着的 Obsidian 自带标签：' + JSON.stringify(await sideTabs()));
     await run(`app.workspace.getLeavesOfType('search').forEach((l) => l.detach()); return 1`); await sleep(1500);

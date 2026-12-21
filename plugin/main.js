@@ -5224,8 +5224,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     more.push((s) => this.addRevealItems(s, item));
     add(`隐藏${word}`, 'eye-off', () => this.setHidden(kind === 'notebook' ? 'notebook' : kind === 'page' ? 'page' : 'section', item, true));
     if (kind === 'notebook') {
-      // 收起：左栏列表里不显示这个笔记本，挪到列表最后"已收起"那一块里；点那一行 → 放回列表
-      add('收起', 'archive', () => this.setStashed(item, true));
+      // 收起：左栏列表里不显示这个笔记本，挪到列表最后"已收起"那一块里（在那里照样能展开、打开分区）
+      // 已经收起的笔记本 → 这一项变成"放回列表"
+      if (this.settings.stashed[item.path]) add('放回列表', 'archive-restore', () => this.setStashed(item, false));
+      else add('收起', 'archive', () => this.setStashed(item, true));
       toMore('展开所有笔记本', 'chevrons-up-down', () => this.setAllCollapsed(false));
       toMore('收起所有笔记本', 'chevrons-down-up', () => this.setAllCollapsed(true));
     }
@@ -6180,9 +6182,7 @@ class NavView extends ItemView {
     box.oncontextmenu = (e) => { if (e.target === box || e.target === list) { e.preventDefault(); p.navBlankMenu(e); } };
     // 收起的笔记本：这一栏有收起来的笔记本才出现，接在笔记本列表最后（和最上面的"置顶"区一个样子）
     //   一行灰色小标题"已收起 4"，前面一个小箭头；点它 → 展开或折起下面的笔记本（settings.stashOpen 记着，默认折起）
-    //   展开时一行一个笔记本：本子图标 + 灰色的名字
-    //     点一行 → 放回列表原来的位置，展开它、打开上次看的分区
-    //     右键一行 → "放回列表"
+    //   展开时一个收起的笔记本一行，和列表里的笔记本一样能展开、打开分区；右键 → "放回列表"
     //   把左栏里的笔记本拖到小标题上 → 收进来
     // 例：收起了"leetcode"和"读书"→ 列表最后一行"› 已收起 2"；点它 → 下面多出"leetcode""读书"两行
     if (this.stashedNbs.length) {
@@ -6193,17 +6193,11 @@ class NavView extends ItemView {
       head.createSpan({ cls: 'onl-stash-count', text: String(this.stashedNbs.length) });
       head.onclick = () => { p.settings.stashOpen = !p.settings.stashOpen; p.save(); p.refresh(); };
       p.makeDropTarget(head, false, (drag) => (drag.kind === 'notebook' && !p.settings.stashed[drag.item.path] ? { mark: 'into', run: () => p.setStashed(drag.item, true) } : null));
-      if (p.settings.stashOpen) for (const nb of this.stashedNbs) {
-        const row = wrap.createDiv('onl-stash-nb');
-        row.dataset.path = nb.path;
-        row.createSpan('onl-pin-icon').innerHTML = notebookSvg(p.notebookColor(nb));
-        row.createSpan({ cls: 'onl-name', text: nb.name });
-        row.onclick = () => p.setStashed(nb, false, true);
-        row.oncontextmenu = (e) => {
-          const m = new Menu();
-          m.addItem((i) => i.setTitle('放回列表').setIcon('archive-restore').onClick(() => p.setStashed(nb, false, true)));
-          m.showAtMouseEvent(e);
-        };
+      // 展开时：一个收起的笔记本画成和列表里一样的一行（点 → 展开或收起它的分区；点分区 → 打开），只是名字灰一些
+      //   打开它里面的分区不会把它放回列表；要放回 → 右键它选"放回列表"
+      if (p.settings.stashOpen) {
+        const box2 = wrap.createDiv('onl-stash-list');
+        this.stashedNbs.forEach((nb, i) => { if (i) box2.createDiv('onl-sep'); this.drawNotebook(box2, nb); });
       }
     }
   }
