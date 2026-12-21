@@ -10849,8 +10849,8 @@ function markColorExtension() {
     constructor(view) { this.decorations = build(view); }
     update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet) this.decorations = build(u.view); }
   }, { decorations: (v) => v.decorations });
-  // 优先级最高：这一整块画在最外层，把 Obsidian 自己的高亮、加粗这些小块包在里面
-  return OnlPrec ? OnlPrec.highest(plugin) : plugin;
+  // 优先级最低：CodeMirror 把优先级低的整块画在外层（测试机上实测：最高时它被画进了 Obsidian 的高亮小块里面），把高亮、加粗这些小块包在里面
+  return OnlPrec ? OnlPrec.lowest(plugin) : plugin;
 }
 
 // 阅读模式：Obsidian 把 =={浅红}字== 画成 <mark>{浅红}字</mark> → 去掉开头的 {浅红}，加上 class onl-mark-浅红
