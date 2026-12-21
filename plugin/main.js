@@ -10774,7 +10774,7 @@ class TufteStyle {
 //   笔记窗口宽于 760 像素（比这窄时，阅读视图把旁注收起来，编辑模式也照旧把旁注排在正文下面）
 //   三条都满足时，样式在 .cm-content 上写 --onl-margin-on: 1，第 2 件事看这个值
 // 不满足时：记号照样加，但没有样式用它；第 2 件事把 --onl-margin-shift 都去掉；第 3 件事不做，单击旁注照 Obsidian 原来的样子
-const { RangeSetBuilder: OnlRangeSetBuilder, Prec: OnlPrec } = require('@codemirror/state');
+const { RangeSetBuilder: OnlRangeSetBuilder } = require('@codemirror/state');
 const { ViewPlugin: OnlViewPlugin } = require('@codemirror/view');
 
 // ---------- 彩色标记 ----------
@@ -10795,8 +10795,8 @@ const MARK_STRAY = /\{(浅红|深红|暗红)\}/g;
 //   整段（连 == 一起）套一层 class onl-mark-颜色 → 底色换成这种颜色
 //   {颜色} 这几个字：光标不在这一行 → 藏起来；在这一行 → 照常显示
 // 编辑模式里的荧光笔：
-//   每一段 ==字==（黄）和 =={浅红}字==（红），每一行套一个最外层的整块（class onl-hlw，红的再加 onl-mark-浅红）
-//   这样划线两端的笔头只画在这一整块的两端；里面夹着加粗、行内代码这些被拆开的小块，不会在一行中间冒出笔头
+//   每一段 ==字==（黄）和 =={浅红}字==（红），每一行一段，套上 class onl-hlw（红的再加 onl-mark-浅红）
+//   Obsidian 自己的高亮小块总画在最外层，插件套不到它们外面，所以笔头只画在这一段的第一个字和最后一个字上
 //   光标不在那一行时：{浅红} 藏起来，整块只包住字（不包 == 记号）；光标在那一行时：整块包住记号和字
 //   落单的 {浅红}（旧版本留下的）：光标不在那一行时也藏起来
 const MARK_ANY = /==(\{(浅红|深红|暗红)\})?((?:(?!\n[ \t]*\n)[\s\S])*?)==/g;
@@ -10831,7 +10831,19 @@ function markColorExtension() {
           const segEnd = Math.min(end, line.to);
           let a = pos, z = segEnd;
           if (!onCur(pos)) { if (a === start) a = tagTo; if (z === end) z = end - 2; }
-          if (z > a) all.push(Decoration.mark({ class: cls }).range(a, z));
+          if (z > a) {
+            // 一行一段拆成三段画：第一个字画左端笔头（onl-hlw-s），最后一个字画右端笔头（onl-hlw-e），中间只画纯色条
+            // 例："夹着**加粗**和`代码`的划线" → "夹" 左笔头；"着…的划" 纯色条（被加粗、代码切成几块也只是纯色条接在一起）；"线" 右笔头
+            const k1 = /[\ud800-\udbff]/.test(doc.sliceString(a, a + 1)) ? 2 : 1;
+            const k2 = /[\udc00-\udfff]/.test(doc.sliceString(z - 1, z)) ? 2 : 1;
+            if (z - a <= k1) all.push(Decoration.mark({ class: cls + ' onl-hlw-s onl-hlw-e' }).range(a, z));
+            else {
+              const e0 = Math.max(a + k1, z - k2);
+              all.push(Decoration.mark({ class: cls + ' onl-hlw-s' }).range(a, a + k1));
+              if (e0 > a + k1) all.push(Decoration.mark({ class: cls }).range(a + k1, e0));
+              all.push(Decoration.mark({ class: cls + ' onl-hlw-e' }).range(e0, z));
+            }
+          }
           pos = line.to + 1;
         }
         if (color && !onCur(start)) all.push(Decoration.replace({}).range(tagFrom, tagTo));
@@ -10849,8 +10861,7 @@ function markColorExtension() {
     constructor(view) { this.decorations = build(view); }
     update(u) { if (u.docChanged || u.viewportChanged || u.selectionSet) this.decorations = build(u.view); }
   }, { decorations: (v) => v.decorations });
-  // 优先级最低：CodeMirror 把优先级低的整块画在外层（测试机上实测：最高时它被画进了 Obsidian 的高亮小块里面），把高亮、加粗这些小块包在里面
-  return OnlPrec ? OnlPrec.lowest(plugin) : plugin;
+  return plugin;
 }
 
 // 阅读模式：Obsidian 把 =={浅红}字== 画成 <mark>{浅红}字</mark> → 去掉开头的 {浅红}，加上 class onl-mark-浅红
