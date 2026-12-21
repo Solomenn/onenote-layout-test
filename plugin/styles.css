@@ -1637,3 +1637,7 @@ body .cm-s-obsidian span.cm-highlight:has(.onl-mark-浅红, .onl-mark-深红, .o
 .onl-menu-swatches { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .onl-menu-swatches .onl-markpal-dot { width: 18px; height: 18px; }
 .onl-menu-swatches .onl-markpal-erase { width: 20px; height: 20px; }
+
+/* ---------- 笔记正文的行距：照用户给的微信读书截图量的（两行间距 ≈ 字高的 2.12 倍，即行高 ≈ 字号的 1.92 倍），上下两条荧光笔划线之间留出白缝 ----------
+ * 只改笔记正文（编辑模式、阅读模式），侧栏和菜单不动 */
+.markdown-source-view, .markdown-rendered { --line-height-normal: 1.92; }
