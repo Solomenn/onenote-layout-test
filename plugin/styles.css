@@ -637,11 +637,13 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 .fo-kids.is-collapsed { grid-template-rows: 0fr; opacity: 0; }
 
 /* 荧光笔按钮（目录顶上数字后面）：这篇笔记有带 ==标黄== 的标题才出现；点亮时紫色 */
-.fo-markonly { display: none; flex: none; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 4px; cursor: pointer; color: var(--text-faint); }
-.fo-markonly.is-shown { display: flex; }
-.fo-markonly:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.fo-markonly.is-on { color: #7719aa; background: rgba(119, 25, 170, 0.1); }
-.fo-markonly svg { width: 15px; height: 15px; }
+/* 目录顶上数字后面的四个颜色圆点：这篇笔记有带标记的标题才出现；亮着的外面一圈深色描边；这篇笔记里没标过的颜色淡一些 */
+.fo-markdots { display: none; flex: none; align-items: center; gap: 6px; margin-left: 6px; }
+.fo-markdots.is-shown { display: flex; }
+.fo-markdot { width: 14px; height: 14px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); transition: transform 0.1s; }
+.fo-markdot:hover { transform: scale(1.15); }
+.fo-markdot.is-on { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px #1a6fd6; }
+.fo-markdot.is-none { opacity: 0.35; }
 /* 只显示标黄的标题：别的标题行、横线都藏起来；子标题全部摊开、不缩进；不显示展开收起的箭头 */
 .fo-root.fo-mark-only .fo-item:not(.is-marked),
 .fo-root.fo-mark-only .fo-bar:not(.is-marked) { display: none; }
@@ -767,7 +769,7 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 .fo-head { align-items: center; gap: 2px; padding: 6px 6px 4px 8px; }
 .fo-head-space { flex: 1; }
 /* 拖动手柄：数字按钮和图钉中间那一段，中间一个淡淡的六点图标 */
-.fo-grip { display: flex; align-items: center; justify-content: center; align-self: stretch; cursor: grab; color: var(--text-faint); opacity: 0.55; border-radius: 4px; }
+.fo-grip { display: flex; align-items: center; justify-content: center; align-self: stretch; min-width: 36px; cursor: grab; color: var(--text-faint); opacity: 0.55; border-radius: 4px; }
 .fo-grip:hover { opacity: 1; background: var(--background-modifier-hover); }
 .fo-grip svg { width: 15px; height: 15px; }
 .fo-root.is-dragging .fo-grip { cursor: grabbing; }
@@ -786,6 +788,8 @@ body.onl-outline-pop.is-popout-window .workspace-leaf-content[data-type="onenote
   border: none; border-radius: 0; box-shadow: none;
 }
 .fo-root.is-popped .fo-grip { cursor: default; }
+/* 钉住了、或者在右侧栏 / 单独小窗口里：拖动手柄没用，不显示 */
+.fo-root.is-popped .fo-grip, .fo-root.is-pinned .fo-grip { display: none; }
 /* 拖出来以后，不是当前笔记的目录藏起来 */
 .fo-root.is-away { display: none; }
 /* 面板四条边、四个角上的拖动边：看不见，6 像素宽，一半压在面板边框外面；鼠标移上去变成对应方向的双箭头 */
@@ -1444,7 +1448,7 @@ body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-vi
 body.onl-outline-pop.is-popout-window:has(.fo-pop-host) .workspace-tab-header-container,
 body.onl-outline-pop.is-popout-window:has(.fo-pop-host) .titlebar { display: none !important; }
 body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head { -webkit-app-region: drag; padding: 8px 8px 6px 10px; }
-body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-grip) { -webkit-app-region: no-drag; }
+body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-grip):not(.fo-head-space) { -webkit-app-region: no-drag; }
 .fo-close { display: none; }
 .fo-root.is-popped .fo-close, .fo-pop-empty .fo-close {
   display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px;

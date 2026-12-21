@@ -7037,7 +7037,8 @@ class OutlineWindowView extends ItemView {
   constructor(leaf, plugin, kind) { super(leaf); this.plugin = plugin; this.kind = kind; }
   getViewType() { return this.kind === 'pdf' ? OUTLINE_PDF_VIEW : OUTLINE_VIEW; }
   getDisplayText() { return this.kind === 'pdf' ? 'PDF 目录' : '目录'; }
-  getIcon() { return 'list-tree'; }
+  // 右侧栏标签上的图标：笔记的目录是一棵标题树，PDF 的目录是一本书
+  getIcon() { return this.kind === 'pdf' ? 'book-open-text' : 'list-tree'; }
   async onOpen() {
     this.contentEl.addClass('fo-pop-host');
     // 现在看的不是笔记（比如 PDF），或者这篇笔记没有标题 → 小窗口里没有目录可显示，显示这行字和关闭按钮（styles.css 里只在没有目录时显示）
@@ -7138,15 +7139,25 @@ class FloatingOutline {
     // 面板顶上左边：一排数字按钮（这篇笔记里有哪几级标题就列哪几个），点几就展开到第几级
     // 数字后面的"设为默认"按钮：选的级别和默认级别不一样时才出现，点了把这一级存成默认
     this.levelsEl = head.createDiv('fo-levels');
-    // 数字后面的荧光笔按钮：这篇笔记有带标记（==字==、=={浅红}字==……）的标题才出现（PDF 的目录没有）
-    //   点它 → 弹出四个色块；亮着哪几种颜色，目录就只列出标了这几种颜色的标题，排成一列、不缩进、没有展开收起；横线也只留这些标题的
-    //   色块全灭、或者点任何一个数字 → 回到按层级显示
+    // 数字后面一排四个颜色圆点（黄、浅红、深红、暗红）：这篇笔记有带标记（==字==、=={浅红}字==……）的标题才出现（PDF 的目录没有）
+    //   点一个圆点 → 亮起来，目录只列出标了亮着的这几种颜色的标题，排成一列、不缩进、没有展开收起；横线也只留这些标题的
+    //   再点一下 → 灭掉；可以亮好几个；全灭、或者点任何一个数字 → 回到按层级显示
+    //   这篇笔记里一个标题都没标的颜色：圆点淡一些（点了也筛不出东西）
     //   亮着的颜色存进设置的 outlineMarkColors，所有笔记的目录都跟着变
-    this.markBtn = head.createDiv({ cls: 'fo-markonly', attr: { 'aria-label': '按标记颜色筛选标题' } });
-    setIcon(this.markBtn, 'highlighter');
-    // 点荧光笔 → 下面弹出四个色块（黄、浅红、深红、暗红），点一个亮一个、再点灭掉，可以亮好几个
-    //   亮着的颜色：目录只列出标了这些颜色的标题；全灭 → 按层级显示
-    this.markBtn.onclick = () => this.plugin.markPalette(this.markBtn, { multi: true, selected: this.markColors(), onPick: (sel) => this.setMarkColors(sel) });
+    // 例：点亮"浅红"→ 目录只剩标了浅红的"问题二"；再点亮"暗红"→ "问题二""问题四"
+    this.markBtn = head.createDiv('fo-markdots');
+    this.markDots = {};
+    for (const c of ['黄'].concat(MARK_COLORS)) {
+      const d = this.markBtn.createDiv({ cls: 'fo-markdot onl-markpal-' + c, attr: { 'aria-label': '只看标了' + c + '的标题' } });
+      d.dataset.c = c;
+      this.markDots[c] = d;
+      d.onclick = () => {
+        const sel = this.markColors().slice();
+        const i = sel.indexOf(c);
+        if (i >= 0) sel.splice(i, 1); else sel.push(c);
+        this.setMarkColors(sel);
+      };
+    }
     this.defaultBtn = head.createDiv({ cls: 'fo-setdefault', attr: { 'aria-label': '设为默认级别' } });
     setIcon(this.defaultBtn, 'bookmark-check');
     this.defaultBtn.onclick = () => {
@@ -7157,10 +7168,12 @@ class FloatingOutline {
     };
     // 拖动手柄：在数字按钮和图钉中间。按住拖 → 目录跟着走，可以拖出笔记窗口；松手 → 停在那里，位置记进设置的 outlinePos
     // 双击手柄 → 放回每篇笔记的右上角
-    this.grip = head.createDiv({ cls: 'fo-head-space fo-grip', attr: { 'aria-label': '拖动目录（拖出应用窗口 = 单独一个窗口；双击放回笔记右上角）' } });
+    //   目录钉住了、或者在右侧栏 / 单独小窗口里 → 拖不动，手柄不显示（styles.css），空出来的地方留给左边的颜色圆点
+    this.grip = head.createDiv({ cls: 'fo-grip', attr: { 'aria-label': '拖动目录（拖出应用窗口 = 单独一个窗口；双击放回笔记右上角）' } });
     setIcon(this.grip, 'grip-horizontal');
     this.grip.addEventListener('pointerdown', (e) => this.startDrag(e));
     this.grip.addEventListener('dblclick', () => this.plugin.setOutlinePos(null, this.posKey));
+    head.createDiv('fo-head-space');
     this.pin = head.createDiv('fo-pin');
     setIcon(this.pin, 'pin');
     // 关闭按钮：只在目录的单独小窗口里显示（那个窗口没有自己的标题栏）；点了关掉小窗口，目录回到原来的位置
@@ -7680,6 +7693,12 @@ class FloatingOutline {
     for (const n of this.nodes) { n.rowEl.toggleClass('is-marked', hit(n)); n.barEl.toggleClass('is-marked', hit(n)); }
     this.root.toggleClass('fo-mark-only', markOnly);
     this.markBtn.toggleClass('is-on', markOnly);
+    // 颜色圆点：亮着的加 is-on；这篇笔记里没有标这种颜色的标题 → is-none（淡一些）
+    for (const [c, d] of Object.entries(this.markDots)) {
+      d.toggleClass('is-on', sel.includes(c));
+      d.toggleClass('is-none', !this.nodes.some((n) => n.colors && n.colors.has(c)));
+    }
+    this.root.toggleClass('is-pinned', !!this.plugin.settings.outlinePinned);
     this.root.toggleClass('is-open', this.root.hasClass('is-open') || this.plugin.settings.outlinePinned);
     this.pin.toggleClass('is-on', this.plugin.settings.outlinePinned);
     const lv = this.effectiveLevel();

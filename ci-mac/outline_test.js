@@ -64,9 +64,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const clickAt2 = async (b) => { if (!b) return; for (const [type, buttons] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 0]]) await send('Input.dispatchMouseEvent', { type, x: b.x, y: b.y, button: 'left', buttons, clickCount: 1 }); await sleep(500); };
   const shown = () => run(`return [...document.querySelectorAll('.fo-root .fo-item')].filter((x) => x.offsetParent).map((x) => x.textContent.trim())`);
   const outlineShot = async (name) => { const r2 = await run(`const e = document.querySelector('.fo-root .fo-panel'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }`); if (r2) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...r2, scale: 2 } }); fs.writeFileSync(`${out}/${name}.png`, Buffer.from(sh.result.data, 'base64')); } };
-  const btn = await clickAt('.fo-root .fo-markonly');
-  await clickAt('.onl-markpal .onl-markpal-黄');
-  await run(`document.querySelectorAll('.onl-markpal').forEach((x) => x.remove()); return 1`);
+  const btn = await clickAt('.fo-root .fo-markdot[data-c="黄"]');
   const m1 = await shown(); await outlineShot('目录-只显示标黄');
   log('点荧光笔后目录里看得见的标题：' + JSON.stringify(m1));
   const ok2 = !!(btn && btn.看得见) && JSON.stringify(m1) === JSON.stringify(['讲 重要性采样 的一节', '又粗又高亮 和普通字']);
@@ -111,16 +109,15 @@ const log = (s) => { lines.push(s); console.log(s); };
   log(ok3 ? '通过：编辑模式、目录、阅读模式里 4 种颜色各不相同，{颜色} 不显示' : '没通过：颜色显示');
   // 目录按颜色筛选：点荧光笔 → 色块里只点亮"浅红" → 目录只剩"问题二"；再点亮"暗红" → "问题二""问题四"
   await run(`const leaf = app.workspace.getMostRecentLeaf(); const st = leaf.getViewState(); st.state.mode = 'source'; await leaf.setViewState(st); app.plugins.plugins['onenote-layout'].settings.outlineMarkColors = []; for (const o of app.plugins.plugins['onenote-layout'].outlines.values()) o.applyState(); return 1`); await sleep(1200);
-  await clickAt('.fo-root .fo-markonly');
-  await clickAt('.onl-markpal .onl-markpal-浅红');
+  await clickAt('.fo-root .fo-markdot[data-c="浅红"]');
   const f1 = (await shown()).filter((x) => x.includes('问题'));
-  await clickAt('.onl-markpal .onl-markpal-暗红');
+  await clickAt('.fo-root .fo-markdot[data-c="暗红"]');
   const f2 = (await shown()).filter((x) => x.includes('问题'));
   await outlineShot('颜色-目录按颜色筛选');
-  const palShot = await run(`const e = document.querySelector('.onl-markpal'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left - 6, y: b.top - 6, width: b.width + 12, height: b.height + 12 }`);
+  const palShot = await run(`const e = document.querySelector('.fo-root .fo-head'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left - 6, y: b.top - 6, width: b.width + 12, height: b.height + 12 }`);
   if (palShot) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...palShot, scale: 3 } }); fs.writeFileSync(`${out}/颜色-色块面板.png`, Buffer.from(sh.result.data, 'base64')); }
   log('只亮浅红：' + JSON.stringify(f1) + '；再亮暗红：' + JSON.stringify(f2));
-  log(JSON.stringify(f1) === '["问题二"]' && JSON.stringify(f2) === '["问题二","问题四"]' ? '通过：目录按颜色筛选' : '没通过：目录按颜色筛选');
+  log(JSON.stringify(f1) === '["问题二"]' && JSON.stringify(f2) === '["问题二","问题四"]' ? '通过：目录按颜色筛选（目录顶上直接点颜色圆点）' : '没通过：目录按颜色筛选（目录顶上直接点颜色圆点）');
   await run(`document.querySelectorAll('.onl-markpal').forEach((x) => x.remove()); return 1`);
   // 正文右键"标记颜色"的色块面板：光标在"问题三"那一行，点色块里的"黄" → 变成 ==问题三==
   const r5 = await run(`const p = app.plugins.plugins['onenote-layout']; const v = app.workspace.getMostRecentLeaf().view; const e = v.editor; e.setCursor({ line: 6, ch: 2 });
@@ -212,6 +209,16 @@ const log = (s) => { lines.push(s); console.log(s); };
     return out`);
   log('光标放在划线里换色：' + JSON.stringify(recol));
   log(JSON.stringify(recol) === JSON.stringify(['前面 =={浅红}问题二的答案== 后面 光标在 12', '前面 ==问题二的答案== 后面', '## =={暗红}标题划线==', '=={深红}跨行的|旧划线==', '前面 问题二的答案 后面']) ? '通过：光标放在划线里不用选字，整段换色、橡皮整段去掉' : '没通过：光标放在划线里不用选字，整段换色、橡皮整段去掉');
+  // 目录放到右侧栏：拖动手柄不显示、颜色圆点在数字后面；右侧栏顶上笔记目录和 PDF 目录的图标不一样
+  await run(`const p = app.plugins.plugins['onenote-layout']; await p.openPage(app.vault.getAbstractFileByPath('笔记本/测试笔记本/第一章/标题页.md')); await new Promise((r) => setTimeout(r, 1200)); await p.openOutlineSide('md'); await p.openOutlineSide('pdf'); await p.openOutlineSide('md'); return 1`);
+  await sleep(2500);
+  const side = await run(`const r = [...document.querySelectorAll('.workspace-split.mod-right-split .fo-root')].find((x) => x.offsetParent); const tabs = [...document.querySelectorAll('.workspace-split.mod-right-split .workspace-tab-header')].map((t) => (t.getAttribute('aria-label') || '') + ':' + ((t.querySelector('svg') || {}).classList || [''])[1]);
+    if (!r) return { 标签: tabs, 目录: '没找到' }; const g = r.querySelector('.fo-grip'); return { 标签: tabs, 手柄看得见: !!(g && g.offsetParent), 圆点: [...r.querySelectorAll('.fo-markdot')].filter((d) => d.offsetParent).length }`);
+  log('右侧栏：' + JSON.stringify(side));
+  const sideBox = await run(`const r = document.querySelector('.workspace-split.mod-right-split'); const b = r.getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: 220 }`);
+  if (sideBox) { const sh = await send('Page.captureScreenshot', { format: 'png', clip: { ...sideBox, scale: 2 } }); fs.writeFileSync(`${out}/目录-右侧栏.png`, Buffer.from(sh.result.data, 'base64')); }
+  const icons = side && side.标签 ? side.标签.filter((t) => /目录/.test(t)) : [];
+  log(side && side.手柄看得见 === false && side.圆点 === 4 && icons.length === 2 && new Set(icons.map((t) => t.split(':')[1])).size === 2 ? '通过：右侧栏目录没有拖动手柄、四个颜色圆点在顶上，两个目录标签图标不一样' : '没通过：右侧栏目录没有拖动手柄、四个颜色圆点在顶上，两个目录标签图标不一样');
   log('网页报错：' + (errors.join(' | ') || '没有'));
   fs.writeFileSync(`${out}/目录-结果.txt`, lines.join('\n') + '\n');
   ws.close(); process.exit(0);
