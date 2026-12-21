@@ -97,9 +97,10 @@ const log = (s) => { lines.push(s); console.log(s); };
     shot('2-右键笔记本');
     await press(await at(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '收起')`), 1);
     await sleep(1200);
-    const s2 = await run(`return { 列表里有乙本: [...document.querySelectorAll('.onl-nb')].some((x) => x.textContent.trim() === '乙本'), 小标题: (document.querySelector('.onl-stash-head') || {}).textContent, 折着: !document.querySelector('.onl-stash-nb') }`);
+    const s2 = await run(`return { 列表里有乙本: [...document.querySelectorAll('.onl-nb')].some((x) => x.textContent.trim() === '乙本'), 小标题: (document.querySelector('.onl-stash-head') || {}).textContent, 折着: !document.querySelector('.onl-stash-list'),
+      离底: (() => { const h = document.querySelector('.onl-stash-head'), c = h && h.closest('.view-content'); return h && c ? Math.round(c.getBoundingClientRect().bottom - h.getBoundingClientRect().bottom) : null; })() }`);
     shot('2-收起');
-    check('2a. 收起：列表里没了"乙本"，列表最后一行"已收起1"，默认折着', !s2.列表里有乙本 && s2.小标题 === '已收起1' && s2.折着, s2);
+    check('2a. 收起：列表里没了"乙本"，这一栏最底下一个收纳盒图标加"1"，默认折着', !s2.列表里有乙本 && s2.小标题 === '1' && s2.折着 && s2.离底 != null && s2.离底 < 20, s2);
     await press(await at(`document.querySelector('.onl-stash-head')`), 1);
     await sleep(800);
     const s2b = await run(`return [...document.querySelectorAll('.onl-stash-list .onl-nb .onl-name')].map((x) => x.textContent.trim())`);

@@ -6180,26 +6180,35 @@ class NavView extends ItemView {
     });
     // 右键左栏下面的空白处（不在任何一行上）→ 新建笔记本、新建书架
     box.oncontextmenu = (e) => { if (e.target === box || e.target === list) { e.preventDefault(); p.navBlankMenu(e); } };
-    // 收起的笔记本：这一栏有收起来的笔记本才出现，接在笔记本列表最后（和最上面的"置顶"区一个样子）
-    //   一行灰色小标题"已收起 4"，前面一个小箭头；点它 → 展开或折起下面的笔记本（settings.stashOpen 记着，默认折起）
-    //   展开时一个收起的笔记本一行，和列表里的笔记本一样能展开、打开分区；右键 → "放回列表"
-    //   把左栏里的笔记本拖到小标题上 → 收进来
-    // 例：收起了"leetcode"和"读书"→ 列表最后一行"› 已收起 2"；点它 → 下面多出"leetcode""读书"两行
+    // 收起的笔记本：这一栏有收起来的笔记本才出现，贴在笔记本这一栏的最底下（笔记本少 → 待在底部；多到要滚 → 固定在底部不跟着走）
+    //   最底下一行：淡色的收纳盒图标 + 收起了几个；点它 → 展开或折起收起的笔记本（settings.stashOpen 记着，默认折起）
+    //   展开时收起的笔记本出现在这一行上面，和列表里的笔记本一样能展开、打开分区，名字淡一些；太多 → 这一块自己滚
+    //   打开收起的笔记本里的分区，不会把它放回列表；要放回 → 右键它选"放回列表"
+    //   把列表里的笔记本拖到这一行上 → 收进来
+    // 例：收起了 5 个 → 这一栏最底下"🗃 5"；点它 → 上面多出这 5 个笔记本
     if (this.stashedNbs.length) {
       const wrap = list.createDiv('onl-stash');
-      const head = wrap.createDiv('onl-stash-head');
-      setIcon(head.createSpan('onl-stash-chev'), p.settings.stashOpen ? 'chevron-down' : 'chevron-right');
-      head.createSpan({ text: '已收起' });
-      head.createSpan({ cls: 'onl-stash-count', text: String(this.stashedNbs.length) });
-      head.onclick = () => { p.settings.stashOpen = !p.settings.stashOpen; p.save(); p.refresh(); };
-      p.makeDropTarget(head, false, (drag) => (drag.kind === 'notebook' && !p.settings.stashed[drag.item.path] ? { mark: 'into', run: () => p.setStashed(drag.item, true) } : null));
-      // 展开时：一个收起的笔记本画成和列表里一样的一行（点 → 展开或收起它的分区；点分区 → 打开），只是名字灰一些
-      //   打开它里面的分区不会把它放回列表；要放回 → 右键它选"放回列表"
       if (p.settings.stashOpen) {
         const box2 = wrap.createDiv('onl-stash-list');
         this.stashedNbs.forEach((nb, i) => { if (i) box2.createDiv('onl-sep'); this.drawNotebook(box2, nb); });
       }
-    }
+      const head = wrap.createDiv({ cls: 'onl-stash-head' + (p.settings.stashOpen ? ' is-open' : ''), attr: { 'aria-label': `收起的笔记本（${this.stashedNbs.length} 个）` } });
+      setIcon(head.createSpan('onl-stash-icon'), 'archive');
+      head.createSpan({ cls: 'onl-stash-count', text: String(this.stashedNbs.length) });
+      head.onclick = () => { p.settings.stashOpen = !p.settings.stashOpen; p.save(); p.refresh(); };
+      p.makeDropTarget(head, false, (drag) => (drag.kind === 'notebook' && !p.settings.stashed[drag.item.path] ? { mark: 'into', run: () => p.setStashed(drag.item, true) } : null));
+      // 笔记本少、下面有空：把这一块往下推到底（上边距 = 空出来的高度）；这一栏大小变了、内容变了 → 重新算
+      const fit = () => {
+        if (!wrap.isConnected) return;
+        wrap.style.marginTop = '';
+        const gap = box.clientHeight - box.scrollHeight;
+        if (gap > 0) wrap.style.marginTop = (parseFloat(getComputedStyle(wrap).marginTop) + gap) + 'px';
+      };
+      requestAnimationFrame(fit);
+      if (this._stashRO) this._stashRO.disconnect();
+      this._stashRO = new ResizeObserver(() => requestAnimationFrame(fit));
+      this._stashRO.observe(box);
+    } else if (this._stashRO) { this._stashRO.disconnect(); this._stashRO = null; }
   }
 
   // 画一个笔记本：笔记本那一行，加上它下面的分区
