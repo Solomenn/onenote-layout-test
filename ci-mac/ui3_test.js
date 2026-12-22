@@ -123,6 +123,15 @@ const log = (s) => { lines.push(s); console.log(s); };
     await sleep(1200);
     const s4 = await run(`return { 列表里有乙本: [...document.querySelectorAll('.onl-nb')].some((x) => x.textContent.trim() === '乙本'), 已收起: !!document.querySelector('.onl-stash') }`);
     check('2c. 右键乙本选"放回列表"：回到列表，"已收起"没了', s4.列表里有乙本 && !s4.已收起, s4);
+    // 4. 右栏的一页拖到窗口外面松手 → 开出一张便笺（单独的小窗口）
+    const drag = await run(`const row = document.querySelector('.onl-page-item'); if (!row) return '没有页';
+      const pops = () => app.workspace.getLeavesOfType('markdown').filter((l) => l.getContainer().win !== window).length;
+      const before = pops(); const dt = new DataTransfer();
+      row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: window.screenX - 300, screenY: window.screenY + 200 }));
+      await new Promise((r) => setTimeout(r, 2500));
+      return { 页: row.textContent.trim(), 能拖: row.draggable, 拖之前便笺: before, 拖之后便笺: pops() }`);
+    check('4. 右栏的页拖到窗口外面松手：开出一张便笺', drag && drag.能拖 && drag.拖之后便笺 === drag.拖之前便笺 + 1, drag);
     // 3. 关掉 Obsidian 自带的"搜索"标签
     log('开始时左栏开着的 Obsidian 自带标签：' + JSON.stringify(await sideTabs()));
     await run(`app.workspace.getLeavesOfType('search').forEach((l) => l.detach()); return 1`); await sleep(1500);
