@@ -128,7 +128,13 @@ const log = (s) => { lines.push(s); console.log(s); };
       const pops = () => app.workspace.getLeavesOfType('markdown').filter((l) => l.getContainer().win !== window).length;
       const before = pops(); const dt = new DataTransfer();
       row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
-      row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: window.screenX - 300, screenY: window.screenY + 200 }));
+      // 照 Mac 的样子：dragend 自己带的位置是 0, 0，dropEffect 被别的程序说成 move；鼠标真实位置在窗口左边 300 点
+      const p = app.plugins.plugins['onenote-layout']; const b = electronWindow.getBounds(); const real = p.cursorPoint;
+      p.cursorPoint = () => ({ x: Math.max(0, b.x - 300), y: b.y + 200 });
+      if (b.x < 320) p.cursorPoint = () => ({ x: b.x + b.width + 200, y: b.y + 200 });
+      dt.dropEffect = 'move';
+      row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt, screenX: 0, screenY: 0 }));
+      p.cursorPoint = real;
       await new Promise((r) => setTimeout(r, 2500));
       return { 页: row.textContent.trim(), 能拖: row.draggable, 拖之前便笺: before, 拖之后便笺: pops() }`);
     check('4. 右栏的页拖到窗口外面松手：开出一张便笺', drag && drag.能拖 && drag.拖之后便笺 === drag.拖之前便笺 + 1, drag);

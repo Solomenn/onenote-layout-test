@@ -3253,6 +3253,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return this._bannerJob;
   }
 
+  // 鼠标现在在屏幕上的位置 { x, y }（屏幕坐标，Mac 上按"点"算）：问 Electron 的 screen.getCursorScreenPoint
+  //   问不到（不是桌面版）→ 用事件 e 自己带的 screenX、screenY
+  cursorPoint(e) {
+    try { const p = window.electron.remote.screen.getCursorScreenPoint(); if (p && typeof p.x === 'number') return p; } catch (err) { /* 问不到就用事件里的 */ }
+    return { x: e.screenX, y: e.screenY };
+  }
+
   // 在一个单独的小窗口里打开 file：420×560，像一张卡片，可以拖到桌面任何地方，和 Obsidian 主窗口分开
   // x、y 是小窗口左上角在屏幕上的位置；不给 → 让 Obsidian 自己放
   // 这台电脑上开不了单独窗口（手机、平板）→ 在新标签页打开
@@ -5447,11 +5454,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       //   松手在窗口里面 → 照常（落在别的分区、小节就移过去，落在空白处什么都不做）
       // 例：把右栏的"面试速记卡"拖到桌面上松手 → 桌面上松手的地方出现一张奶黄色便笺，里面是"面试速记卡"
       if (kind !== 'page' || !(item instanceof TFile) || item.extension !== 'md') return;
-      if (e.dataTransfer && e.dataTransfer.dropEffect !== 'none') return;
+      // 松手的位置：问系统鼠标现在在屏幕上的哪里（cursorPoint）
+      //   不用这个事件自己带的 e.screenX、e.screenY：Mac 上拖到应用窗口外面松手时，它们常常是 0, 0
+      //   也不看 dropEffect（有没有别的东西接住）：WindowTabs 盖在窗口上的标签栏、Finder 会把它说成"接住了"，其实什么都没做
+      // 松手的位置在 Obsidian 这个窗口外面 → 开便笺；在窗口里面 → 照常（上面 makeDropTarget 已经处理过）
       const w = el.win || window;
-      const out = e.screenX <= w.screenX || e.screenX >= w.screenX + w.outerWidth
-        || e.screenY <= w.screenY || e.screenY >= w.screenY + w.outerHeight;
-      if (out) this.openDesktopCard(item, e.screenX - 40, e.screenY - 20);
+      const pt = this.cursorPoint(e);
+      let b;
+      try { b = w.electronWindow.getBounds(); } catch (err) { b = { x: w.screenX, y: w.screenY, width: w.outerWidth, height: w.outerHeight }; }
+      const out = pt.x < b.x || pt.x >= b.x + b.width || pt.y < b.y || pt.y >= b.y + b.height;
+      if (out) this.openDesktopCard(item, pt.x - 40, pt.y - 20);
     });
   }
 
