@@ -1,0 +1,17 @@
+2026-12-22 09:27:52 Loaded main app package /Applications/Obsidian.app/Contents/Resources/obsidian.asar
+
+DevTools listening on ws://127.0.0.1:9222/devtools/browser/7926bf3d-e35d-4dab-9f28-2032e14e50f7
+Ignored: Error: ENOENT: no such file or directory, open '/Users/runner/Library/Application Support/obsidian/0123456789abcdef.json'
+2026-12-22 09:27:53 Checking for update using Github
+(node:1548) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.
+(Use `Obsidian --trace-deprecation ...` to show where the warning was created)
+2026-12-22 09:27:54 Success.
+2026-12-22 09:27:54 Latest version is 1.15.1
+2026-12-22 09:27:54 App is up to date.
+2026-12-22 09:29:20 Loaded main app package /Applications/Obsidian.app/Contents/Resources/obsidian.asar
+
+DevTools listening on ws://127.0.0.1:9222/devtools/browser/9dc180b9-64b3-45c6-8476-85a74cc0df97
+2026-12-22 09:29:20 Checking for update using Github
+2026-12-22 09:29:20 Success.
+2026-12-22 09:29:20 Latest version is 1.15.1
+2026-12-22 09:29:20 App is up to date.
