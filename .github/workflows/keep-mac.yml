@@ -1,0 +1,36 @@
+name: keep-mac
+# 一台一直开着的 Mac 测试机：只排一次队，循环看 mac-jobs 分支，有新提交就跑 job.sh，结果推到 mac-results 分支；最长约 5 小时 50 分
+on:
+  push:
+    branches: [mac-start]
+permissions:
+  contents: write
+concurrency: { group: keep-mac, cancel-in-progress: false }
+jobs:
+  keep:
+    runs-on: macos-26
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: 循环等测试
+        env: { TOKEN: "${{ github.token }}" }
+        run: |
+          brew install --cask obsidian >/dev/null || true
+          URL="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          last=""; end=$(( $(date +%s) + 20400 ))
+          while [ $(date +%s) -lt $end ]; do
+            sha=$(git ls-remote "$URL" refs/heads/mac-jobs | cut -f1)
+            if [ -n "$sha" ] && [ "$sha" != "$last" ]; then
+              last=$sha; J="$RUNNER_TEMP/job"; O="$RUNNER_TEMP/out"
+              rm -rf "$J" "$O"; mkdir -p "$O"
+              git clone -q --depth 1 -b mac-jobs "$URL" "$J"
+              pkill -x Obsidian || true; sleep 1
+              rm -rf "$HOME/Library/Application Support/obsidian"
+              [ -f "$J/STOP" ] && exit 0
+              (cd "$J" && perl -e 'alarm 1200; exec @ARGV' bash job.sh "$O") > "$O/job.log" 2>&1 || true
+              pkill -x Obsidian || true
+              echo "$sha" > "$O/SHA"
+              (cd "$O" && git init -q -b mac-results && git config user.name Solomenn && git config user.email 134912997+Solomenn@users.noreply.github.com && git add -A && git commit -qm "结果 ${sha:0:7}" && git push -qf "$URL" mac-results) || true
+            fi
+            sleep 8
+          done
