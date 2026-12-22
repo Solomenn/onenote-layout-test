@@ -4574,9 +4574,31 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   放好以后右上角提示一句放到了哪里
   // 例：笔记本"Clippings"里有分区"Clippings"，它里面上次选的小节是"你"；网页剪藏把新文章存进 Clippings 文件夹
   //   → 1.5 秒后文章进了"你"，右上角"已把"…"放进"你""
+  //   落在笔记库最外层的一篇空白笔记（新建那一刻是空的：Obsidian 的"新建笔记"、⌘N、点了还不存在的 [[链接]]，默认都建在最外层）
+  //     → 放进你现在看着的那一层（正文上是空白页 → 那个空的分区、小节；正文开着一页 → 那一页所在的地方；都没有 → 左栏选中的分区里选中的那一层）
+  //     不放进去的话它不在任何笔记本里，左栏、右栏都看不到它
+  //     例：正在看"2026面试准备 › 项目"里的页，按 ⌘N 新建、起名"手写代码-模型结构" → 1.5 秒后它出现在"项目"的页列表里
+  //     别的程序存进最外层、建的时候就有内容的文件（Anki 同步、剪藏）→ 不动
   routeLooseSoon(f) {
     if (!this.app.workspace.layoutReady || !(f instanceof TFile) || !['md', 'pdf'].includes(f.extension)) return;
-    window.setTimeout(() => this.routeLoose(f), 1500);
+    const blankAtRoot = f.extension === 'md' && f.parent && f.parent.isRoot() && f.stat && f.stat.size === 0;
+    window.setTimeout(() => (blankAtRoot ? this.routeRootNote(f) : this.routeLoose(f)), 1500);
+  }
+  async routeRootNote(f) {
+    if (!this.app.vault.getAbstractFileByPath(f.path) || !f.parent || !f.parent.isRoot() || this.staysPut(f)) return;
+    let to = null;
+    if (this.emptyHolder && this.app.vault.getAbstractFileByPath(this.emptyHolder.path)) to = this.emptyHolder;
+    if (!to) {
+      // 最近看过的那一页（不是这篇自己）所在的地方：它在某个笔记本里才算
+      const recent = this.app.workspace.getLastOpenFiles().map((x) => this.app.vault.getAbstractFileByPath(x)).find((x) => x instanceof TFile && x !== f && this.holderOf(x));
+      if (recent) to = this.holderOf(recent);
+    }
+    if (!to) { const sec = this.app.vault.getAbstractFileByPath(this.settings.currentSection || ''); if (sec instanceof TFolder) to = this.holderFor(sec); }
+    if (!to || !(to instanceof TFolder)) return;
+    to = this.pageTarget(to);
+    await this.moveInto(f, to);
+    new Notice(`新建的"${f.basename}"已放进"${to.name}"`);
+    this.refresh();
   }
   async routeLoose(f) {
     if (!this.app.vault.getAbstractFileByPath(f.path)) return;

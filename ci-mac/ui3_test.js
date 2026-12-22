@@ -173,6 +173,11 @@ const log = (s) => { lines.push(s); console.log(s); };
     check('6d. 钉住以后鼠标在外面：不收起', d3 && d3.拉着 && d3.图钉亮 && d3.窗口.height > 60, d3);
     const d4 = await run(`${W} p.dockGo(w, ''); await new Promise((r) => setTimeout(r, 800)); return { 窗口: B(), 记着: !!p.settings.stickyDock[p.stickyPath(w)], 样子: w.document.body.className.includes('onl-dock') }`);
     check('6e. 取消停靠：回到停靠之前的位置和大小', d4 && !d4.记着 && !d4.样子 && JSON.stringify(d4.窗口) === JSON.stringify(d0.原来), d4);
+    // 7. 在笔记库最外层新建一篇空白笔记（像 ⌘N）→ 1.5 秒后放进正在看的那一层；最外层建的时候就有内容的文件 → 不动
+    const r7 = await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('笔记本/乙本/乙一/乙一的页.md')); await new Promise((r) => setTimeout(r, 1200));
+      await app.vault.create('手写代码-模型结构.md', ''); await app.vault.create('别的程序存的.md', '已经有内容'); await new Promise((r) => setTimeout(r, 3000));
+      return { 空白笔记在: (app.vault.getMarkdownFiles().find((x) => x.basename === '手写代码-模型结构') || {}).path, 有内容的在: (app.vault.getMarkdownFiles().find((x) => x.basename === '别的程序存的') || {}).path }`);
+    check('7. 最外层新建的空白笔记：放进正在看的乙一；有内容的不动', r7 && r7.空白笔记在 === '笔记本/乙本/乙一/手写代码-模型结构.md' && r7.有内容的在 === '别的程序存的.md', r7);
     // 3. 关掉 Obsidian 自带的"搜索"标签
     log('开始时左栏开着的 Obsidian 自带标签：' + JSON.stringify(await sideTabs()));
     await run(`app.workspace.getLeavesOfType('search').forEach((l) => l.detach()); return 1`); await sleep(1500);
