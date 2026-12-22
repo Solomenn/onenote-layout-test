@@ -138,6 +138,16 @@ const log = (s) => { lines.push(s); console.log(s); };
       await new Promise((r) => setTimeout(r, 2500));
       return { 页: row.textContent.trim(), 能拖: row.draggable, 拖之前便笺: before, 拖之后便笺: pops() }`);
     check('4. 右栏的页拖到窗口外面松手：开出一张便笺', drag && drag.能拖 && drag.拖之后便笺 === drag.拖之前便笺 + 1, drag);
+    // 5. 右键右栏的一页 → "在桌面便笺打开" → 开出一张便笺
+    const pops0 = await run(`return app.workspace.getLeavesOfType('markdown').filter((l) => l.getContainer().win !== window).length`);
+    const pr = await at(`[...document.querySelectorAll('.onl-page-item')].pop()`);
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pr.x, y: pr.y, button: 'right', buttons: 2, clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pr.x, y: pr.y, button: 'right', buttons: 0, clickCount: 1 });
+    await sleep(800);
+    await press(await at(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '在桌面便笺打开')`), 1);
+    await sleep(2500);
+    const pops1 = await run(`return app.workspace.getLeavesOfType('markdown').filter((l) => l.getContainer().win !== window).length`);
+    check('5. 右键页选"在桌面便笺打开"：开出一张便笺', pops1 === pops0 + 1, { 之前: pops0, 之后: pops1 });
     // 3. 关掉 Obsidian 自带的"搜索"标签
     log('开始时左栏开着的 Obsidian 自带标签：' + JSON.stringify(await sideTabs()));
     await run(`app.workspace.getLeavesOfType('search').forEach((l) => l.detach()); return 1`); await sleep(1500);

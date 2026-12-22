@@ -5167,6 +5167,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (kind === 'page') {
       m.addSeparator();
       add('在新标签页中打开', 'file-plus', () => this.app.workspace.getLeaf('tab').openFile(item));
+      // 在桌面便笺打开：和把这一页拖到窗口外面松手一样，开一张便笺（openDesktopCard），放在右键时鼠标的位置
+      if (item instanceof TFile && item.extension === 'md') add('在桌面便笺打开', 'sticky-note', () => { const pt = this.cursorPoint(evt); this.openDesktopCard(item, pt.x - 40, pt.y - 20); });
       toMore('在右侧分屏中打开', 'separator-vertical', () => this.app.workspace.getLeaf('split', 'vertical').openFile(item));
       add('设为子页', 'indent', () => this.shiftPage(item, 1), this.shiftReason(item, 1));
       add('提升一级', 'outdent', () => this.shiftPage(item, -1), this.shiftReason(item, -1));
