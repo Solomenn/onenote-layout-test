@@ -102,6 +102,7 @@ const DEFAULT_SETTINGS = {
   stickySizes: {},     // 桌面小窗口卡片的大小：笔记路径 → { width, height }（屏幕上的窗口大小）；拖动窗口边缘时记下，下次打开这篇笔记的卡片用它
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
+  stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
   frameTries: 0,       // 为了隐藏系统标题栏已经自动重启过几次（applyFrameStyle 改）：标题栏消失后清零
   hideFrame: true,     // 隐藏 Obsidian 原生边框：true 时插件启动后发现窗口样式不是"隐藏"，就改成"隐藏"并弹出重启按钮；你在设置里关掉后是 false，插件不再改
   topBar: 'always',    // 窗口最上面那一行（侧栏图标、文件标签、右边图标）：'always' 一直显示（默认），'hover' 鼠标移到最上面时显示，'never' 一直隐藏
@@ -784,9 +785,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const space = doc.createElement('div');
     space.className = 'onl-sticky-space';
     bar.appendChild(space);
+    // 图钉：只在停靠着、拉下来时看得见；钉住 → 鼠标移开也不自己收起（见 setupStickyDock）
+    const pinBtn = addButton('pin-off', '钉住，鼠标移开也不收起', () => this.toggleDockPin(win));
+    pinBtn.addClass('onl-dock-pin');
     addButton('more-horizontal', '菜单', () => this.openStickyMenu(win));
     addButton('x', '关闭', () => win.electronWindow.close());
     doc.body.appendChild(bar);
+    this.setupStickyDock(win);
     // Obsidian 重启时恢复的窗口也会发"大小变了"的事件，先记下窗口现在的大小，没变就不算你调的
     const [openWidth, openHeight] = win.electronWindow.getSize();
     win.onlOpenSize = { width: openWidth, height: openHeight };
@@ -799,6 +804,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         const path = this.stickyPath(win);
         if (!path) return;
         const [width, height] = win.electronWindow.getSize();
+        // 停靠着：拉下来时你拖边改的大小记成展开时的大小（full）；收着（便笺口）不记；都不记进 stickySizes
+        const dk = this.settings.stickyDock[path];
+        if (dk) {
+          if (dk.state === 'open' && !win.onlDockMoving && height > 60) { dk.full = [width, height]; this.save(); }
+          return;
+        }
         // 比这块屏幕能放窗口的区域还宽或还高 → 是别的程序（例如 WindowTabs 把它收进标签组）撑大的，不是你拖的，不记
         try {
           const area = win.electron.remote.screen.getDisplayMatching(win.electronWindow.getBounds()).workArea;
@@ -812,6 +823,133 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       }, 400);
     });
     this.register(() => { bar.remove(); if (!win.closed) doc.body.removeClass('onl-sticky'); });
+  }
+
+  // ── 便笺停靠在屏幕上方（照 Game Life 的便笺：game-life/web/app.js 的 setupDock、run_gui.py 的 dock）──
+  // 便笺 ⋯ 菜单里点"停靠在屏幕上方" → 这张便笺贴到菜单栏下面，平时收成一个便笺口（写着标题、带一个向下的小箭头）
+  //   收着：点便笺口，或者按住往下拉 → 便笺拉下来（变回展开时的大小，上边贴着菜单栏）
+  //   拉下来：便笺最底下正中一道短横条，点它或者按住往上推 → 收起；鼠标移出便笺 0.8 秒 → 自己收起
+  //     顶上细条多一个图钉：钉住 → 鼠标移开也不收；再点一下取消
+  //   ⋯ 菜单里点"取消停靠" → 变回普通便笺，回到停靠之前的位置和大小
+  //   收起、拉下来时，便笺横着的中线不变（便笺口在便笺正中下面）；"屏幕上方"是这张便笺所在那块屏幕的菜单栏下面
+  // 状态记在 settings.stickyDock（笔记路径 → state、pin、full、undock），重开 Obsidian 照样停靠、照样收着或拉着
+  // 例：面试速记卡 248×420 停靠 → 收成 26 高的口贴在菜单栏下；点口 → 拉下 248×420；鼠标移开 0.8 秒 → 收回
+
+  // 在便笺窗口 win 里放便笺口和底下的短横条，接上点、拉的动作；鼠标移开 0.8 秒自己收起的检查（所有便笺共用一个，每 0.2 秒看一次）
+  setupStickyDock(win) {
+    const doc = win.document;
+    const tab = doc.createElement('div'); tab.className = 'onl-dock-tab';
+    const name = doc.createElement('span'); name.className = 'onl-dock-tab-name';
+    const icon = doc.createElement('span'); icon.className = 'onl-dock-tab-icon'; setIcon(icon, 'chevron-down');
+    tab.appendChild(name); tab.appendChild(icon);
+    const grip = doc.createElement('div'); grip.className = 'onl-dock-grip'; grip.setAttribute('aria-label', '收起');
+    doc.body.appendChild(tab); doc.body.appendChild(grip);
+    // 点一下，或者按住往 dir 方向（1 往下、-1 往上）拖过 6 像素 → fire
+    const dragOrClick = (el, dir, fire) => el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const y0 = e.screenY; let done = false;
+      const mv = (ev) => { if (!done && (ev.screenY - y0) * dir > 6) { done = true; fire(); } };
+      const up = () => { win.removeEventListener('mousemove', mv); win.removeEventListener('mouseup', up); if (!done) fire(); };
+      win.addEventListener('mousemove', mv); win.addEventListener('mouseup', up);
+    });
+    dragOrClick(tab, 1, () => this.dockGo(win, 'open'));
+    dragOrClick(grip, -1, () => this.dockGo(win, 'tab'));
+    this.register(() => { tab.remove(); grip.remove(); });
+    if (this._dockTimer) return;
+    // 拉下来、没钉住的便笺：鼠标在它外面连着 0.8 秒 → 收起（问系统鼠标在哪：Mac 上不是当前窗口时网页收不到"鼠标离开"）
+    this._dockTimer = window.setInterval(() => {
+      (this._barWins || new Set()).forEach((w) => {
+        if (w === window || w.closed || !w.document.body.hasClass('onl-dock-open')) { if (w) w.onlDockOut = 0; return; }
+        const d = this.settings.stickyDock[this.stickyPath(w)];
+        if (!d || d.state !== 'open' || d.pin) { w.onlDockOut = 0; return; }
+        let inside = true;
+        try { const pt = window.electron.remote.screen.getCursorScreenPoint(), b = w.electronWindow.getBounds(); inside = pt.x >= b.x && pt.x < b.x + b.width && pt.y >= b.y && pt.y < b.y + b.height; } catch (e) { return; }
+        if (inside || w.document.querySelector('.onl-sticky-menu')) { w.onlDockOut = 0; return; }
+        if (!w.onlDockOut) w.onlDockOut = Date.now();
+        else if (Date.now() - w.onlDockOut >= 800) { w.onlDockOut = 0; this.dockGo(w, 'tab'); }
+      });
+    }, 200);
+    this.register(() => { window.clearInterval(this._dockTimer); this._dockTimer = null; });
+  }
+
+  // 便笺口有多宽：放得下标题加小箭头，最窄 96、最宽 220
+  dockTabWidth(win) {
+    const n = win.document.querySelector('.onl-dock-tab-name');
+    return Math.min(220, Math.max(96, Math.ceil(n ? n.scrollWidth : 60) + 46));
+  }
+
+  // 便笺窗口 win 换成 next：'tab' 收着、'open' 拉下来、'' 取消停靠；记进 settings.stickyDock，窗口挪到该在的位置、变成该有的大小
+  dockGo(win, next) {
+    const path = this.stickyPath(win);
+    const ew = win && !win.closed && win.electronWindow;
+    if (!path || !ew) return;
+    const all = this.settings.stickyDock;
+    const b = ew.getBounds();
+    let d = all[path];
+    if (next && !d) { d = all[path] = { state: next, pin: false, full: [b.width, b.height], undock: [b.x, b.y, b.width, b.height] }; }
+    if (!next) {
+      // 取消停靠：回到停靠之前的位置和大小（没记过 → 展开时的大小，留在原处）
+      delete all[path];
+      this.save();
+      this.paintDock(win, '');
+      win.onlDockMoving = true;
+      try { ew.setMinimumSize(200, 120); } catch (e) { /* 老版本没有 */ }
+      const u = d && d.undock;
+      ew.setBounds(u ? { x: u[0], y: u[1], width: u[2], height: u[3] } : { x: b.x, y: b.y, width: (d && d.full[0]) || b.width, height: (d && d.full[1]) || b.height });
+      win.setTimeout(() => { win.onlDockMoving = false; }, 600);
+      return;
+    }
+    // 收起前：拉下来时的大小记成展开时的大小；开着的 ⋯ 菜单直接拿掉（不然缩成便笺口时露出菜单的色块）
+    if (next === 'tab') {
+      if (d.state === 'open' && b.height > 60) d.full = [b.width, b.height];
+      win.document.querySelectorAll('.onl-sticky-menu, .onl-sticky-mask').forEach((el) => el.remove());
+    }
+    d.state = next;
+    this.save();
+    this.paintDock(win, next);
+    let area;
+    try { area = win.electron.remote.screen.getDisplayMatching(b).workArea; } catch (e) { area = { x: 0, y: 0, width: 1440, height: 900 }; }
+    const width = next === 'tab' ? this.dockTabWidth(win) : d.full[0];
+    const height = next === 'tab' ? 26 : d.full[1];
+    const cx = b.x + b.width / 2;
+    const x = Math.round(Math.max(area.x, Math.min(cx - width / 2, area.x + area.width - width)));
+    win.onlDockMoving = true;
+    try { ew.setMinimumSize(40, 20); } catch (e) { /* 老版本没有 */ }
+    ew.setBounds({ x, y: area.y, width: Math.round(width), height: Math.round(height) });
+    win.onlOpenSize = { width: Math.round(width), height: Math.round(height) };
+    win.setTimeout(() => { win.onlDockMoving = false; }, 600);
+  }
+
+  // 便笺窗口 win 页面上的样子跟着状态变：收着只露便笺口；拉下来露出底下的短横条和细条上的图钉；没停靠两样都藏起来
+  paintDock(win, state) {
+    const body = win.document.body;
+    body.toggleClass('onl-dock-tab-on', state === 'tab');
+    body.toggleClass('onl-dock-open', state === 'open');
+    const d = this.settings.stickyDock[this.stickyPath(win)];
+    const pin = win.document.querySelector('.onl-dock-pin');
+    if (pin) { pin.toggleClass('is-active', !!(d && d.pin)); setIcon(pin, d && d.pin ? 'pin' : 'pin-off'); }
+    const name = win.document.querySelector('.onl-dock-tab-name');
+    const f = this.app.vault.getAbstractFileByPath(this.stickyPath(win));
+    if (name) name.textContent = (f && f.basename) || '便笺';
+  }
+
+  // 顶上细条的图钉：钉住 ↔ 不钉
+  toggleDockPin(win) {
+    const d = this.settings.stickyDock[this.stickyPath(win)];
+    if (!d) return;
+    d.pin = !d.pin;
+    this.save();
+    this.paintDock(win, d.state);
+  }
+
+  // 布局变了时（updateStickyBars）：这张便笺记着停靠 → 页面样子对上；窗口还没摆到停靠的位置（刚开、重启 Obsidian 恢复的）→ 摆好
+  applyDock(win, path) {
+    const d = this.settings.stickyDock[path];
+    if (!d) { if (win.onlDockApplied) { this.paintDock(win, ''); win.onlDockApplied = ''; } return; }
+    this.paintDock(win, d.state);
+    if (win.onlDockApplied === path + ':' + d.state) return;
+    win.onlDockApplied = path + ':' + d.state;
+    this.dockGo(win, d.state);
   }
 
   // 点 + 时调用：照 Windows 便笺，马上新建一篇空白笔记，不问标题
@@ -939,6 +1077,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       await this.save();
       this.updateStickyBars();
     });
+    // 停靠在屏幕上方 / 取消停靠（见 setupStickyDock）
+    const docked = !!this.settings.stickyDock[path];
+    addItem('panel-top', docked ? '取消停靠' : '停靠在屏幕上方', '', () => this.dockGo(win, docked ? '' : 'tab'));
     // 导出这篇、在访达（Windows 上是资源管理器）里显示它
     const stickyFile = () => this.app.vault.getAbstractFileByPath(path);
     addItem('download', '导出为 Markdown（带图片）…', '', () => { const f = stickyFile(); if (f) this.exportMarkdownTo([f]); });
@@ -986,7 +1127,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (!on) return;
       const path = this.stickyPath(win);
       body.dataset.onlStickyPath = path;
-      this.fitStickyToScreen(win, path);
+      this.applyDock(win, path);
+      if (!this.settings.stickyDock[path]) this.fitStickyToScreen(win, path);
       this.applyStickyTop(win, path);
       // 这张卡片的颜色写在它自己窗口的 body 上，styles.css 里 body.onl-sticky 的规则读这几个变量
       const c = STICKY_COLORS[this.settings.stickyColors[path] || 0];

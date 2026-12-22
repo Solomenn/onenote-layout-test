@@ -139,6 +139,8 @@ const log = (s) => { lines.push(s); console.log(s); };
       return { 页: row.textContent.trim(), 能拖: row.draggable, 拖之前便笺: before, 拖之后便笺: pops() }`);
     check('4. 右栏的页拖到窗口外面松手：开出一张便笺', drag && drag.能拖 && drag.拖之后便笺 === drag.拖之前便笺 + 1, drag);
     // 5. 右键右栏的一页 → "在桌面便笺打开" → 开出一张便笺
+    // 先关掉上一步拖出来的便笺（同一篇只开一张：已经开着就只是拉到最前面，不会多一张）
+    await run(`app.workspace.getLeavesOfType('markdown').filter((l) => l.getContainer().win !== window).forEach((l) => l.detach()); return 1`); await sleep(1500);
     const pops0 = await run(`return app.workspace.getLeavesOfType('markdown').filter((l) => l.getContainer().win !== window).length`);
     const pr = await at(`[...document.querySelectorAll('.onl-page-item')].pop()`);
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pr.x, y: pr.y, button: 'right', buttons: 2, clickCount: 1 });
@@ -148,6 +150,29 @@ const log = (s) => { lines.push(s); console.log(s); };
     await sleep(2500);
     const pops1 = await run(`return app.workspace.getLeavesOfType('markdown').filter((l) => l.getContainer().win !== window).length`);
     check('5. 右键页选"在桌面便笺打开"：开出一张便笺', pops1 === pops0 + 1, { 之前: pops0, 之后: pops1 });
+    // 6. 便笺停靠在屏幕上方：收成便笺口 → 拉下来 → 鼠标在外面 0.8 秒自己收起 → 钉住不收 → 取消停靠回到原处
+    const W = `const p = app.plugins.plugins['onenote-layout']; const l = app.workspace.getLeavesOfType('markdown').find((x) => x.getContainer().win !== window); const w = l && l.getContainer().win;
+      const B = () => w.electronWindow.getBounds(); const A = () => w.electron.remote.screen.getDisplayMatching(B()).workArea;`;
+    const cap = async (name) => { const b64 = await run(`${W} const img = await w.electronWindow.webContents.capturePage(); return img.toPNG().toString('base64')`); if (b64) fs.writeFileSync(`${out}/三项-停靠-${name}.png`, Buffer.from(b64, 'base64')); };
+    const d0 = await run(`${W} if (!w) return null; const b0 = B(); p.dockGo(w, 'tab'); await new Promise((r) => setTimeout(r, 800)); const b = B(), a = A();
+      return { 原来: b0, 收着: b, 贴着菜单栏: b.y === a.y, 只露便笺口: w.document.body.hasClass('onl-dock-tab-on'), 口上写: (w.document.querySelector('.onl-dock-tab-name') || {}).textContent }`);
+    await cap('收着');
+    check('6a. 停靠：收成 26 高的便笺口，贴在菜单栏下面，口上写着标题', d0 && d0.收着.height === 26 && d0.贴着菜单栏 && d0.只露便笺口 && !!d0.口上写, d0);
+    const d1 = await run(`${W} w.document.querySelector('.onl-dock-tab').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); w.dispatchEvent(new MouseEvent('mouseup')); await new Promise((r) => setTimeout(r, 300));
+      // 鼠标放进便笺里（假装），免得它马上自己收起
+      const real = w.electron.remote.screen.getCursorScreenPoint; const b = B(); w.electron.remote.screen.getCursorScreenPoint = () => ({ x: b.x + 20, y: b.y + 60 });
+      await new Promise((r) => setTimeout(r, 600)); const b2 = B(); w.electron.remote.screen.getCursorScreenPoint = real; return { 拉下来: b2, 短横条: w.document.body.hasClass('onl-dock-open') }`);
+    await cap('拉下来');
+    check('6b. 点便笺口：拉下来，变回原来的大小，上边还贴着菜单栏', d1 && d1.拉下来.height === d0.原来.height && d1.拉下来.width === d0.原来.width && d1.拉下来.y === d0.收着.y && d1.短横条, d1);
+    const d2 = await run(`${W} const real = window.electron.remote.screen.getCursorScreenPoint; window.electron.remote.screen.getCursorScreenPoint = () => ({ x: B().x + B().width + 300, y: B().y + 300 });
+      await new Promise((r) => setTimeout(r, 1500)); window.electron.remote.screen.getCursorScreenPoint = real; return { 窗口: B(), 收着: w.document.body.hasClass('onl-dock-tab-on') }`);
+    check('6c. 拉下来后鼠标在外面 0.8 秒：自己收起', d2 && d2.收着 && d2.窗口.height === 26, d2);
+    const d3 = await run(`${W} p.dockGo(w, 'open'); await new Promise((r) => setTimeout(r, 500)); p.toggleDockPin(w);
+      const real = window.electron.remote.screen.getCursorScreenPoint; window.electron.remote.screen.getCursorScreenPoint = () => ({ x: B().x + B().width + 300, y: B().y + 300 });
+      await new Promise((r) => setTimeout(r, 1500)); window.electron.remote.screen.getCursorScreenPoint = real; return { 窗口: B(), 拉着: w.document.body.hasClass('onl-dock-open'), 图钉亮: w.document.querySelector('.onl-dock-pin').hasClass('is-active') }`);
+    check('6d. 钉住以后鼠标在外面：不收起', d3 && d3.拉着 && d3.图钉亮 && d3.窗口.height > 60, d3);
+    const d4 = await run(`${W} p.dockGo(w, ''); await new Promise((r) => setTimeout(r, 800)); return { 窗口: B(), 记着: !!p.settings.stickyDock[p.stickyPath(w)], 样子: w.document.body.className.includes('onl-dock') }`);
+    check('6e. 取消停靠：回到停靠之前的位置和大小', d4 && !d4.记着 && !d4.样子 && JSON.stringify(d4.窗口) === JSON.stringify(d0.原来), d4);
     // 3. 关掉 Obsidian 自带的"搜索"标签
     log('开始时左栏开着的 Obsidian 自带标签：' + JSON.stringify(await sideTabs()));
     await run(`app.workspace.getLeavesOfType('search').forEach((l) => l.detach()); return 1`); await sleep(1500);
