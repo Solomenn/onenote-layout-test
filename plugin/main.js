@@ -1646,6 +1646,24 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     for (const o of this.outlines.values()) o.applySize();
   }
 
+  // 目录上的"专注"按钮：on 为真 → 主窗口里所有笔记的正文变空白（body 加 onl-recite，styles.css 把正文藏起来，标题和目录还在），左栏收起
+  //   on 为假 → 正文回来；按下之前左栏是开着的 → 再展开；按下之前本来就收着 → 不动
+  //   不记进设置：重开 Obsidian 时正文照常显示
+  // 例：右栏目录里点眼睛 → 正文空白、左栏收起，看着"读空格隔开的文字输入"这些标题背；再点一下 → 正文和左栏都回来
+  setRecite(on) {
+    if (!!this.reciteOn === on) return;
+    this.reciteOn = on;
+    const left = this.app.workspace.leftSplit;
+    if (on) { this.reciteLeftWasOpen = !left.collapsed; left.collapse(); }
+    else if (this.reciteLeftWasOpen) left.expand();
+    document.body.toggleClass('onl-recite', on);
+    for (const o of this.outlines.values()) if (o.reciteBtn) {
+      o.reciteBtn.toggleClass('is-on', on);
+      setIcon(o.reciteBtn, on ? 'eye' : 'eye-off');
+      o.reciteBtn.setAttr('aria-label', on ? '退出专注：正文显示回来' : '专注：正文变空白，看着标题背');
+    }
+  }
+
   setOutlinePinned(pinned) {
     this.settings.outlinePinned = pinned;
     this.save();
@@ -1699,6 +1717,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   onunload() {
+    document.body.removeClass('onl-recite'); // 停用插件时正文不能一直空白
     // 备用的引擎线程都结束掉
     for (const p of this._pdfPool || []) p.then((w) => w && w.terminate());
     this._pdfPool = [];
@@ -7387,6 +7406,12 @@ class FloatingOutline {
     this.grip.addEventListener('pointerdown', (e) => this.startDrag(e));
     this.grip.addEventListener('dblclick', () => this.plugin.setOutlinePos(null, this.posKey));
     head.createDiv('fo-head-space');
+    // 专注按钮（笔记的目录才有，PDF 的目录没有）：按下 → 主窗口里笔记的正文全变空白，左栏收起，只看着目录里的标题背；再按一下 → 正文回来，左栏回到按下之前的样子（见 setRecite）
+    this.reciteBtn = head.createDiv({ cls: 'fo-recite', attr: { 'aria-label': '专注：正文变空白，看着标题背' } });
+    setIcon(this.reciteBtn, 'eye-off');
+    this.reciteBtn.toggleClass('is-on', !!this.plugin.reciteOn);
+    if (this.isPdf) this.reciteBtn.hide();
+    this.reciteBtn.onclick = () => this.plugin.setRecite(!this.plugin.reciteOn);
     this.pin = head.createDiv('fo-pin');
     setIcon(this.pin, 'pin');
     // 关闭按钮：只在目录的单独小窗口里显示（那个窗口没有自己的标题栏）；点了关掉小窗口，目录回到原来的位置

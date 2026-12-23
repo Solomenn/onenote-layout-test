@@ -1756,3 +1756,11 @@ body.onl-focus-peek:not(.is-popout-window) .onl-focus-exit { opacity: 1; }
 .onl-page-item.is-marked .onl-page-chev { left: calc((0 + 18 * var(--onl-lvl, 0)) * var(--onl-u, 1px)); width: calc(14 * var(--onl-u, 1px)); }
 .onl-page-item.is-marked:has(.onl-page-chev) .onl-page-mark { left: calc((13 + 18 * var(--onl-lvl, 0)) * var(--onl-u, 1px)); width: calc(15 * var(--onl-u, 1px)); }
 
+/* 目录上的"专注"按钮（main.js 的 setRecite）：样子和放到右侧栏的按钮一样；按下时紫色 */
+.fo-recite { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; color: var(--text-faint); cursor: pointer; flex: none; }
+.fo-recite:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.fo-recite.is-on { color: #7719aa; }
+.fo-recite svg { width: 15px; height: 15px; }
+/* 专注时：主窗口里笔记的正文变空白（目录挂在正文外面，照样显示） */
+body.onl-recite .workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] > .view-content { visibility: hidden; }
+
