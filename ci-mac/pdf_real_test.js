@@ -33,6 +33,9 @@ const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }).trim(); } cat
   await sleep(2000);
   await run(`const ed = app.workspace.activeEditor.editor; ed.setValue('# 导出\\n\\n正文'); return 1`);
   sh('pkill -x Preview; osascript -e \'tell application "Finder" to close every window\'');
+  // 看导出时看不见的窗口是怎么开出来的：主窗口的 window.open 被调用了没有，开出来的窗口里的 electron、ipcRenderer 和主窗口的是不是同一个
+  await run(`window.__opens = []; const o = window.open; window.open = function (...a) { const w = o.apply(this, a); window.__opens.push({ args: JSON.stringify(a), w }); return w; }; return 1`);
+  setTimeout(async () => { log('导出中看不见的窗口：' + JSON.stringify(await run(`return window.__opens.map((x) => ({ args: x.args, 有electron: !!x.w.electron, 同一个electron: x.w.electron === window.electron, 同一个ipc: x.w.electron && x.w.electron.ipcRenderer === window.electron.ipcRenderer, 同一个原型: x.w.electron && Object.getPrototypeOf(x.w.electron.ipcRenderer) === Object.getPrototypeOf(window.electron.ipcRenderer), 有require: typeof x.w.require }))`))); }, 4500);
   log('执行导出命令：' + (await run(`return app.commands.executeCommandById('workspace:export-pdf')`)));
   await sleep(2500);
   execSync(`screencapture -x "${out}/真实导出-1-导出框.png"`);
