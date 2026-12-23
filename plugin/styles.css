@@ -123,21 +123,16 @@ body.mod-macos.is-hidden-frameless.show-ribbon:is(.onl-bar-hover, .onl-bar-never
 }
 .onl-tab-add svg { width: calc(17 * var(--onl-u, 1px)); height: calc(17 * var(--onl-u, 1px)); }
 
-/* 页右上角：放大镜（带框 32×32）、斜箭头、关闭这个窗口的 × */
-.onl-tools {
-  position: absolute;
-  top: calc(calc(39.5 * var(--onl-u, 1px)) + calc(10 * var(--onl-u, 1px)));
-  right: calc(45 * var(--onl-u, 1px));
-  display: flex;
-  align-items: center;
-  gap: calc(10 * var(--onl-u, 1px));
-  z-index: 5;
-}
-.onl-tool { display: flex; align-items: center; justify-content: center; cursor: pointer; color: #242424; }
-.onl-tool svg { width: calc(18 * var(--onl-u, 1px)); height: calc(18 * var(--onl-u, 1px)); }
-.onl-tool.is-hidden { display: none; }
-.onl-tool-search { width: calc(32 * var(--onl-u, 1px)); height: calc(32 * var(--onl-u, 1px)); border: 1px solid #242424; border-radius: calc(4 * var(--onl-u, 1px)); }
-.onl-tool:hover { background: rgba(0, 0, 0, 0.05); border-radius: calc(4 * var(--onl-u, 1px)); }
+/* 放大镜、斜箭头（专注模式）：在文件标签那一行的右端（main.js 的 topTools），平时看不见，鼠标移到它们的位置或文件标签上才出现
+ * 它右边那个向下的箭头（Obsidian 的标签页列表）跟着一起藏、一起出现
+ * no-drag：这一行的空白处是用来拖动窗口的，鼠标在那里时网页收不到任何动静；按钮这一块标成不能拖，鼠标移过来才知道 */
+.onl-tools { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex: none; align-self: stretch; padding: 0 4px 0 28px; -webkit-app-region: no-drag; }
+.onl-tool { display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--icon-color, #616161); width: 28px; height: 28px; border-radius: 5px; }
+.onl-tool svg { width: 16px; height: 16px; }
+.onl-tool:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
+.mod-root .workspace-tab-header-tab-list { -webkit-app-region: no-drag; }
+.onl-tools .onl-tool, .onl-tools + .workspace-tab-header-tab-list { opacity: 0; transition: opacity 0.15s ease; }
+.workspace-tab-header-container:hover .onl-tool, .workspace-tab-header-container:hover .workspace-tab-header-tab-list { opacity: 1; }
 
 /* ---------- 页标题（字 32、细体、下面一条 360 宽的灰线，线比字往左多出 17）和日期 ---------- */
 .onl-page .inline-title {
@@ -516,9 +511,8 @@ body.onl-dragging .onl-nb:hover, body.onl-dragging .onl-sec:hover, body.onl-drag
   pointer-events: none; /* 根元素本身不挡正文；横线和面板各自接鼠标 */
 }
 .onl-page .fo-root { top: calc(98 * var(--onl-u, 1px)); }
-/* 分区里没有小节、不画标签栏时：右上角按钮和悬浮目录往上挪一个标签栏的高度（35 + 色条 4.5） */
+/* 正文上方没有标签栏：悬浮目录往上挪一个标签栏的高度（35 + 色条 4.5） */
 .onl-page.onl-no-tabs .fo-root { top: calc(58.5 * var(--onl-u, 1px)); }
-.onl-page.onl-no-tabs > .onl-tools { top: calc(10 * var(--onl-u, 1px)); }
 .fo-root.is-empty { display: none; }
 /* 目录拖到窗口最上面（压在标签栏上）时：Mac 上标签栏那一条是"拖动窗口"的区域，压在上面的按钮点了也只会拖窗口 →
    目录的横线和面板标成"不是拖动区域"，上面的级别按钮、图钉、侧栏按钮都点得到（单独小窗口里的目录顶上那一行另有规则，照样能拖窗口） */
@@ -613,12 +607,16 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 }
 .fo-item:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .fo-item:active { transform: scale(0.985); }
-.fo-item.is-current { color: #7719aa; font-weight: 600; background: rgba(119, 25, 170, 0.08); }
+/* 目录里你正在读的标题：蓝色加粗 */
+.fo-item.is-current { color: #1a6fd6; font-weight: 700; background: rgba(26, 111, 214, 0.1); }
 .fo-arrow { flex: none; width: 16px; height: 19px; display: flex; align-items: center; justify-content: center; border-radius: 3px; }
 .fo-arrow:hover { background: var(--background-modifier-hover); }
 .fo-arrow svg { width: 13px; height: 13px; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .fo-item.is-folded .fo-arrow svg { transform: rotate(-90deg); }
 .fo-text { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* 目录里标题的 **加粗**、==高亮==：和正文一样，高亮用 Obsidian 自己的高亮黄色（新版 Obsidian 叫 --highlight-background，旧版叫 --text-highlight-bg） */
+.fo-text strong { font-weight: var(--bold-weight, 700); }
+.fo-text mark { background: var(--highlight-background, var(--text-highlight-bg)); color: inherit; border-radius: 2px; padding: 0 1px; }
 
 /* 子标题：高度在 0 和原来的高度之间过渡，子标题往右缩进 14 像素 */
 .fo-kids {
@@ -628,6 +626,21 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 }
 .fo-kids-inner { overflow: hidden; min-height: 0; padding-left: 14px; }
 .fo-kids.is-collapsed { grid-template-rows: 0fr; opacity: 0; }
+
+/* 荧光笔按钮（目录顶上数字后面）：这篇笔记有带 ==标黄== 的标题才出现；点亮时紫色 */
+/* 目录顶上数字后面的四个颜色圆点：这篇笔记有带标记的标题才出现；亮着的外面一圈深色描边；这篇笔记里没标过的颜色淡一些 */
+.fo-markdots { display: none; flex: none; align-items: center; gap: 6px; margin-left: 6px; }
+.fo-markdots.is-shown { display: flex; }
+.fo-markdot { width: 14px; height: 14px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); transition: transform 0.1s; }
+.fo-markdot:hover { transform: scale(1.15); }
+.fo-markdot.is-on { box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px #1a6fd6; }
+.fo-markdot.is-none { opacity: 0.35; }
+/* 只显示标黄的标题：别的标题行、横线都藏起来；子标题全部摊开、不缩进；不显示展开收起的箭头 */
+.fo-root.fo-mark-only .fo-item:not(.is-marked),
+.fo-root.fo-mark-only .fo-bar:not(.is-marked) { display: none; }
+.fo-root.fo-mark-only .fo-kids { grid-template-rows: 1fr; opacity: 1; }
+.fo-root.fo-mark-only .fo-kids-inner { padding-left: 0; }
+.fo-root.fo-mark-only .fo-arrow { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .fo-bar, .fo-panel, .fo-strip, .fo-item, .fo-arrow svg, .fo-kids, .fo-pin { transition: none !important; }
@@ -747,7 +760,7 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 .fo-head { align-items: center; gap: 2px; padding: 6px 6px 4px 8px; }
 .fo-head-space { flex: 1; }
 /* 拖动手柄：数字按钮和图钉中间那一段，中间一个淡淡的六点图标 */
-.fo-grip { display: flex; align-items: center; justify-content: center; align-self: stretch; cursor: grab; color: var(--text-faint); opacity: 0.55; border-radius: 4px; }
+.fo-grip { display: flex; align-items: center; justify-content: center; align-self: stretch; min-width: 36px; cursor: grab; color: var(--text-faint); opacity: 0.55; border-radius: 4px; }
 .fo-grip:hover { opacity: 1; background: var(--background-modifier-hover); }
 .fo-grip svg { width: 15px; height: 15px; }
 .fo-root.is-dragging .fo-grip { cursor: grabbing; }
@@ -766,6 +779,8 @@ body.onl-outline-pop.is-popout-window .workspace-leaf-content[data-type="onenote
   border: none; border-radius: 0; box-shadow: none;
 }
 .fo-root.is-popped .fo-grip { cursor: default; }
+/* 钉住了、或者在右侧栏 / 单独小窗口里：拖动手柄没用，不显示 */
+.fo-root.is-popped .fo-grip, .fo-root.is-pinned .fo-grip { display: none; }
 /* 拖出来以后，不是当前笔记的目录藏起来 */
 .fo-root.is-away { display: none; }
 /* 面板四条边、四个角上的拖动边：看不见，6 像素宽，一半压在面板边框外面；鼠标移上去变成对应方向的双箭头 */
@@ -999,7 +1014,6 @@ body.onl-tyl .onl-tabs { background: rgba(18, 22, 19, 0.8); }
 body.onl-tyl .onl-tab { background: color-mix(in srgb, var(--onl-tab) 26%, #262a23); color: rgba(222, 220, 203, 0.7); }
 body.onl-tyl .onl-tab.is-active { color: var(--tyl-ink); }
 body.onl-tyl .onl-tab-add { background: rgba(28, 31, 27, 0.72); border-color: rgba(222, 220, 203, 0.14); color: var(--tyl-ink); }
-body.onl-tyl .onl-tool-search { border-color: rgba(222, 220, 203, 0.5); }
 body.onl-tyl .onl-page .inline-title { color: #ece6cb; border-bottom-color: rgba(222, 220, 203, 0.3); }
 body.onl-tyl .onl-date { color: var(--text-faint); }
 body.onl-tyl .onl-add { background: transparent; border-color: rgba(222, 220, 203, 0.2); color: #e3d49b; }
@@ -1120,7 +1134,6 @@ body.onl-skin .onl-tabs { background: var(--skin-topbar); }
 body.onl-skin .onl-tab { background: color-mix(in srgb, var(--onl-tab) 26%, var(--skin-topbar)); color: var(--skin-text-secondary); }
 body.onl-skin .onl-tab.is-active { color: var(--skin-text); }
 body.onl-skin .onl-tab-add { background: var(--skin-surface); border-color: var(--skin-border); color: var(--skin-text); }
-body.onl-skin .onl-tool-search { border-color: var(--skin-border-strong); }
 body.onl-skin .onl-page .inline-title { color: var(--skin-text); border-bottom-color: var(--skin-border-strong); }
 body.onl-skin .onl-date { color: var(--skin-text-muted); }
 body.onl-skin .onl-add { background: transparent; border-color: var(--skin-border); color: var(--skin-accent); }
@@ -1280,6 +1293,10 @@ body.onl-tufte :is(.workspace-leaf-content[data-type="markdown"], .workspace-lea
 .onl-search-item.onl-search-hit { padding-left: 30px; padding-top: 4px; padding-bottom: 4px; }
 .onl-search-item.onl-search-hit .onl-search-pill { visibility: hidden; width: 0; margin: 0; }
 .onl-search-item.onl-search-hit .onl-search-title { font-size: 13px; color: var(--text-muted); }
+/* 正文里一页搜到超过 5 处时的"还有 N 处"那一行：字用强调色，看得出能点 */
+.onl-search-item.onl-search-more .onl-search-title { color: var(--text-accent); }
+/* 正文搜到的超过上限时，最后一行提示：不用"没有找到"那么大的上下空白 */
+.onl-search-empty.onl-search-note { padding: 10px 0; }
 
 /* ---------- 左栏顶上的选项：笔记本、资源库，和你新建的栏 ----------
    没选中：灰字；选中：深色字、字稍粗，下面一条紫线；拖着笔记本停在一个选项上（能放）→ 浅紫底 */
@@ -1422,7 +1439,7 @@ body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-vi
 body.onl-outline-pop.is-popout-window:has(.fo-pop-host) .workspace-tab-header-container,
 body.onl-outline-pop.is-popout-window:has(.fo-pop-host) .titlebar { display: none !important; }
 body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head { -webkit-app-region: drag; padding: 8px 8px 6px 10px; }
-body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-grip) { -webkit-app-region: no-drag; }
+body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-grip):not(.fo-head-space) { -webkit-app-region: no-drag; }
 .fo-close { display: none; }
 .fo-root.is-popped .fo-close, .fo-pop-empty .fo-close {
   display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px;
@@ -1440,8 +1457,6 @@ body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-gri
 .fo-pop-host:has(> .fo-root.is-popped:not(.is-away):not(.is-empty)) > .fo-pop-empty { display: none; }
 
 /* 流畅阅读：Edge 的 PDF 查看器盖在原来的阅读区上面，一样大 */
-.onl-pdf-fasthost { position: relative; }
-.onl-pdf-fast { position: absolute; inset: 0; width: 100%; height: 100%; border: none; z-index: 5; background: var(--background-secondary); }
 
 /* ---------- 新 PDF 阅读器（PdfiumView）----------
    上面一行工具栏，下面是能上下左右滚的阅读区；页是白底的方块，先铺一张模糊的小图（onl-pv-thumb），清楚的小块（onl-pv-tile）贴在上面 */
@@ -1451,7 +1466,6 @@ body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-gri
 .onl-pv-total { color: var(--text-muted); font-size: 13px; margin: 0 4px; }
 .onl-pv-zoom { min-width: 44px; text-align: center; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .onl-pv-sep { width: 1px; height: 18px; background: var(--background-modifier-border); margin: 0 6px; }
-.onl-pv-space { flex: 1; }
 /* scroll-behavior: auto：主题或 CSS 片段把滚动设成慢慢滑过去（smooth）时，这里不跟着滑，拖到哪就在哪 */
 .onl-pv-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--background-secondary); outline: none; scroll-behavior: auto !important; }
 /* 手形工具、或者选字工具按住空格：鼠标是手，文字层不接鼠标（按住拖是拖页面，不会选到字）；正在拖：抓紧的手 */
@@ -1480,6 +1494,8 @@ body.onl-outline-pop.is-popout-window .fo-root.is-popped .fo-head > :not(.fo-gri
 .fo-root.is-popped .fo-side { display: none; }
 /* 目录在右侧栏里（OutlineWindowView 的 contentEl 有 is-side）：不要"固定在最前面"的图钉（那是给单独小窗口用的） */
 .fo-pop-host.is-side .fo-winpin { display: none !important; }
+/* 目录在右侧栏：Obsidian 的状态栏浮在窗口右下角，会盖住目录最后一两项（看得见、点不着）→ 列表底下多留 40 像素，滚到底时最后一项在状态栏上面 */
+.fo-pop-host.is-side .fo-list { padding-bottom: 40px; }
 /* 目录小窗口的图钉（fo-winpin）：只在小窗口里显示，样子和目录面板的图钉一样；按下（is-on）= 一直在最前面 */
 .fo-winpin { display: none; }
 .fo-root.is-popped .fo-winpin {
@@ -1526,3 +1542,184 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-inline-new .onl-inline-input.is-taken { border-color: var(--text-error); background: rgba(var(--color-red-rgb), 0.06); }
 .onl-tab.onl-inline-new { display: inline-flex; align-items: center; min-width: 190px; background: var(--onl-active, #eee); }
 .onl-sec.onl-sec-child { padding-left: calc(48 * var(--onl-u, 1px)); }
+
+/* PDF 新阅读器里的便笺（文字框、贴进来的图片）：位置、大小、字号都写成"点 × --total-scale-factor"，放大缩小时一起变；文字框的颜色、字号写在它自己的 style 上（PdfiumView.noteEl 的 paint） */
+.onl-pv-note { position: absolute; z-index: 20; box-sizing: border-box; }
+.onl-pv-note.is-text {
+  font-size: calc(var(--total-scale-factor) * 10.5px); line-height: 1.45; color: #2b2a26;
+  background: rgba(255, 246, 186, 0.94); border: 1px solid rgba(196, 164, 52, 0.45); border-radius: calc(var(--total-scale-factor) * 3px);
+  padding: calc(var(--total-scale-factor) * 4px) calc(var(--total-scale-factor) * 14px) calc(var(--total-scale-factor) * 4px) calc(var(--total-scale-factor) * 6px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.onl-pv-note-text { outline: none; white-space: pre-wrap; word-break: break-word; min-height: 1.45em; cursor: text; user-select: text; -webkit-user-select: text; }
+.onl-pv-note.is-image { cursor: move; outline: none; }
+.onl-pv-note.is-image img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.onl-pv-note.is-text:focus-within, .onl-pv-note.is-image:focus, .onl-pv-note.is-dragging { box-shadow: 0 0 0 2px var(--interactive-accent); }
+.onl-pv-note-grip, .onl-pv-note-size { position: absolute; display: none; }
+.onl-pv-note:hover .onl-pv-note-grip, .onl-pv-note:focus-within .onl-pv-note-grip,
+.onl-pv-note:hover .onl-pv-note-size, .onl-pv-note:focus-within .onl-pv-note-size, .onl-pv-note:focus .onl-pv-note-size { display: flex; }
+.onl-pv-note.is-image .onl-pv-note-grip { display: none !important; }
+.onl-pv-note-grip { top: 1px; right: 0; width: 14px; height: 18px; align-items: center; justify-content: center; color: rgba(0, 0, 0, 0.45); cursor: move; }
+.onl-pv-note-grip svg { width: 12px; height: 12px; }
+.onl-pv-note-size { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, 0.35) 50%); border-bottom-right-radius: 3px; }
+
+/* 正文上的空白页：点进一个一页都没有的分区或小节时，盖住底下原来那一页（见 main.js 的 applyBlank） */
+.onl-blank > .view-content { position: relative; }
+.onl-blank-cover { position: absolute; inset: 0; z-index: 20; background: var(--background-primary); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.onl-blank-text { color: var(--text-muted); font-size: 15px; }
+/* 新建的是别的分区：原来那个分区的标签栏、悬浮目录不显示 */
+.onl-blank-other > .onl-tabs { display: none; }
+.fo-root.onl-blank-hide { display: none !important; }
+
+/* 删除后右上角提示里的"撤销"按钮 */
+.notice .onl-undo { margin-left: 6px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
+
+/* ---------- 荧光笔（==字== 黄、=={浅红}字==、=={深红}字==、=={暗红}字==）：照用户给的微信读书截图做的马克笔划线 ----------
+ * 划线是三张图拼的（都是从那张截图里按像素抠出来的）：
+ *   左端笔头（--onl-cap-l）：上半截往里收，像笔刚落下
+ *   中间一条（--onl-cap-m）：纯色，上下各有两三个像素淡出
+ *   右端笔头（--onl-cap-r）：下半截往回收，像笔提起来
+ * 每一行的划线两端都有笔头（换行时 box-decoration-break: clone 让每一行各画一份）
+ * 上下各多铺 0.2em（行内元素的上下内边距不挤开行），盖住整个字，和截图一样
+ * 划线里的字比外面浅、带底色的色调（字色 = 底色按 R×0.337、G×0.305、B×0.227 压暗，黄色里是 #56482e）
+ * 编辑模式里：插件给每段划线每一行套上 .onl-hlw，第一个字（.onl-hlw-s）画左笔头、最后一个字（.onl-hlw-e）画右笔头、中间只画纯色条；
+ *   Obsidian 自己画的 .cm-highlight 小块去掉底色，免得一行中间冒出笔头 */
+body .onl-hlw, body .markdown-rendered mark, body .fo-text mark {
+  --onl-cap-l: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAA3CAYAAAAWjYobAAACJUlEQVR4XtWXIU4EQRBFPwQECBAgQIDAoDHcgBNwCS6C5SZIroAAgUCtQCEwiwABAhLIm3QlnclMV3XPbgg/mSy77Nav/6uqp2blZ36vZWJ1mcHB/ydYq7RoXequTUl76bf22SBaCLYlHafrIBFCshACMifokaST9LpwBVhjCg6TglEnai3i+1hk186iLQJWZOwye0ZrUDsHVcFB1CLLkKx3JW1F27tGASR4T3BeR23JUUNA9lwE5zWkPkpAQDKna4wopCCURRqux6jvLRZR2CZELWpG1KIXSReSTrMzyAatiJICK6JNKzZxDvH+KyqppMAy3JC6Q43g1qL8DxK3kzwCglvm+4mAz4pHdI4SAX1vwVHA+5DvUQIbKEgYsLOo77VzYERNKHURRQx3yxg8gsnw5iDcLa0KsOhjioySguqWHMKfWoT/DOIkJZ6C/E7WhMj9wD3QSogQTBq2EgHtacG/e1mGW9cj+JS6q1mFd1SQKdd5U4WdZ7R3J/OQTV6Rh05UC0wLu/AIwFUvSlU9SgR2yxxCKHuvBuCmF32ejo4wPIsue5HCmRs8gltJ1+nLzzXrSoTAisnaeCd1+1A1SgqYg7dsFqq6x1BavAhOUWdpAcvXl3AtSgRk/Cp13kOS76P5MmA3pkF46zsqHpJVT1K3n0JkOyt/28N4EwEqsInjwezKnzZZK+2Jc/DG5CkAtrr02xQV+dN+kwJD8xrpDdpkLJ3gF30GSFR/Gz6nAAAAAElFTkSuQmCC); --onl-cap-m: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAA3CAYAAADNNiA5AAAANklEQVR4XmP4/+Y0AxMDAwOCMARxwUQ6iFAHEfyoStB0DB3ub5A/3oCItyDiPIhYAWc9B/sSAJfnCiPE9fYoAAAAAElFTkSuQmCC); --onl-cap-r: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA3CAYAAAAbk/pcAAACcklEQVR4XsWYq04EQRBFCwICDAIEGCyar+LX+BcEGoMAAWIRIEBAAjmbvkltT81je2rYm3R6dsSermd3z97v6s52of1dQNHOwAdmdt1g9bfZenya2VeZ9W6SWsGoBrMIBu/fzOy9rIDfHQG+mbTETenPAH0UCO9WZvZsZg9l8PuwLGZDgK8awLIYAZalWAn4rMBYjCzvgE8awPwZlhyXIQ8wX5R3T8UDIRyLW+QXywK8B1gMC7s0s8cS744yy0kLQDyfmtm5mR1FlmWCZbXKypeXX9Ra2WCksqK+f8pY1NUeqDpWti8KVr360uI5VJarPUALYO7EVsoCK7bElKQahGYnF/VLXxBU1oZWZ1rsRe3+m6slbynP/9JAfOsUVDHf0BKu1uaheBP7ResY1f063Iuzs9q7WdJ2uXivloV+gwiPPlkx9nuyzlycTBiRJ9LAdefSqYNZ3WyRrK7dOdg8spNLZVO3zFBZMa4VeWARV0tRe1w0q73C3ahWlqt9OekEosNB2L2ywL6cdPZS/dKzO/06Eyw4h3nGi7tNduKcCdbt8bXcIJgZ4fW19QpTS/EEgqUMWR6Csy0GhpWcqxkhNKtzKYu5ObApcCdmAb3QLLCyV9nMLHCv5roaCHXKDiSgtsOwY0lzwSohQUfvTFlgv/0J2nvc8cooJ8WWuPrEGlSGq5VcgFkE8R5VJphyUu2OKgOsnan3Eh4pA6xG4b/sjYrkGqy3EfnvWyqpSQJMJraKuOocPdom63IiIbaVh9Cp+HbJ5sDzJA9i8f22VPepEAhAtkE8NznBAN82glW/SqrJ1qJWi7FwlgDP/pMWZdRxk/4A/sPkqAAdh3gAAAAASUVORK5CYII=);
+  --onl-hl: #ffeccb; --onl-hl-text: #56482e;
+  background-color: transparent;
+  background-image: var(--onl-cap-l), var(--onl-cap-r), var(--onl-cap-m);
+  background-size: 0.65em 100%, 0.81em 100%, calc(100% - 1.3em) 100%;
+  background-position: left top, right top, 0.6em top;
+  background-repeat: no-repeat;
+}
+/* 编辑模式里一行一段拆成三段：中间的字只画纯色条，第一个字加左笔头，最后一个字加右笔头 */
+body .onl-hlw { background-image: var(--onl-cap-m); background-size: 100% 100%; background-position: left top; }
+/* 笔头最宽不超过那个字本身（i、l 这种窄字母也能看到完整的笔头边缘） */
+body .onl-hlw.onl-hlw-s { background-image: var(--onl-cap-l), var(--onl-cap-m); background-size: min(0.65em, 100%) 100%, max(0px, calc(100% - 0.55em)) 100%; background-position: left top, right top; }
+body .onl-hlw.onl-hlw-e { background-image: var(--onl-cap-r), var(--onl-cap-m); background-size: min(0.81em, 100%) 100%, max(0px, calc(100% - 0.7em)) 100%; background-position: right top, left top; }
+body .onl-hlw.onl-hlw-s.onl-hlw-e { background-image: var(--onl-cap-l), var(--onl-cap-r), var(--onl-cap-m); background-size: min(0.65em, 50%) 100%, min(0.81em, 50%) 100%, max(0px, calc(100% - 1.25em)) 100%; background-position: left top, right top, center top; }
+body .onl-hlw, body .markdown-rendered mark, body .fo-text mark {
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  color: var(--onl-hl-text); border-radius: 0; box-shadow: none; padding: 0.2em 0; margin: 0;
+}
+body .onl-hlw.onl-mark-浅红, body mark.onl-mark-浅红 { --onl-cap-l: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAA3CAYAAAAWjYobAAACJUlEQVR4XtWXsS4FURCGf0JBQUFBQaFRa7yBJ/ASXkTrTZReQaFRqBS3IqGgoKAgId/mTHKy2T0z5+y9EX+yue517/zz/zNzdnbp5/lRi8TyIoOD/0+wUmnRqtRd65J20m/ts0G0EGxKOkzXXiKEZC4EZE7QA0lH6XXuCrDGFOwnBaNO1FrE97HIrq15WwSsyNhl9ozWoHYOqoKDqEWWIVlvS9qItneNAkjwnuC8jtqSo4aA7LkIzmtIfZSAgGRO1xhRSEEoizRcd1HfWyyisE2IWtSMqEVPks4kHWdnkA1aESUFVkSbVmziHOL9V1RSSYFluCZ1hxrBrUX5HyRuJ3kEBLfMdxMBnxWP6BwlAvregqOA9yHfowQ2UJAwYCdR32vnwIiaUOoiihjuljF4BJPhzUG4W1oVYNHHFBklBdUtOYQ/tQj/GcRJSjwF+Z2sCZH7gXuglRAhmDRsJQLa04J/97IMt65H8Cl1V7MK76ggU67Tpgo7z2jvTuYhm7wiD52oFpgWduERgItelKp6lAjsljmEUPZeDcBVL/pLOjrC8Cw670UKZ27wCK4lXaYvP9SsKxECKyZr443U7UPVKClgDt6yWajqHkNp8SI4Rb1PC1i+voRrUSIg41ep8x6SfB/NlwG7MQ3CW99RcZusmkndfgqR7az8bQ/jTQSowCaOB7Mrf9pkrbQnzsEbk6cA2OrSb1NU5E/7TQoMzWukN2iTsXCCXzKESGlSND+HAAAAAElFTkSuQmCC); --onl-cap-m: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAA3CAYAAADNNiA5AAAANklEQVR4XmP4/+IJAxMDAwOCMARxwUQ6iFAHEfyoStB0DB3ub5A/3oCItyDiPIhYAWc9B/sSAK4zCjhSTd9HAAAAAElFTkSuQmCC); --onl-cap-r: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA3CAYAAAAbk/pcAAACbUlEQVR4XsWYPU8DMQyGXQQDLAwwwMLKzL/mrzAxszBAJTrAAAMMIBU9VV7JzeU+mnPaV4ruY7jHdmwnucV6tbRD6OgQUHQw8LGZ3VV4/Wu2Gd9m9pOuejdJtWCUgzGCwfsPM/tMFvDc0WK9Wj5MMnFb+higrwTh3buZvZrZUxo8y8gt4fFtBdh/DLA8xUvAl8lzjJHnHfB5BZiPnZjZWRqKANfr9O4lRaAIx+MaeWMxwEcAYzDsxsye03x3FFlOMgBxf2FmV2Z2WvIsEiyvVVa+vLxRG0WDkcqK+v5Lo2moPVB1rGxvCiacairKZMBFRYXaA2QA187cSlFgzS1zireD0Ojkon7pC4LK26LXkR57Ubt7C7XkPeV+Lw3Et05BNedbahFqLR6ab+a+aR2jvF+rtJqD892Gnpv3annoF4ji1idqjv2arD0XOxOGT7jmnUu9mqu6WZOszsM52DxatExl9l7BXqUINAm1VGqPTbPaq7ga5WpRTtruaHNQ7F5RYASI0tHeS/VLz+7060iw4GzmGW/uNNmZ50iwNnqrdILgyigeX2uPMLk0n0DwlCHPi+Boj4HhJftqRhEa1bmUxZwcWBQ4E2NALzQKrOxVNnMVuFdzQw2EOlUZAdRyWOxY0lywSkhejp6ZosB+FRK0d7vjFVFOmlvC7BNrUBGhVnIBVtscVSSYclLtjioCrGWw9xBeUgRYjcL/2RsVyTVYbyPy/7dUUpMEWL/9asS8ah892ibzciIhdpWH0Kn4d8niwP2kCOLx465U96sQCECWQSI3OcEA31eCVb9KqsneolqP8XCWAM/+SI0i6rhK/3BJ5+K5MebYAAAAAElFTkSuQmCC); --onl-hl: #ffe8e4; --onl-hl-text: #564734; }
+body .onl-hlw.onl-mark-深红, body mark.onl-mark-深红 { --onl-cap-l: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAA3CAYAAAAWjYobAAACJklEQVR4XtWXIU4EQRBFPwQECBAgQIDAoDHcgBNwCS6C5SYYEiQWgUGsQqAQGBAgQCyCvElX0pnMdFX37Ibwk8myy279+r+qempW5nc3WiZWlxkc/H+CtUqL1qXu2pS0l35rnw2ihWBb0nG6DhIhJAshIHOCHkk6Sa8LV4A1puAwKRh1otYivo9Fdu0s2iJgRcYus2e0BrVzUBUcRC2yDMl6V9JWtL1rFECC9wTnddSWHDUEZM9FcF5D6qMEBCRzusaIQgpCWaThmkV9b7GIwjYhalEzoha9SrqQdJqdQTZoRZQUWBFtWrGJc4j386ikkgLLcEPqDjWCW4vyP0jcTvIICG6Z7ycCPise0TlKBPS9BUcB70O+RwlsoCBhwM6ivtfOgRE1odRFFDHcLWPwCCbDm4Nwt7QqwKKvKTJKCqpbcgh/ahH+M4iTlHgK8jtZEyL3A/dAKyFCMGnYSgS0pwX/6WUZbl2P4FvqrmYV3lFBplznTRV2ntE+ncxDNnlFHjpRLTAt7MIjAFe9KFX1KBHYLXMIoey9GoDbXvS3dHSE4Vl02YsUztzgEdxLuk5ffqlZVyIEVkzWxgep24eqUVLAHHxks1DVPYbS4kVwivqUFrB8fQnXokRAxu9S5z0k+T6aLwN2YxqEt76j4jFZ9Sx1+ylEtrPytz2MNxGgAps4Hsyu/GmTtdKeOAdvTJ4CYKtLv01RkT/tNykwNK+R3qBNxtIJfgFNhUgIblOSwQAAAABJRU5ErkJggg==); --onl-cap-m: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAA3CAYAAADNNiA5AAAANklEQVR4XmP4vXcTAxMDAwOCMARxwUQ6iFAHEfyoStB0DB3ub5A/3oCItyDiPIhYAWc9B/sSAEbwCdfb+wWgAAAAAElFTkSuQmCC); --onl-cap-r: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA3CAYAAAAbk/pcAAACcklEQVR4XsWYq1IEMRBFGwoEGAQIMFg0X8WvofF8AxqDAAECBAgQi6DOVm5Vb6bnsZke9lalMjtiT/qZZPZW93e2C+3vAop2Bj4ws+sGq1dm6/FtZj9l1rtJagWjGswiGLz/MLPPsgJ+dwT4ZtISN6U/A/RVILx7N7MXM3ssg9+HZTEbAnzVAJbFCLAsxUrAZwXGYmR5B3zSAObPsOS4DHmA+aK8ey4eCOFY3CK/WBbgPcBiWNilmT2VeHeUWU5aAOL51MzOzewosiwTLKtVVr68/KLWygYjlRX1/VvGoq72QNWxsn1RsOrVlxbPobJc7QFaAHMntlIWWLElpiTVIDQ7uahf+oKgsja0OtNiL2r331wteUt5/pcG4lunoIr5hpZwtTYPxZvYL1rHqO7X4V6cndXezZK2y8V7tSz0G0R49MmKsd+TdebiZMKIPJEGrjuXTh3M6maLZHXtzsHmkZ1cKpu6ZYbKinGtyAOLuFqK2uOiWe0V7ka1slzty0knEB0Owu6VBfblpLOX6pee3enXmWDBOcwzXt1tshPnTLBuj2/lBsHMCK+vrVeYWoonECxlyPIQnG0xMKzkXM0IoVmdS1nMzYFNgTsxC+iFZoGVvcpmZoF7NdfVQKhTdiABtR2GHUuaC1YJCTp6Z8oC++1P0N7jjldGOSm2xNUn1qAyXK3kAswiiPeoMsGUk2p3VBlg7Uy9l/BIGWA1Cv9lb1Qk12C9jch/31JJTRJgMrFVxFXn6NE2WZcTCbGtPIROxbdLNgeeJ3kQix+2pbpPhUAAsg3iuckJBvi2Eaz6VVJNtha1WoyFswR49p+0KKOOm/QHR1PkXBN13ncAAAAASUVORK5CYII=); --onl-hl: #fbbdb2; --onl-hl-text: #553a28; }
+body .onl-hlw.onl-mark-暗红, body mark.onl-mark-暗红 { --onl-cap-l: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAA3CAYAAAAWjYobAAACJklEQVR4XtWXIU4EQRBFPwQECBAgQIDAoDHcgBNwCe6AJjhuguQKCAxiFQKFwAAJCBAgyJt0JZ3JTFd1z24IP5ksu+zWr/+rqqdm6e3yXIvE8iKDg/9PsFJp0arUXeuSdtJv7bNBtBBsSjpM114ihGQuBGRO0ANJR+l17gqwxhTsJwWjTtRaxPexyK6teVsErMjYZfaM1qB2DqqCg6hFliFZb0vaiLZ3jQJI8J7gvI7akqOGgOy5CM5rSH2UgIBkTtcYUUhBKIs0XLOo7y0WUdgmRC1qRtSiZ0lnko6zM8gGrYiSAiuiTSs2cQ7x/jsqqaTAMlyTukON4Nai/A8St5M8AoJb5ruJgM+KR3SOEgF9b8FRwPuQ71ECGyhIGLCTqO+1c2BETSh1EUUMd8sYPILJ8OYg3C2tCrDoc4qMkoLqlhzCn1qE/wziJCWegvxO1oTI/cA90EqIEEwathIB7WnBf3pZhlvXI/iSuqtZhXdUkCnXaVOFnWe0DyfzkE1ekYdOVAtMC7vwCMBVL0pVPUoEdsscQih7rwbgphf9JR0dYXgWXfQihTM3eAS3kq7Tl59q1pUIgRWTtfFO6vahapQUMAfv2SxUdY+htHgRnKI+pAUsX1/CtSgRkPGr1HkPSb6P5suA3ZgG4a3vqLhPVj1K3X4Kke2s/G0P400EqMAmjgezK3/aZK20J87BG5OnANjq0m9TVORP+00KDM1rpDdok7Fwgl9fl0eOcUoAvAAAAABJRU5ErkJggg==); --onl-cap-m: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAA3CAYAAADNNiA5AAAANklEQVR4XmN4117NwMTAwIAgDEFcMJEOItRBBD+qEjQdQ4f7G+SPNyDiLYg4DyJWwFnPwb4EAMTxCV3yA9XBAAAAAElFTkSuQmCC); --onl-cap-r: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA3CAYAAAAbk/pcAAACdElEQVR4XsWYO07EMBCGBwQFNBRQQENLzak4BAfgKtyGmoYCCigACQoooEDfyr8060we60zYX7KcTbGf52k7O+8317YN7W4DirYG3jOzywarf8xW48vMvsusd5PUCkY1mEUweP9mZh9lBfzuCPDVpCWuS38G6LNAePdqZk9mdl8Gv/fLYtYE+KIBLIsRYFmKlYBPCozFyPIO+KgBzJ9hyWEZ8gDzWXn3WDwQwrG4RX6xLMB7gMWwsHMzeyjx7iiznLQAxPOxmZ2a2UFkWSZYVqusfHn5Ra2UDUYqK+r7t4xFXe2BqmNl+6Jg1asvLZ5DZbnaA7QA5k5spSywYktMSapBaHZyUb/0BUFlbWh1psVe1O6/uVrylvL8Lw3Et05BFfM1LeFqbR6KN7FftI5R3a/DvTg7q72bJW2Xi/dqWeg3iPDokxVjvyfrzMXJhBF5Ig1cdy6dOpjVzRbJ6tqdg80jO7lUNnXLDJUV41qRBxZxtRS1x0Wz2ivcjWpludqXk04gOhyE3SsL7MtJZy/VLz27068zwYJzmGc8u9tkJ86ZYN0eX8oNgpkRXl9brzC1FE8gWMqQ5SE422JgWMm5mhFCszqXspibA5sCd2IW0AvNAit7lc3MAvdqrquBUKfsQAJqOww7ljQXrBISdPTOlAX225+gvccdr4xyUmyJq0+sQWW4WskFmEUQ71Flgikn1e6oMsDamXov4ZEywGoU/sveqEiuwXobkf++pZKaJMBkYquIq87Ro22yLicSYlN5CJ2Kb5dsDjxP8iAW321KdZ8KgQBkG8RzkxMM8G0jWPWrpJpsLWq1GAtnCfDsP2lRRh036Q/kKOPiNseT8AAAAABJRU5ErkJggg==); --onl-hl: #ee877b; --onl-hl-text: #50291c; }
+/* Obsidian 自己的高亮小块（包在插件划线外面或里面）：不再画底色，免得叠一层纯色、一行中间冒出直边 */
+body .cm-s-obsidian span.cm-highlight:has(.onl-hlw), body .cm-s-obsidian span.cm-formatting-highlight:has(.onl-hlw), body .onl-hlw .cm-highlight, body .onl-hlw .cm-formatting-highlight, body .onl-hlw mark { background: transparent !important; box-shadow: none; padding: 0; }
+body .onl-hlw .cm-highlight, body .onl-hlw mark { color: inherit; }
+/* 行内代码里的那一截：代码字号小一号（14px），划线跟着矮了，上沿往上补 2.75px，和两边的划线一样高（测试机上量的） */
+body .cm-inline-code .onl-hlw { padding-top: calc(0.2em + 2.75px); }
+/* 插件没套上整块时（例如别的插件改了编辑器）：Obsidian 的高亮照样是一块淡米黄，不会没颜色 */
+body .cm-s-obsidian span.cm-highlight { background-color: #ffeccb; color: #56482e; }
+
+/* ---------- 收起的笔记本（NavView.buildNav）：贴在笔记本这一栏最底下，淡色的收纳盒图标 + 个数 ----------
+ * 笔记本多到要滚时固定在底部（sticky），插件给它铺上左栏实际的底色，盖住滚上来的行；不滚时没有底色 */
+.onl-stash { position: sticky; bottom: 0; z-index: 2; margin-top: calc(14 * var(--onl-u, 1px)); }
+.onl-stash-head { display: inline-flex; align-items: center; gap: calc(4 * var(--onl-u, 1px)); margin: calc(4 * var(--onl-u, 1px)) 0 calc(6 * var(--onl-u, 1px)) calc(16 * var(--onl-u, 1px)); padding: calc(3 * var(--onl-u, 1px)) calc(6 * var(--onl-u, 1px)); border-radius: calc(5 * var(--onl-u, 1px)); font-size: calc(11.5 * var(--onl-u, 1px)); color: #b0b0b0; cursor: pointer; user-select: none; }
+.onl-stash-head:hover, .onl-stash-head.is-open { color: #666; background: rgba(0, 0, 0, 0.05); }
+.onl-stash-head.has-current { color: #444; }
+.onl-stash-icon { display: flex; }
+.onl-stash-icon svg { width: calc(13 * var(--onl-u, 1px)); height: calc(13 * var(--onl-u, 1px)); }
+/* 展开后的收起笔记本：在小图标上面，和列表里一样的行，名字和本子图标淡一些；太多自己滚 */
+.onl-stash-list { max-height: 45vh; overflow-y: auto; border-top: 1px solid rgba(0, 0, 0, 0.06); padding-top: calc(4 * var(--onl-u, 1px)); }
+.onl-stash-list .onl-nb .onl-name { color: #8a8a8a; }
+.onl-stash-list .onl-nb .onl-nb-icon { opacity: 0.55; }
+.onl-stash-list .onl-nb:hover .onl-name { color: inherit; }
+.onl-stash-list .onl-nb:hover .onl-nb-icon { opacity: 1; }
+body.onl-tyl .onl-stash-head, body.onl-tyl .onl-stash-list .onl-nb .onl-name { color: inherit; }
+
+/* 右栏页列表最下面一行"+ 添加页"：浅色、和页一样靠左，不占顶上一排（以前顶上是大按钮"添加页"和排序按钮） */
+.onl-page-add { display: flex; align-items: center; gap: calc(6 * var(--onl-u, 1px)); height: calc(34 * var(--onl-u, 1px)); padding-left: calc(16 * var(--onl-u, 1px)); margin: calc(2 * var(--onl-u, 1px)) calc(8 * var(--onl-u, 1px)) 0; border-radius: calc(6 * var(--onl-u, 1px)); color: #9a9a9a; font-size: calc(13.5 * var(--onl-u, 1px)); cursor: pointer; }
+.onl-page-add:hover { color: #7719aa; background: rgba(119, 25, 170, 0.06); }
+.onl-page-add-icon { display: flex; }
+.onl-page-add-icon svg { width: calc(15 * var(--onl-u, 1px)); height: calc(15 * var(--onl-u, 1px)); }
+
+/* ---------- 色块面板：正文右键"标记颜色"、目录的荧光笔都弹它 ---------- */
+.onl-markpal { position: fixed; z-index: 1000; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--background-primary, #fff); border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16); }
+.onl-markpal-dot { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; border: 1px solid rgba(0, 0, 0, 0.15); box-sizing: border-box; }
+.onl-markpal-dot:hover { transform: scale(1.15); }
+.onl-markpal-dot.is-on { outline: 2px solid #1a6fd6; outline-offset: 2px; }
+.onl-markpal-黄 { background: #ffeccb; }
+.onl-markpal-浅红 { background: #ffe8e4; }
+.onl-markpal-深红 { background: #fbbdb2; }
+.onl-markpal-暗红 { background: #ee877b; }
+.onl-markpal-erase { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; color: #616161; }
+.onl-markpal-erase:hover { background: rgba(0, 0, 0, 0.06); color: #242424; }
+.onl-markpal-erase svg { width: 16px; height: 16px; }
+
+/* 插件设置"荧光笔快捷键"：名字前的色块、右边点了录快捷键的框 */
+.onl-key-dot { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; cursor: default; }
+.onl-key-dot:hover { transform: none; }
+.onl-key-erase { border: none; color: #616161; }
+.onl-key-erase svg { width: 14px; height: 14px; }
+.onl-key-field { min-width: 150px; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 6px; text-align: center; cursor: pointer; color: var(--text-muted); font-size: 13px; }
+.onl-key-field.is-recording { border-color: #1a6fd6; color: #1a6fd6; }
+
+/* 正文右键菜单里"标记颜色"那一行：一排色块 + 橡皮，代替文字 */
+.onl-menu-swatches { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.onl-menu-swatches .onl-markpal-dot { width: 18px; height: 18px; }
+.onl-menu-swatches .onl-markpal-erase { width: 20px; height: 20px; }
+
+/* ---------- 笔记正文的行距：照用户给的微信读书截图量的（两行间距 ≈ 字高的 2.12 倍，即行高 ≈ 字号的 1.92 倍），上下两条荧光笔划线之间留出白缝 ----------
+ * 只改笔记正文（编辑模式、阅读模式），侧栏和菜单不动 */
+.markdown-source-view, .markdown-rendered { --line-height-normal: 1.92; }
+
+/* ---------- 便笺停靠在屏幕上方（main.js 的 setupStickyDock，照 Game Life 的便笺） ----------
+ * 收着：窗口只有便笺口那么大，页面里只露便笺口（标题 + 向下的小箭头），别的都藏起来 */
+body.onl-dock-tab-on > *:not(.onl-dock-tab) { display: none !important; }
+/* 窗口只有便笺口那么高（不到 40 点）时，不管记的是什么状态，都只显示便笺口：不会露出一截便笺或菜单的色块 */
+@media (max-height: 40px) {
+  body.onl-sticky > *:not(.onl-dock-tab) { display: none !important; }
+  body.onl-sticky .onl-dock-tab { display: flex !important; }
+}
+.onl-dock-tab { display: none; }
+body.onl-dock-tab-on .onl-dock-tab, .onl-dock-tab {
+  align-items: center; justify-content: center; gap: 4px;
+  position: fixed; inset: 0; padding: 0 10px; cursor: pointer; user-select: none;
+  font-size: 12px; color: rgba(0, 0, 0, 0.72); background: var(--onl-paper, #fff7d1); -webkit-app-region: no-drag;
+}
+body.onl-dock-tab-on .onl-dock-tab { display: flex; }
+.onl-dock-tab-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onl-dock-tab-icon { display: flex; opacity: 0.55; }
+.onl-dock-tab-icon svg { width: 13px; height: 13px; }
+/* 拉下来：便笺最底下正中一道短横条，点它或者往上推就收起（看得见的是 48×5 的条，能点的范围大一圈） */
+.onl-dock-grip { display: none; }
+body.onl-dock-open .onl-dock-grip {
+  display: block; position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%);
+  width: 64px; height: 16px; cursor: ns-resize; z-index: 50; -webkit-app-region: no-drag;
+}
+body.onl-dock-open .onl-dock-grip::after {
+  content: ''; position: absolute; left: 8px; right: 8px; top: 5px; height: 5px; border-radius: 3px;
+  background: rgba(0, 0, 0, 0.26);
+}
+body.onl-dock-open .onl-dock-grip:hover::after { background: rgba(0, 0, 0, 0.42); }
+/* 细条上的图钉：只在停靠着、拉下来时看得见 */
+.onl-dock-pin { display: none !important; }
+body.onl-dock-open .onl-dock-pin { display: flex !important; }
+.onl-dock-pin.is-active { opacity: 1; }
+
+/* ---------- 专注模式（main.js 的 setupFocusMode）：主窗口里只剩正在看的这一篇 ----------
+ * 藏起来的：左边一竖条图标、文件标签那一行、Obsidian 的标题栏、悬浮目录、状态栏、正文底下的反向链接、分屏里的另一篇
+ * :not(.is-popout-window)：Obsidian 新开单独窗口（便笺）时会把主窗口 body 上的 class 一起抄过去，便笺不能跟着专注 */
+body.onl-focus:not(.is-popout-window) .workspace-ribbon, body.onl-focus:not(.is-popout-window) .mod-root .workspace-tab-header-container, body.onl-focus:not(.is-popout-window) .status-bar,
+body.onl-focus:not(.is-popout-window) .mod-root .view-header, body.onl-focus:not(.is-popout-window) .mod-root .onl-tabs,
+body.onl-focus:not(.is-popout-window) .mod-root .fo-root, body.onl-focus:not(.is-popout-window) .mod-root .embedded-backlinks,
+body.onl-focus:not(.is-popout-window) .sidebar-toggle-button, body.onl-focus:not(.is-popout-window) > .titlebar { display: none !important; }
+body.onl-focus:not(.is-popout-window) .mod-root .workspace-tabs:not(.onl-focus-keep),
+body.onl-focus:not(.is-popout-window) .mod-root .workspace-split:not(:has(.onl-focus-keep)) { display: none !important; }
+body.onl-focus:not(.is-popout-window) .mod-root .workspace-leaf-resize-handle { display: none !important; }
+/* 最上面空出 44 像素：平时什么都没有，按住能拖动窗口；鼠标移上来才露出退出按钮 */
+body.onl-focus:not(.is-popout-window) .mod-root { padding-top: 44px; background: var(--background-primary); }
+.onl-focus-top { display: none; }
+body.onl-focus:not(.is-popout-window) .onl-focus-top { display: flex; align-items: center; justify-content: flex-end; position: fixed; top: 0; left: 0; right: 0; height: 44px; padding: 0 14px; z-index: 20; -webkit-app-region: drag; }
+.onl-focus-exit { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; color: #616161; cursor: pointer; opacity: 0; transition: opacity 0.2s; -webkit-app-region: no-drag; }
+.onl-focus-exit svg { width: 16px; height: 16px; }
+body.onl-focus-peek:not(.is-popout-window) .onl-focus-exit { opacity: 1; }
+.onl-focus-exit:hover { background: rgba(0, 0, 0, 0.07); }
+
+/* ---------- 右栏里论文的一节（main.js 的 PagesView.drawJump）：节名 + 页码，点它 PDF 跳过去 ---------- */
+.onl-page-group { display: flex; align-items: center; gap: calc(4 * var(--onl-u, 1px)); height: calc(28 * var(--onl-u, 1px)); padding: 0 calc(10 * var(--onl-u, 1px)) 0 calc(26 * var(--onl-u, 1px)); border-radius: calc(4 * var(--onl-u, 1px)); font-size: calc(13 * var(--onl-u, 1px)); color: var(--text-muted); cursor: pointer; user-select: none; position: relative; }
+.onl-page-group:hover { color: var(--text-normal); background: rgba(0, 0, 0, 0.04); }
+.onl-page-group.is-active { color: var(--text-normal); font-weight: 600; background: rgba(0, 0, 0, 0.06); }
