@@ -327,6 +327,11 @@ body.onl-sticky.is-popout-window .workspace-leaf-content .markdown-preview-view 
   font-size: calc(14.3 * var(--onl-d, 1px));
 }
 body.onl-sticky.is-popout-window .inline-title { margin-bottom: 0; }
+/* 便笺里的代码块：左右不再另外缩进，代码和普通的字对齐，离纸的左右两边都是上面 --file-margins 的 12.6
+ *   照真的 Windows 便笺（Windows 测试机上量的：字离写字区左边 12 像素，100% 缩放）；真便笺没有代码块，代码就当普通的字排
+ *   不改：代码块自己左右各再缩进 16 左右，便笺本来就窄，两边空得太多 */
+body.onl-sticky.is-popout-window .markdown-source-view.mod-cm6 .cm-line.HyperMD-codeblock { padding-left: 0 !important; padding-right: 0 !important; }
+body.onl-sticky.is-popout-window .markdown-rendered pre { padding-left: 0 !important; padding-right: 0 !important; }
 body.onl-sticky.is-popout-window .markdown-source-view.mod-cm6 .cm-content,
 body.onl-sticky.is-popout-window .markdown-preview-sizer { padding-top: 0; }
 body.onl-sticky.is-popout-window .workspace-tabs.mod-top > .workspace-tab-header-container,
