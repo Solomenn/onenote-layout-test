@@ -1,43 +1,10 @@
 窗口：Sticky Notes  352,50,336,620
   ControlType.Pane  名字=Title  类=Windows.UI.Core.AppWindow  位置=360,51,320,611  离窗口左=8 右=8 上=1
   ControlType.Pane  名字=  类=Windows.UI.Input.InputSite.WindowClass  位置=360,51,320,611  离窗口左=8 右=8 上=1
-  ControlType.Window  名字=Popup  类=Popup  位置=385,177,271,52  离窗口左=33 右=32 上=127
-  ControlType.Pane  名字=  类=Flyout  位置=385,177,271,52  离窗口左=33 右=32 上=127
-  ControlType.Text  名字=The list view is a hub for all your notes.  类=TextBlock  位置=401,193,239,20  离窗口左=49 右=48 上=143
-  ControlType.Button  名字=Close  类=PopupRoot  位置=360,51,320,611  离窗口左=8 右=8 上=1
-  ControlType.Group  名字=Notes List Page  类=NamedContainerAutomationPeer  位置=360,51,320,611  离窗口左=8 右=8 上=1
-  ControlType.Button  名字=New note  类=Button  位置=360,51,40,40  离窗口左=8 右=288 上=1
-  ControlType.Text  名字=  类=TextBlock  位置=406,60,194,21  离窗口左=54 右=88 上=10
-  ControlType.Button  名字=Settings  类=Button  位置=600,51,40,40  离窗口左=248 右=48 上=1
-  ControlType.Button  名字=Close window  类=Button  位置=640,51,40,40  离窗口左=288 右=8 上=1
-  ControlType.Group  名字=Notes List Page  类=NamedContainerAutomationPeer  位置=360,51,320,611  离窗口左=8 右=8 上=1
-  ControlType.List  名字=Notes  类=ListView  位置=360,91,320,571  离窗口左=8 右=8 上=41
-  ControlType.Text  名字=Sticky Notes  类=TextBlock  位置=372,91,117,27  离窗口左=20 右=199 上=41
-  ControlType.Group  名字=Start typing and hit enter to search  类=AutoSuggestBox  位置=372,129,296,32  离窗口左=20 右=20 上=79
-  ControlType.Edit  名字=Start typing and hit enter to search  类=TextBox  位置=372,129,296,32  离窗口左=20 右=20 上=79
-  ControlType.Text  名字=Search…  类=TextBlock  位置=384,134,52,19  离窗口左=32 右=252 上=84
-  ControlType.Button  名字=Search  类=Button  位置=634,129,34,32  离窗口左=282 右=20 上=79
-  ControlType.ListItem  名字=Yellow note, last modified at 1:11 PM, opened on desktop.   类=ListViewItem  位置=372,173,296,57  离窗口左=20 右=20 上=123
-  ControlType.Group  名字=Yellow note, last modified at 1:11 PM, opened on desktop.   类=NamedContainerAutomationPeer  位置=372,173,296,57  离窗口左=20 右=20 上=123
-  ControlType.Text  名字=Take a note...  类=TextBlock  位置=387,196,80,19  离窗口左=35 右=221 上=146
-  ControlType.Text  名字=1:11 PM  类=TextBlock  位置=624,179,40,17  离窗口左=272 右=24 上=129
-  ControlType.Image  名字=  类=Image  位置=403,247,235,135  离窗口左=51 右=50 上=197
-  ControlType.Pane  名字=  类=ScrollViewer  位置=403,390,235,58  离窗口左=51 右=50 上=340
-  ControlType.Text  名字=Sign in for the best experience  类=TextBlock  位置=404,390,233,22  离窗口左=52 右=51 上=340
-  ControlType.Text  名字=Back up your notes and sync across devices. Simply sign in.  类=TextBlock  位置=404,412,233,32  离窗口左=52 右=51 上=362
-  ControlType.Button  名字=Not now  类=Button  位置=493,464,74,35  离窗口左=141 右=121 上=414
-  ControlType.Text  名字=Not now  类=TextBlock  位置=503,472,54,19  离窗口左=151 右=131 上=422
-  ControlType.Button  名字=Sign in  类=Button  位置=571,464,67,35  离窗口左=219 右=50 上=414
-  ControlType.Text  名字=Sign in  类=TextBlock  位置=583,472,43,19  离窗口左=231 右=62 上=422
+  ControlType.Button  名字=Dismiss  类=Button  位置=640,51,40,40  离窗口左=288 右=8 上=1
+  ControlType.Text  名字=Back up your notes and sync across devices. Simply sign in.  类=TextBlock  位置=400,131,241,40  离窗口左=48 右=47 上=81
+  ControlType.Hyperlink  名字=Privacy Policy  类=Hyperlink  位置=488,178,65,27  离窗口左=136 右=135 上=128
+  ControlType.Image  名字=  类=Image  位置=398,248,245,140  离窗口左=46 右=45 上=198
+  ControlType.Button  名字=Sign in  类=Button  位置=417,451,208,44  离窗口左=65 右=63 上=401
+  ControlType.Text  名字=Sign in  类=TextBlock  位置=499,463,44,19  离窗口左=147 右=145 上=413
   ControlType.Pane  名字=  类=ApplicationFrameInputSinkWindow  位置=360,83,320,579  离窗口左=8 右=8 上=33
-窗口：Sticky Notes  682,50,320,320
-  ControlType.Pane  名字=Title  类=Windows.UI.Core.AppWindow  位置=690,51,304,311  离窗口左=8 右=8 上=1
-  ControlType.Pane  名字=  类=Windows.UI.Input.InputSite.WindowClass  位置=690,51,304,311  离窗口左=8 右=8 上=1
-  ControlType.Group  名字=Yellow note window.   类=NamedContainerAutomationPeer  位置=690,51,304,311  离窗口左=8 右=8 上=1
-  ControlType.Button  名字=New note  类=Button  位置=690,51,32,8  离窗口左=8 右=280 上=1
-  ControlType.Group  名字=Note Editor  类=NamedContainerAutomationPeer  位置=690,83,304,279  离窗口左=8 右=8 上=33
-  ControlType.Edit  名字=Note Editor  类=RichEditBox  位置=690,83,304,279  离窗口左=8 右=8 上=33
-  ControlType.Pane  名字=  类=ScrollViewer  位置=690,83,304,279  离窗口左=8 右=8 上=33
-  ControlType.Text  名字=Take a note...  类=TextBlock  位置=702,94,80,19  离窗口左=20 右=220 上=44
-  ControlType.Pane  名字=  类=InkCanvas  位置=690,83,304,279  离窗口左=8 右=8 上=33
-  ControlType.Pane  名字=  类=ApplicationFrameInputSinkWindow  位置=690,83,304,279  离窗口左=8 右=8 上=33

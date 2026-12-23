@@ -2,7 +2,6 @@
 屏幕：{X=0,Y=0,Width=1024,Height=768}
 
    - 
-   \ 
                                                                                                                         
 The `msstore` source requires that you view the following agreements before using.
 Terms of Transaction: https://aka.ms/microsoft-store-terms-of-transaction
@@ -10,7 +9,6 @@ The source requires the current machine's 2-letter geographic region to be sent 
 
 
    - 
-   \ 
                                                                                                                         
 Found Microsoft Sticky Notes [9NBLGGH4QGHW] Version Unknown
 This package is provided through Microsoft Store. winget may need to acquire the package from Microsoft Store on behalf of the current user.
@@ -76,13 +74,9 @@ Starting package install...
    \ 
    | 
    / 
-   - 
                                                                                                                         
 
-  ███████████████████████████▒▒▒  90%
-  ███████████████████████████▒▒▒  90%
-  ███████████████████████████▒▒▒  90%
-  ███████████████████████████▒▒▒  90%
+  █████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒  17%
   ███████████████████████████▒▒▒  90%
   ███████████████████████████▒▒▒  90%
   ███████████████████████████▒▒▒  90%
