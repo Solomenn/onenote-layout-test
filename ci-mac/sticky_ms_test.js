@@ -36,7 +36,9 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
     electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 310, height: 700 }); return 1`);
   // 便笺里一个元素的中心在屏幕上的位置；sel 里的第 i 个
   const at = async (path, sel, i = 0) => run(`const w = ${path === '列表' ? 'LIST()' : `W('${path}')`}; if (!w) return null; const e = [...w.document.querySelectorAll(${JSON.stringify(sel)})][${i}]; if (!e) return null; const r = e.getBoundingClientRect(), b = w.electronWindow.getContentBounds(); return { x: b.x + r.left + r.width / 2, y: b.y + r.top + r.height / 2 }`);
-  const click = async (path, sel, i = 0, how = 'click') => { const p = await at(path, sel, i); if (!p) { log(`没找到 ${path} ${sel}`); return null; } hid(how, p.x, p.y); await sleep(250); return p; };
+  // 切到某个窗口：测试机上合成的鼠标点击有时只送到网页、系统不把窗口换成当前窗口（1.44.1、1.44.2 也一样，和插件无关），所以先请系统切过去再点
+  const front = async (path) => { const ch = await run(`const w = ${path === '主窗口' ? 'window' : path === '列表' ? 'LIST()' : `W('${path}')`}; const e = w === window ? electron.remote.getCurrentWindow() : w.electronWindow; if (e.isFocused()) return false; e.focus(); return true`); if (ch) await sleep(400); };
+  const click = async (path, sel, i = 0, how = 'click') => { const p = await at(path, sel, i); if (!p) { log(`没找到 ${path} ${sel}`); return null; } await front(path); hid(how, p.x, p.y); await sleep(250); return p; };
   const text = (path) => run(`const w = W('${path}'); const l = P.leavesOfWindow(w)[0]; return l.view.editor.getValue()`);
   // 一段动画：从第一次变的那一帧到最后一次变的那一帧
   const span = (rec, k) => { let a = -1, z = -1; for (let i = 1; i < rec.length; i++) if (rec[i][k] !== rec[i - 1][k]) { if (a < 0) a = i - 1; z = i; } return a < 0 ? null : { 毫秒: rec[z][0] - rec[a][0], 数: rec.slice(a, z + 1).map((r) => r[k]) }; };
@@ -57,17 +59,17 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   await sleep(500);
   log('便笺窗口里"减弱动态效果"：' + (await run(`return W('${A}').matchMedia('(prefers-reduced-motion: reduce)').matches`)));
   // 切到主窗口 → 上栏、底部按钮马上没有；鼠标移进便笺、移到最上面 → 还是没有
-  hid('click', 200, 600); await sleep(600);
+  await front('主窗口'); await sleep(600);
   const look = (path) => run(`const w = W('${path}'), d = w.document, v = (s) => { const e = d.querySelector(s); return !!e && w.getComputedStyle(e).display !== 'none' && w.getComputedStyle(e).opacity !== '0'; }; return { 上栏: v('.onl-sticky-bar'), 底部: v('.onl-sticky-format'), hasFocus: d.hasFocus(), 窗口有焦点: w.electronWindow.isFocused(), 主窗口有焦点: electron.remote.getCurrentWindow().isFocused() }`);
   let l = await look(A); check('2. 不是当前窗口：上栏、底部按钮都没有', !l.上栏 && !l.底部, l);
   hid('move', 480, 300, 'wait', 0.3, 'move', 480, 66, 'wait', 0.8);
   l = await look(A); check('3. 鼠标移进来、移到最上面：还是没有', !l.上栏 && !l.底部, l); shot('3-不是当前窗口');
   // 点一下写字的地方 → 上栏 190 毫秒从 8 滑到 32，底部按钮出来
-  await run(`REC(W('${A}'), 4500); return 1`); hid('click', 480, 280); await sleep(4600);
+  await run(`REC(W('${A}'), 4500); return 1`); await front(A); hid('click', 480, 280); await sleep(4600);
   let s = span((await rec(A)).filter((r) => r[1] > 0), 1); l = await look(A);
   check('4. 点一下：上栏从露出 8 滑到 32，190 毫秒左右；底部按钮出来', s && s.毫秒 >= 140 && s.毫秒 <= 230 && s.数[0] <= 16 && s.数[s.数.length - 1] === 32 && l.底部, s); shot('4-点了一下');
   // 不是当前窗口时按住最上面拖
-  hid('click', 200, 600); await sleep(500); hid('drag', 480, 70, 470, 110); await sleep(600);
+  await front('主窗口'); await sleep(500); hid('drag', 480, 70, 470, 110); await sleep(600);
   h = await run(`return HERE()`); check('5. 不是当前窗口时按住最上面直接拖得动', Math.abs(h[0].x - 320) <= 3 && Math.abs(h[0].y - 100) <= 3, h);
   // 菜单
   await run(`REC(W('${A}'), 4500); return 1`); await click(A, '.onl-sticky-btn.is-more'); await sleep(4300);
