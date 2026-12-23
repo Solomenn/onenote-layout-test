@@ -105,7 +105,7 @@ const DEFAULT_SETTINGS = {
   lastNotePath: '',    // 上次在主窗口中间看的那一页（正式笔记本里的页，或不在任何笔记本里的文件）；点左栏"笔记本"时回到这一页
   rightOpenNotes: true, // 右栏（页列表）是不是展开的：你自己收起、展开时记下，切页面、重开 Obsidian 都照这个
   stickySizes: {},     // 桌面小窗口卡片的大小：笔记路径 → { width, height }（屏幕上的窗口大小）；拖动窗口边缘时记下，下次打开这篇笔记的卡片用它
-  pageMark: {},        // 右栏页名左边的标记（照 Things）：页的路径 → 'flag'（红旗，急）或 'star'（黄星，重要）；没记的页不画；右键页"标记"改
+  pageMark: {},        // 右栏页名左边的标记（照 Things）：页的路径 → 'flag'（红旗，急）或 'star'（黄星，重要）；没记的页不画；右键页"标红旗""标黄星"改
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
@@ -5382,6 +5382,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const pinKind = own ? 'section' : kind;
     if (this.isPinned(item)) add('取消置顶', 'pin-off', () => this.setPinned(pinKind, item, false));
     else add('置顶', 'pin', () => this.setPinned(pinKind, item, true));
+    // 页的标记（红旗、黄星）和置顶一样是让它更显眼，放在同一组：没标 → "标红旗""标黄星"；标着哪个 → 那一项变成"取消红旗"/"取消黄星"
+    if (kind === 'page') for (const [key, mk] of Object.entries(PAGE_MARKS)) {
+      const on = this.settings.pageMark[item.path] === key;
+      add(on ? `取消${mk.name}` : `标${mk.name}`, mk.icon, () => this.setMark([item], on ? null : key));
+    }
 
     // 2. 打开（页）
     if (kind === 'page') {
@@ -5397,9 +5402,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 3. 改
     m.addSeparator();
     add(own ? '重命名…（和笔记本一起改）' : '重命名…', 'pencil', () => this.rename(own ? nb : item));
-    if (kind === 'page') this.addSubmenu(m, '标记', 'flag', evt, (sub) => this.markChoices(sub, [item]));
-    else if (kind === 'notebook') this.addSubmenu(m, '笔记本颜色', 'palette', evt, (s) => this.colorChoices(s, NOTEBOOK_COLORS, NOTEBOOK_COLOR_NAMES, this.settings.nbColors, item.path, true));
-    else this.addSubmenu(m, kind === 'sub' ? '分区颜色' : '分区颜色', 'palette', evt, (s) => this.colorChoices(s, PALETTE.map((x) => x.pill), PALETTE.map((x) => x.name), this.settings.colors, sec.path));
+    if (kind === 'notebook') this.addSubmenu(m, '笔记本颜色', 'palette', evt, (s) => this.colorChoices(s, NOTEBOOK_COLORS, NOTEBOOK_COLOR_NAMES, this.settings.nbColors, item.path, true));
+    else if (kind !== 'page') this.addSubmenu(m, kind === 'sub' ? '分区颜色' : '分区颜色', 'palette', evt, (s) => this.colorChoices(s, PALETTE.map((x) => x.pill), PALETTE.map((x) => x.name), this.settings.colors, sec.path));
     const pick = (items, title, run) => new PickModal(this.app, items, title, (t) => run(t.folder)).open();
     if (kind === 'notebook') {
       // 笔记本不能移进别的文件夹（它已经在最外层），能换的是放在哪个书架、哪个库上；这两项都只改插件的记号，文件夹不动
@@ -5475,20 +5479,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 颜色二级菜单的每一项：colors 是颜色值，names 是颜色名，map[key] 记着选的是第几个
   // 颜色子菜单：colors 每种颜色一行（前面一个色点），选中的打勾；map[key] 记选了第几个
   // custom 为 true（笔记本、书架）→ 最后多一行"自定义…"：点它弹出系统取色器，挑完把颜色（'#rrggbb'）记进 map[key]；已经是自定义色时这一行打勾、色点是这个颜色
-  // "标记"的二级菜单：红旗、黄星、不标记；点一个 → pages 里每一页都标成它（记进 settings.pageMark），右栏页名左边出现这个图标
-  //   pages 都标着同一个 → 那一项打勾；都没标 → "不标记"打勾
-  // 例：右键"QA-重要题目" → 标记 → 红旗 → 右栏"QA-重要题目"左边一面红色小旗
-  markChoices(sub, pages) {
-    const marks = this.settings.pageMark;
-    const first = marks[pages[0].path];
-    const same = pages.every((pg) => marks[pg.path] === first) ? first : null;
-    for (const [key, mk] of Object.entries(PAGE_MARKS)) sub.addItem((i) => {
-      i.setTitle(mk.name).setChecked(same === key).onClick(() => { for (const pg of pages) marks[pg.path] = key; this.save(); this.refresh(); });
-      const ic = i.dom.querySelector('.menu-item-icon');
-      if (ic) { ic.empty(); setIcon(ic, mk.icon); ic.addClass('onl-mark-icon'); ic.style.color = mk.color; if (mk.fill) ic.addClass('is-filled'); }
-    });
-    sub.addSeparator();
-    sub.addItem((i) => i.setTitle('不标记').setChecked(same === undefined).onClick(() => { for (const pg of pages) delete marks[pg.path]; this.save(); this.refresh(); }));
+  // 给 pages 里每一页标上 key（'flag' 红旗 / 'star' 黄星，见 PAGE_MARKS）；key 是 null → 去掉标记；记进 settings.pageMark，右栏页名左边跟着变
+  // 例：右键"QA-重要题目" → 标红旗 → 右栏"QA-重要题目"左边一面红色小旗；再右键 → 取消红旗 → 小旗没了
+  setMark(pages, key) {
+    for (const pg of pages) { if (key) this.settings.pageMark[pg.path] = key; else delete this.settings.pageMark[pg.path]; }
+    this.save();
+    this.refresh();
   }
 
   colorChoices(sub, colors, names, map, key, custom) {
@@ -5547,7 +5543,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       }));
       m.addItem((i) => i.setTitle(`移动这 ${n} 页到新分区…`).setIcon('folder-plus').onClick(() => this.moveToNewSection(selected)));
       m.addItem((i) => i.setTitle(`导出这 ${n} 页为 Markdown（带图片）…`).setIcon('download').onClick(() => this.exportMarkdownTo(selected)));
-      this.addSubmenu(m, `标记这 ${n} 页`, 'flag', evt, (sub) => this.markChoices(sub, selected));
+      for (const [key, mk] of Object.entries(PAGE_MARKS)) m.addItem((i) => i.setTitle(`给这 ${n} 页标${mk.name}`).setIcon(mk.icon).onClick(() => this.setMark(selected, key)));
+      if (selected.some((pg) => this.settings.pageMark[pg.path])) m.addItem((i) => i.setTitle(`取消这 ${n} 页的标记`).setIcon('flag-off').onClick(() => this.setMark(selected, null)));
       m.addSeparator();
       m.addItem((i) => i.setTitle(`隐藏这 ${n} 页`).setIcon('eye-off').onClick(() => this.hideItems('page', selected)));
       m.addItem((i) => {
@@ -6699,7 +6696,7 @@ class PagesView extends ItemView {
         setIcon(chev, 'chevron-down');
         chev.onclick = (e) => { e.stopPropagation(); p.togglePageFold(page); };
       }
-      // 右键"标记"过的页：名字左边挂一个红旗或黄星（照 Things），放在名字左边本来就空着的地方，名字的位置不动
+      // 右键"标红旗""标黄星"过的页：名字左边挂一个红旗或黄星（照 Things），放在名字左边本来就空着的地方，名字的位置不动
       //   这一页有折叠箭头（左边那块空地被箭头占了）→ 标记排在箭头和名字之间，名字往右让出一个标记的位置（is-marked）
       const mk = PAGE_MARKS[p.settings.pageMark[page.path]];
       if (mk) {
