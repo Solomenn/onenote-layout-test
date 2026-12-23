@@ -1,6 +1,7 @@
 // 在 Mac 测试机上用真的鼠标试目录上的"专注"按钮：目录放在右栏（和你平时一样）
 //   1. 点专注 → 正文变空白（看不见），左栏收起，右栏目录照样看得见、标题都在
 //   2. 再点一下 → 正文回来，左栏重新展开
+//   目录在右栏里时右上角没有关闭 ×
 // 用法：node recite_test.js 输出文件夹；库由 recite_test.sh 建：笔记本/面经/算法/ACM输入输出.md（几个标题）
 const { execSync } = require('child_process');
 const fs = require('fs');
@@ -46,6 +47,8 @@ const log = (s) => { lines.push(s); console.log(s); };
     return true;
   };
   let s = await look();
+  const closeShown = await run(`return [...document.querySelectorAll('.is-side .fo-close')].some((x) => x.offsetParent)`);
+  check('0. 目录在右栏里：右上角没有关闭 ×', closeShown === false, closeShown);
   check('0. 开始：正文看得见，左栏开着，右栏目录上有专注按钮', s.正文看得见 && !s.左栏收着 && s.专注按钮 && s.目录里的标题.length >= 3, s);
   execSync(`screencapture -x "${out}/专注-0-开始.png"`);
   log('点专注：' + (await clickBtn()));

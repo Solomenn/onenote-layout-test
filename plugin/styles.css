@@ -1764,3 +1764,5 @@ body.onl-focus-peek:not(.is-popout-window) .onl-focus-exit { opacity: 1; }
 /* 专注时：主窗口里笔记的正文变空白（目录挂在正文外面，照样显示） */
 body.onl-recite .workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] > .view-content { visibility: hidden; }
 
+/* 目录放在右栏里（is-side）：不要右上角的关闭 ×（右栏里用不着；单独小窗口里还留着，那里没有别的地方能关） */
+.is-side .fo-close { display: none !important; }
