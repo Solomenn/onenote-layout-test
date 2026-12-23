@@ -68,3 +68,21 @@ def key(*vks):
     for v in reversed(vks): u.keybd_event(v, 0, 2, 0)
 def typ(s, wait=.02):
     auto.SendKeys(s, interval=wait)
+def rel(dx, dy): u.mouse_event(1, dx, dy, 0, 0)
+def go(x, y, steps=8):
+    """真的移动鼠标过去（发相对移动事件，悬停才会触发）"""
+    p = (ctypes.c_long * 2)(); u.GetCursorPos(p); sx, sy = p[0], p[1]
+    for i in range(1, steps + 1):
+        u.SetCursorPos(int(sx + (x - sx) * i / steps), int(sy + (y - sy) * i / steps)); rel(1, 0); rel(-1, 0); time.sleep(.008)
+def place(w, x, y, cx=None, cy=None):
+    r = rect(w); u.SetWindowPos(w.NativeWindowHandle, 0, x, y, cx or r[2]-r[0], cy or r[3]-r[1], 0x14)
+def text(w):
+    e = find(w, 'Note Editor', 'EditControl')
+    try: return e.GetTextPattern().DocumentRange.GetText(-1)
+    except Exception as ex: return repr(ex)
+def tops():
+    for w in wins(): print('   ', rect(w), repr(text(w)) if find(w, 'Note Editor') else '【便笺列表】')
+def tips():
+    for w in auto.GetRootControl().GetChildren():
+        for c, _ in walk(w):
+            if c.ControlTypeName == 'ToolTipControl' and not c.IsOffscreen: print('   提示文字：', c.Name, rect(c)); return
