@@ -332,10 +332,9 @@ body.onl-sticky.is-popout-window .inline-title { margin-bottom: 0; }
  *   不改：代码块自己左右各再缩进 16 左右，便笺本来就窄，两边空得太多 */
 body.onl-sticky.is-popout-window .markdown-source-view.mod-cm6 .cm-line.HyperMD-codeblock { padding-left: 0 !important; padding-right: 0 !important; }
 body.onl-sticky.is-popout-window .markdown-rendered pre { padding-left: 0 !important; padding-right: 0 !important; }
-/* 便笺里不显示竖滚动条，也不给它留位置（触控板、滚轮照样能滚）：
+/* 便笺里不用 Obsidian 的竖滚动条，也不给它留位置：滚动的时候右边出现的细线是 .onl-sticky-thumb（main.js 的 addStickyThumb）
  *   Obsidian 给滚动区设了 scrollbar-gutter: stable，不管有没有在滚都给滚动条预留 15 的宽，字的右边就比左边多空出这么多
- *   滚动条用 scrollbar-width: none 藏：新的 Chromium 里元素设了 scrollbar-width 时，::-webkit-scrollbar 的写法不起作用，两种都写上
- *   真的 Windows 便笺平时也不显示滚动条 */
+ *   滚动条用 scrollbar-width: none 藏：新的 Chromium 里元素设了 scrollbar-width 时，::-webkit-scrollbar 的写法不起作用，两种都写上 */
 body.onl-sticky.is-popout-window .cm-scroller,
 body.onl-sticky.is-popout-window .markdown-preview-view { scrollbar-gutter: auto !important; scrollbar-width: none !important; }
 body.onl-sticky.is-popout-window .cm-scroller::-webkit-scrollbar,
@@ -353,7 +352,10 @@ body.onl-sticky.is-popout-window .workspace-leaf-content > .view-content {
   height: 100%;
   padding-top: calc(32 * var(--onl-d, 1px)) !important;
 }
-.onl-sticky-bar { display: none; }
+/* ---- 上栏：只在便笺是当前窗口时有（body 的 data-onl-active，见 main.js 的 paintStickyActive）----
+   出现：整条连同按钮从露出 8 滑到 32，190 毫秒，先快后慢（真的 Windows 便笺逐帧录像量的，曲线是 cubic ease-out）；消失：马上没有，没有动画 */
+.onl-sticky-bar, .onl-sticky-format, .onl-sticky-thumb { display: none; }
+@keyframes onl-sticky-bar-in { from { transform: translateY(calc(-24 * var(--onl-d, 1px))); } to { transform: none; } }
 body.onl-sticky.is-popout-window .onl-sticky-bar {
   display: flex;
   align-items: center;
@@ -363,18 +365,13 @@ body.onl-sticky.is-popout-window .onl-sticky-bar {
   right: 0;
   z-index: 40;
   height: calc(32 * var(--onl-d, 1px));
-  background: transparent;
-  /* 隐藏时不能拖动窗口：能拖的地方网页收不到鼠标点击，点一下才显示上栏就做不到了 */
-  -webkit-app-region: no-drag !important;
-  /* 收回：150 毫秒，先慢后快（Fluent 的加速曲线） */
-  transition: background-color 150ms cubic-bezier(.7, 0, 1, .5);
-}
-body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-bar {
+  opacity: 0;
   background: var(--onl-bar);
+  /* 上栏收着时这一条也能按住拖动窗口：按下去的同时便笺变成当前窗口，上栏就滑下来 */
   -webkit-app-region: drag !important;
-  /* 出现：250 毫秒，先快后慢（Fluent 的减速曲线） */
-  transition: background-color 250ms cubic-bezier(.1, .9, .2, 1);
 }
+body.onl-sticky.is-popout-window[data-onl-active="1"] .onl-sticky-bar { opacity: 1; }
+body.onl-sticky.is-popout-window[data-onl-active="1"] .onl-sticky-bar.is-in { animation: onl-sticky-bar-in 190ms cubic-bezier(.215, .61, .355, 1); }
 .onl-sticky-space { flex: 1; align-self: stretch; }
 .onl-sticky-btn {
   display: flex;
@@ -384,60 +381,147 @@ body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-bar {
   width: calc(32 * var(--onl-d, 1px));
   height: calc(32 * var(--onl-d, 1px));
   color: var(--onl-icon);
-  opacity: 0;
   pointer-events: none;
-  -webkit-app-region: no-drag !important;
-  /* 收回：按钮往上退 3.4（175% 屏幕上 6 个像素）、淡出，150 毫秒加速 */
-  transform: translateY(calc(-3.4 * var(--onl-d, 1px)));
-  transition: opacity 150ms cubic-bezier(.7, 0, 1, .5), transform 150ms cubic-bezier(.7, 0, 1, .5), background-color 0.14s ease;
 }
+body[data-onl-active="1"] .onl-sticky-btn { pointer-events: auto; -webkit-app-region: no-drag !important; }
 /* 三个图标的大小和笔画粗细，照 Windows 便笺量出来的（175% 屏幕上的像素，括号里是 ÷ 1.75 以后）：
    "+" 笔画两头宽 26（14.9）、"×" 宽 20（11.4）、"⋯" 三个点连起来宽 24（13.7，每个点直径 4），笔画都是 1.7 左右粗
    图标是 24×24 的线条图（Lucide）：+ 两头在 5 到 19、× 在 6 到 18、⋯ 三个点在 5、12、19；
    所以 + 画成 23.8（(14 + 1) ÷ 24 × 23.8 ≈ 14.9）、× 画成 21.4、⋯ 画成 19.4，笔画粗细按比例取 1 左右 */
 .onl-sticky-btn svg { color: var(--onl-icon); }
-.onl-sticky-bar .onl-sticky-btn:nth-child(1) svg { width: calc(23.8 * var(--onl-d, 1px)); height: calc(23.8 * var(--onl-d, 1px)); stroke-width: 1; }
-.onl-sticky-bar .onl-sticky-btn:nth-child(3) svg { width: calc(19.4 * var(--onl-d, 1px)); height: calc(19.4 * var(--onl-d, 1px)); stroke-width: 1; }
-.onl-sticky-bar .onl-sticky-btn:nth-child(4) svg { width: calc(21.4 * var(--onl-d, 1px)); height: calc(21.4 * var(--onl-d, 1px)); stroke-width: 1.1; }
-/* 出现：按钮从上面 3.4（175% 屏幕上 6 个像素）滑到原位、淡入，300 毫秒减速；三个按钮依次晚 30 毫秒，不是一下子全冒出来 */
-body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-btn {
-  opacity: 1; pointer-events: auto; transform: none;
-  transition: opacity 300ms cubic-bezier(.1, .9, .2, 1), transform 300ms cubic-bezier(.1, .9, .2, 1), background-color 0.14s ease;
+.onl-sticky-btn.is-add svg { width: calc(23.8 * var(--onl-d, 1px)); height: calc(23.8 * var(--onl-d, 1px)); stroke-width: 1; }
+.onl-sticky-btn.is-more svg { width: calc(19.4 * var(--onl-d, 1px)); height: calc(19.4 * var(--onl-d, 1px)); stroke-width: 1; }
+.onl-sticky-btn.is-close svg { width: calc(21.4 * var(--onl-d, 1px)); height: calc(21.4 * var(--onl-d, 1px)); stroke-width: 1.1; }
+.onl-sticky-btn.onl-dock-pin svg { width: calc(16 * var(--onl-d, 1px)); height: calc(16 * var(--onl-d, 1px)); stroke-width: 1.4; }
+/* 鼠标移上去黑 7%，按下去黑 14%，都马上变，没有过渡（量的） */
+.onl-sticky-btn:hover { background: rgba(var(--onl-tint, 0, 0, 0), .07); }
+.onl-sticky-btn:active { background: rgba(var(--onl-tint, 0, 0, 0), .14); }
+
+/* ---- 最下面那排格式按钮：只在便笺是当前窗口时有，马上出现、马上消失；上面一条 1 像素的线；6 个 30×30 的按钮，第一个离左边 4，一个接一个隔 42 ----
+   便笺看得见的宽不到 252 或高不到 200 → 整排不显示（量的） */
+@media (min-width: 252px) and (min-height: 200px) {
+  body.onl-sticky.is-popout-window[data-onl-active="1"] .onl-sticky-format {
+    display: flex; align-items: center; gap: calc(12 * var(--onl-d, 1px));
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 39;
+    height: calc(39 * var(--onl-d, 1px)); padding-left: calc(4 * var(--onl-d, 1px)); box-sizing: border-box;
+    background: var(--onl-paper); border-top: 1px solid rgba(var(--onl-tint, 0, 0, 0), .07);
+  }
+  body.onl-sticky.is-popout-window[data-onl-active="1"] .workspace-leaf-content > .view-content { padding-bottom: calc(39 * var(--onl-d, 1px)) !important; }
+  /* 停靠着、拉下来：最底下 16 像素留给收起用的短横条 */
+  body.onl-sticky.is-popout-window.onl-dock-open[data-onl-active="1"] .onl-sticky-format { height: calc(39 * var(--onl-d, 1px) + 16px); padding-bottom: 16px; }
+  body.onl-sticky.is-popout-window.onl-dock-open[data-onl-active="1"] .workspace-leaf-content > .view-content { padding-bottom: calc(39 * var(--onl-d, 1px) + 16px) !important; }
 }
-/* 上栏里依次是：+、中间空白、⋯、×（第 1、3、4 个） */
-body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-btn:nth-child(3) { transition-delay: 30ms, 30ms, 0s; }
-body.onl-sticky.is-popout-window.onl-pop-peek .onl-sticky-btn:nth-child(4) { transition-delay: 60ms, 60ms, 0s; }
-.onl-sticky-btn:hover { background: rgba(0, 0, 0, 0.08); }
-/* 菜单：盖在卡片最上面，白底；菜单下面的笔记变淡（量自便笺截图：字从 #333 变成 #7A7A7A，纸色不变） */
-.onl-sticky-mask { position: fixed; inset: 0; z-index: 50; background: var(--onl-paper); opacity: 0.35; -webkit-app-region: no-drag; }
-.onl-sticky-menu { position: fixed; top: 0; left: 0; right: 0; z-index: 51; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); -webkit-app-region: no-drag; }
-.onl-sticky-title {
-  display: block;
-  width: 100%;
-  height: calc(50.4 * var(--onl-d, 1px)) !important;
-  padding: 0 calc(14.4 * var(--onl-d, 1px)) !important;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  color: #333 !important;
-  font-size: calc(15.2 * var(--onl-d, 1px)) !important;
+.onl-sticky-fmt {
+  flex: none; display: flex; align-items: center; justify-content: center;
+  width: calc(30 * var(--onl-d, 1px)); height: calc(30 * var(--onl-d, 1px));
+  color: var(--onl-icon); font-size: calc(15.5 * var(--onl-d, 1px)); line-height: 1; user-select: none;
 }
-.onl-sticky-colors { display: flex; height: calc(50.4 * var(--onl-d, 1px)); }
-.onl-sticky-color { flex: 1; display: flex; align-items: center; justify-content: center; color: #342F16; }
+.onl-sticky-fmt b { font-weight: 700; }
+.onl-sticky-fmt i { font-family: Georgia, serif; }
+.onl-sticky-fmt svg { width: calc(18 * var(--onl-d, 1px)); height: calc(14 * var(--onl-d, 1px)); }
+.onl-sticky-fmt:hover { background: rgba(var(--onl-tint, 0, 0, 0), .07); }
+.onl-sticky-fmt.is-on { background: rgba(var(--onl-tint, 0, 0, 0), .1); }
+.onl-sticky-fmt.is-on:hover { background: rgba(var(--onl-tint, 0, 0, 0), .13); }
+.onl-sticky-fmt:active { background: rgba(var(--onl-tint, 0, 0, 0), .14); }
+/* 菜单开着：按钮变淡，点不了 */
+body[data-onl-menu="1"] .onl-sticky-fmt { opacity: .5; pointer-events: none; background: none; }
+
+/* 滚动时右边的细线：2 像素宽，离右边 2 */
+body.onl-sticky.is-popout-window .onl-sticky-thumb.is-on { display: block; position: fixed; right: calc(2 * var(--onl-d, 1px)); z-index: 30; width: calc(2 * var(--onl-d, 1px)); background: #7A7A7A; pointer-events: none; }
+
+/* 还没起名字的便笺（文件名是"未命名"）不显示标题；空的、又是当前窗口 → 写字的地方淡淡写着"记笔记..." */
+body.onl-sticky.is-popout-window[data-onl-unnamed="1"] .inline-title { display: none; }
+body.onl-sticky.is-popout-window[data-onl-empty="1"][data-onl-active="1"] .cm-content > .cm-line:only-child::before { content: '记笔记...'; position: absolute; pointer-events: none; opacity: .7; }
+
+/* ---- 菜单：盖在便笺最上面，白底，下沿一条往下淡掉的阴影；菜单开着时便笺的字从 #333 变成 #7A7A7A（量的），纸色不变 ---- */
+.onl-sticky-mask { position: fixed; inset: 0; z-index: 50; background: var(--onl-paper); opacity: 0.37; -webkit-app-region: no-drag; }
+.onl-sticky-menu {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 51; background: #fff; -webkit-app-region: no-drag;
+  max-height: calc(100vh - 8px); overflow-y: auto; scrollbar-width: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
+  /* 滑出、收回：170 毫秒，先快后慢（量的）；多往上退 10，收着时阴影也不露出来 */
+  transform: translateY(calc(-100% - 10px)); transition: transform 170ms cubic-bezier(.215, .61, .355, 1); will-change: transform;
+}
+.onl-sticky-menu.is-open { transform: none; }
+.onl-sticky-colors { display: flex; height: calc(50 * var(--onl-d, 1px)); }
+.onl-sticky-color { flex: 1; display: flex; align-items: center; justify-content: center; color: #333; }
+.onl-sticky-color:last-child { color: #fff; }
 .onl-sticky-color svg { width: calc(14.4 * var(--onl-d, 1px)); height: calc(14.4 * var(--onl-d, 1px)); }
+@keyframes onl-sticky-fade { from { opacity: 0; } to { opacity: 1; } }
+.onl-sticky-color.is-new svg { animation: onl-sticky-fade 190ms linear; }
 .onl-sticky-item {
   display: flex;
   align-items: center;
-  height: calc(50.4 * var(--onl-d, 1px));
-  padding-left: calc(14.4 * var(--onl-d, 1px));
-  font-size: calc(15.2 * var(--onl-d, 1px));
+  height: calc(50 * var(--onl-d, 1px));
+  padding-left: calc(16 * var(--onl-d, 1px));
+  font-size: calc(15 * var(--onl-d, 1px));
   color: #333;
 }
-.onl-sticky-item:hover { background: #f2f2f2; }
+/* 插件自己多出来的几项（置顶、停靠、导出、在访达中显示）：矮一点，304×311 的便笺里整个菜单放得下 */
+.onl-sticky-item.is-extra { height: calc(30 * var(--onl-d, 1px)); font-size: calc(13 * var(--onl-d, 1px)); }
+.onl-sticky-item:hover { background: #EDEDED; }
+.onl-sticky-item:active { background: #DADADA; }
 .onl-sticky-item.is-danger { color: #E91F00; }
 .onl-sticky-item-icon { display: flex; width: calc(32 * var(--onl-d, 1px)); }
-.onl-sticky-item-icon svg { width: calc(17.6 * var(--onl-d, 1px)); height: calc(17.6 * var(--onl-d, 1px)); }
+.onl-sticky-item-icon svg { width: calc(17.6 * var(--onl-d, 1px)); height: calc(17.6 * var(--onl-d, 1px)); stroke-width: 1.4; }
+.onl-sticky-item.is-extra .onl-sticky-item-icon svg { width: calc(15 * var(--onl-d, 1px)); height: calc(15 * var(--onl-d, 1px)); }
+
+/* ---- "要删除这张便笺吗？"（main.js 的 askDeleteSticky）：整张便笺蒙上一层白，中间一个 280×164 的白框（量的） ---- */
+.onl-sticky-ask { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .7); -webkit-app-region: no-drag; }
+.onl-sticky-ask-box { width: min(calc(280 * var(--onl-d, 1px)), calc(100vw - 16px)); min-height: calc(164 * var(--onl-d, 1px)); padding: calc(26 * var(--onl-d, 1px)) calc(24 * var(--onl-d, 1px)) calc(20 * var(--onl-d, 1px)); box-sizing: border-box; background: #fff; border: 1px solid #ccc; color: #111; }
+.onl-sticky-ask-title { font-size: calc(15 * var(--onl-d, 1px)); line-height: calc(22 * var(--onl-d, 1px)); }
+.onl-sticky-ask-again { display: flex; align-items: center; gap: calc(8 * var(--onl-d, 1px)); margin-top: calc(13 * var(--onl-d, 1px)); font-size: calc(13.5 * var(--onl-d, 1px)); }
+.onl-sticky-ask-tick { flex: none; display: flex; align-items: center; justify-content: center; width: calc(20 * var(--onl-d, 1px)); height: calc(20 * var(--onl-d, 1px)); box-sizing: border-box; border: 2px solid #222; }
+.onl-sticky-ask-tick svg { width: 100%; height: 100%; opacity: 0; }
+.onl-sticky-ask-tick.is-on { background: #007AC1; border-color: #007AC1; color: #fff; }
+.onl-sticky-ask-tick.is-on svg { opacity: 1; }
+.onl-sticky-ask-btns { display: flex; justify-content: flex-end; gap: calc(10 * var(--onl-d, 1px)); margin-top: calc(21 * var(--onl-d, 1px)); }
+.onl-sticky-ask-btn { flex: 0 1 calc(80 * var(--onl-d, 1px)); height: calc(30 * var(--onl-d, 1px)); display: flex; align-items: center; justify-content: center; font-size: calc(13.5 * var(--onl-d, 1px)); font-weight: 600; color: #333; background: #EDEDED; }
+.onl-sticky-ask-btn.is-go { background: #007AC1; color: #fff; }
+.onl-sticky-ask-btn:hover { filter: brightness(.94); }
+
+/* ---------- 便笺列表小窗口（main.js 的 StickyListView），大小、颜色照真的 Windows 便笺量的 ---------- */
+body[data-onl-list="1"] .workspace-tabs.mod-top > .workspace-tab-header-container,
+body[data-onl-list="1"] .workspace-leaf-content > .view-header,
+body[data-onl-list="1"] .titlebar-button-container { display: none !important; }
+body[data-onl-list="1"] .workspace-leaf-content > .view-content.onl-slist { height: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; background: #fff; color: #333; }
+.onl-slist-top { flex: none; display: flex; height: 40px; -webkit-app-region: drag; }
+.onl-slist-btn { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: rgba(0, 0, 0, .65); -webkit-app-region: no-drag; }
+.onl-slist-btn:hover { background: rgba(0, 0, 0, .07); }
+.onl-slist-btn:active { background: rgba(0, 0, 0, .14); }
+.onl-slist-btn.is-add svg { width: 23.8px; height: 23.8px; stroke-width: 1; }
+.onl-slist-btn.is-set svg { width: 18px; height: 18px; stroke-width: 1.2; }
+.onl-slist-btn.is-close svg { width: 22px; height: 22px; stroke-width: 1; }
+.onl-slist-space { flex: 1; }
+.onl-slist-title { flex: none; padding: 3px 12px 0; font-size: 20px; line-height: 26px; font-weight: 700; color: #000; }
+.onl-slist-search { flex: none; display: flex; align-items: center; height: 32px; margin: 10px 12px 12px; background: #EEEEEE; }
+.onl-slist-search input[type="text"] { flex: 1; min-width: 0; height: 32px; padding: 0 12px; border: none !important; box-shadow: none !important; border-radius: 0; background: transparent !important; color: #333; font-size: 14px; }
+.onl-slist-search input::placeholder { color: #666; }
+.onl-slist-search:focus-within input::placeholder { color: #A0A0A0; }
+.onl-slist-clear { width: 32px; height: 32px; display: none; align-items: center; justify-content: center; }
+.onl-slist-clear.is-on { display: flex; }
+.onl-slist-icon { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+.onl-slist-clear svg, .onl-slist-icon svg { width: 16px; height: 16px; stroke-width: 1.4; color: #555; }
+.onl-slist-cards { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; scrollbar-width: none; }
+.onl-slist-card { position: relative; margin-bottom: 8px; padding: 23px 15px 15px; border-radius: 2px; background: var(--onl-paper); color: var(--onl-ink); user-select: none; }
+.onl-slist-card:hover { background: color-mix(in srgb, #000 7%, var(--onl-paper)); }
+.onl-slist-time { position: absolute; top: 10px; right: 9px; font-size: 10px; line-height: 13px; opacity: .8; }
+.onl-slist-more { position: absolute; top: 0; right: 0; width: 32px; height: 32px; display: none; align-items: center; justify-content: center; }
+.onl-slist-more svg { width: 19.4px; height: 19.4px; stroke-width: 1; }
+.onl-slist-card:hover .onl-slist-more { display: flex; }
+.onl-slist-card:hover .onl-slist-time { display: none; }
+.onl-slist-text { font-size: 14px; line-height: 19px; max-height: 95px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+.onl-slist-name { font-weight: 700; }
+.onl-slist-none { opacity: .7; }
+.onl-slist-text mark { background: #FFFF00; color: #333; padding: 0; }
+/* 正开着的便笺：右下角 14×14 的折角 */
+.onl-slist-card.is-open::after { content: ''; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: linear-gradient(135deg, rgba(0, 0, 0, .1) 50%, #fff 50%); }
+.onl-slist-mask { position: fixed; inset: 0; z-index: 50; -webkit-app-region: no-drag; }
+.onl-slist-menu { position: fixed; z-index: 51; padding: 4px 0; background: #F2F2F2; border: 1px solid #CCCCCC; color: #111; }
+.onl-slist-item { display: flex; align-items: center; height: 32px; padding: 0 12px 0 11px; font-size: 14px; white-space: nowrap; }
+.onl-slist-item span { display: flex; width: 29px; }
+.onl-slist-item svg { width: 16px; height: 16px; stroke-width: 1.4; }
+.onl-slist-item:hover { background: rgba(0, 0, 0, .1); }
 
 /* ---------- 过渡动画 ---------- */
 /* 悬停、选中时底色和文字颜色慢慢变过去；按下去时微微缩一下 */
@@ -1271,14 +1355,6 @@ body:not(.onl-tyl):not(.onl-skin) .onl-nb, body:not(.onl-tyl):not(.onl-skin) .on
 
 /* 左栏一直给滚动条留出位置：滚动条出现、消失时左栏宽度不变 */
 .onl-nav { scrollbar-gutter: stable; }
-
-/* 便笺菜单滑进滑出（见 stickySlide）：出现 300ms 先快后慢 cubic-bezier(.1,.9,.2,1)，收回 200ms 加速 cubic-bezier(.7,0,1,.5) */
-.onl-sticky-menu { transform: translateY(-100%); transition: transform 300ms cubic-bezier(.1,.9,.2,1); will-change: transform; }
-.onl-sticky-menu.is-open { transform: none; }
-.onl-sticky-menu.is-closing { transform: translateY(-100%); transition: transform 200ms cubic-bezier(.7,0,1,.5); }
-.onl-sticky-mask { opacity: 0; transition: opacity 300ms cubic-bezier(.1,.9,.2,1); }
-.onl-sticky-mask.is-open { opacity: .35; }
-.onl-sticky-mask.is-closing { opacity: 0; transition: opacity 200ms cubic-bezier(.7,0,1,.5); }
 
 /* ---- 先开始、再深入：先走的 5 分钟到了的庆祝动画（data-cheer，一共 6 秒，见 FOCUS_CHEER_MS）----
    这 6 秒里一直重复：太阳一下一下地跳；外面两圈淡橙色的光一圈接一圈往外扩散；8 个小火星往四周飞；整张卡片的边一亮一暗地发橙光 */
