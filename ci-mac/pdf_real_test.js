@@ -34,8 +34,10 @@ const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }).trim(); } cat
   await run(`const ed = app.workspace.activeEditor.editor; ed.setValue('# 导出\\n\\n正文'); return 1`);
   sh('pkill -x Preview; osascript -e \'tell application "Finder" to close every window\'');
   // 看导出时看不见的窗口是怎么开出来的：主窗口的 window.open 被调用了没有，开出来的窗口里的 electron、ipcRenderer 和主窗口的是不是同一个
-  await run(`window.__opens = []; const o = window.open; window.open = function (...a) { const w = o.apply(this, a); window.__opens.push({ args: JSON.stringify(a), w }); return w; }; return 1`);
-  setTimeout(async () => { log('导出中看不见的窗口：' + JSON.stringify(await run(`return window.__opens.map((x) => ({ args: x.args, 有electron: !!x.w.electron, 同一个electron: x.w.electron === window.electron, 同一个ipc: x.w.electron && x.w.electron.ipcRenderer === window.electron.ipcRenderer, 同一个原型: x.w.electron && Object.getPrototypeOf(x.w.electron.ipcRenderer) === Object.getPrototypeOf(window.electron.ipcRenderer), 有require: typeof x.w.require }))`))); }, 4500);
+  await run(`window.__opens = []; const o = window.open; window.open = function (...a) { const w = o.apply(this, a); const rec = { args: JSON.stringify(a) }; window.__opens.push(rec);
+    setTimeout(() => { try { Object.assign(rec, { 有electron: !!w.electron, 同一个electron: w.electron === window.electron, 同一个ipc: !!w.electron && w.electron.ipcRenderer === window.electron.ipcRenderer, 同一个原型: !!w.electron && Object.getPrototypeOf(w.electron.ipcRenderer) === Object.getPrototypeOf(window.electron.ipcRenderer), 有require: typeof w.require }); } catch (e) { rec.错 = e.message; } }, 1000);
+    return w; }; return 1`);
+  sh('rm -f ~/Desktop/*.pdf ~/Documents/*.pdf');
   log('执行导出命令：' + (await run(`return app.commands.executeCommandById('workspace:export-pdf')`)));
   await sleep(2500);
   execSync(`screencapture -x "${out}/真实导出-1-导出框.png"`);
@@ -46,6 +48,7 @@ const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }).trim(); } cat
   log('按回车：' + sh(`osascript -e 'tell application "System Events" to keystroke return'`));
   await sleep(8000);
   execSync(`screencapture -x "${out}/真实导出-3-之后.png"`);
+  log('导出中开出来的窗口：' + JSON.stringify(await run(`return window.__opens`)));
   log('预览开着没有：' + JSON.stringify(sh('pgrep -x Preview')));
   log('访达前面的窗口：' + sh(`osascript -e 'tell application "Finder" to get POSIX path of (target of front Finder window as alias)'`));
   log('访达选中：' + sh(`osascript -e 'tell application "Finder" to get name of item 1 of (get selection)'`));
