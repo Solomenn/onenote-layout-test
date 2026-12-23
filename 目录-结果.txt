@@ -1,0 +1,57 @@
+Obsidian 1.15.1，插件 1.36.0
+Obsidian 记的标题原文：["策略 **梯度**","讲 ==重要性采样== 的一节","**==又粗又高亮==** 和普通字","没有格式的标题","84_完全平方数 ![[paste-c6427ef.png]]"]
+目录里每个标题的 HTML：[
+ "策略 <strong>梯度</strong>",
+ "讲 <mark>重要性采样</mark> 的一节",
+ "<strong><mark>又粗又高亮</mark></strong> 和普通字",
+ "没有格式的标题",
+ "84_完全平方数"
+]
+调试标题页：{"整块":9,"高亮小块":3,"光标行":0,"行":["正文里也有 <img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span class=\"cm-highlight\"><span class=\"onl-hlw onl-hlw-s\">高</span><span class=\"onl-hlw\">亮的</span><span class=\"onl-hlw onl-hlw-e\">字</span></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\">，对比颜色。","<div class=\"cm-fold-indicator\" contenteditable=\"false\"><div class=\"collapse-indicator collapse-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon right-triangle\"><path d=\"M3 8L12 17L21 8\"></path></svg></div></div><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span class=\"cm-header cm-header-2\">讲 </span><img clas","<div class=\"cm-fold-indicator\" contenteditable=\"false\"><div class=\"collapse-indicator collapse-icon\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"svg-icon right-triangle\"><path d=\"M3 8L12 17L21 8\"></path></svg></div></div><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span "]}
+颜色和字重：{"目录高亮底色":"#ffeccb","正文高亮底色":"#ffeccb","目录加粗字重":"600","目录普通字重":"400"}
+正文高亮用的样式：{"类名":"cm-highlight","底色":"rgba(0, 0, 0, 0)","规则":[".cm-s-obsidian span.cm-formatting-highlight, .cm-s-obsidian span.cm-highlight { var(--highlight-background) }","body .cm-s-obsidian span.cm-highlight:has(.onl-hlw), body .cm-s-obsidian span.cm-formatting-highlight:has(.onl-hlw), body .onl-hlw .cm-highlight, body .onl-hlw .cm-formatting-highlight, body .onl-hlw mark { transparent }","body .cm-s-obsidian span.cm-highlight { rgb(255, 236, 203) }"],"text-highlight-bg":"","text-highlight-bg-rgb":"","text-highlight-bg-active":""}
+目录那一块在哪：["DIV.workspace-split.mod-vertical.mod-root","DIV.workspace.is-primary-sidedock-open.is-left-sidedock-open","DIV.horizontal-main-container","DIV.app-container","BODY.mod-macos.is-frameless.is-hidden-frameless.obsidian-app.theme-light.show-inline-title.is-floating-nav.auto-full-screen.show-ribbon.show-view-header.onl-hide-props.onl-bodyw.is-focused","HTML."]
+套到目录高亮上的 background 样式：{"规则":[".fo-text mark { var(--highlight-background, var(--text-highlight-bg)) }","body .onl-hlw, body .markdown-rendered mark, body .fo-text mark { transparent }"],"变量":""}
+通过：目录里加粗、高亮都画出来了，高亮和正文同一种颜色
+点荧光笔后目录里看得见的标题：["讲 重要性采样 的一节","又粗又高亮 和普通字"]
+通过：点荧光笔只剩标黄的两个标题
+只显示标黄时标成正在读的：{"标题":"又粗又高亮 和普通字","颜色":"rgb(26, 111, 214)","字重":"700"}
+通过：标的是前面最近的标黄标题，蓝色加粗
+点数字"1"后目录里看得见的标题：["策略 梯度","讲 重要性采样 的一节","又粗又高亮 和普通字","没有格式的标题","84_完全平方数"]
+通过：点数字回到按层级显示，5 个标题都在
+标完以后文件里的标题行：["#### ==问题一== #暂停","#### =={浅红}问题二==","#### =={深红}问题三==","#### =={暗红}问题四=="]
+通过：右键标色写进文件的样子对，#暂停 留在外面
+编辑模式里每个标题：[{"看得见的字":"问题一 #暂停","底色":""},{"看得见的字":"问题二","底色":"#ffe8e4"},{"看得见的字":"问题三","底色":"#fbbdb2"},{"看得见的字":"问题四","底色":"#ee877b"}]
+目录里每个标题：[{"字":"问题一 #暂停","底色":"#ffeccb"},{"字":"问题二","底色":"#ffe8e4"},{"字":"问题三","底色":"#fbbdb2"},{"字":"问题四","底色":"#ee877b"}]
+阅读模式里每个标题：[{"字":"问题一 #暂停","底色":"#ffeccb"},{"字":"问题二","底色":"#ffe8e4"},{"字":"问题三","底色":"#fbbdb2"},{"字":"问题四","底色":"#ee877b"}]
+通过：编辑模式、目录、阅读模式里 4 种颜色各不相同，{颜色} 不显示
+只亮浅红：["问题二"]；再亮暗红：["问题二","问题四"]
+通过：目录按颜色筛选（目录顶上直接点颜色圆点）
+右键色块面板里的：["黄","浅红","深红","暗红","去掉标记"]；点"黄"后这一行：#### ==问题三==
+通过：右键色块面板
+正文右键菜单：["Look up “问题”","Add link","Add external link","Search for “问题”","Extract current selection...","Format","Paragraph","Insert","Copy","Paste","Paste as plain text","Select all","Rename this heading...","Bookmark this heading...","Extract this heading...","插入画板","","在访达中显示","颜色页"]；记下的项：["Look up","Cut","Copy","Paste","Paste as plain text","Select all","Add link","Add external link","Format","Bullet list","Numbered list","Task list","Heading 1","Heading 2","Heading 3","Heading 4","Heading 5","Heading 6","Body","Quote","Footnote","Table","Callout","Horizontal rule","Code block","Math block","Rename this heading...","Search for","Bookmark this heading...","New base","Extract current selection...","Extract this heading...","插入画板","标记颜色","在访达中显示","这一页的菜单（页名 ›）"]
+右键菜单里的色块：["黄","浅红","深红","暗红","去掉标记"]
+通过：关掉的项不显示、设置里能列出它；Mac 默认系统菜单时，正文右键也是带色块的菜单
+点右键菜单里的"深红"后这一行：#### =={深红}问题二==；菜单还开着：false
+通过：右键菜单里点色块标色
+设置页里的行：{"报错":null,"标签页":"onenote-layout","行":["根文件夹","正文右键菜单","Look up","Cut","Copy","Paste","Paste as plain text","Select all","Add link","Add external link","Format","Bullet list","Numbered list","Task list","Heading 1","Heading 2","Heading 3","Heading 4","Heading 5","Heading 6","Body","Quote","Footnote","Table","Callout","Horizontal rule","Code block","Math block","Rename this heading...","Search for","Bookmark this heading...","New base","Extract current selection...","Extract this heading...","插入画板","标记颜色","在访达中显示","这一页的菜单（页名 ›）","快捷键","搜索"]}
+设置里"标浅红"的快捷键：⌥2 | 在主窗口里: false；在"问题三"那一行按 ⌥2 后：#### =={浅红}问题三==
+通过：荧光笔快捷键
+跨行标暗红后：["=={暗红}答二==","","#### =={暗红}问题三==","=={暗红}答三=="]
+通过：跨行标色
+每行的底色：["问题一 #暂停 红底= 黄底=rgba(0, 0, 0, 0)","答一 红底= 黄底="," 红底= 黄底=","问题二 红底=rgba(0, 0, 0, 0) 黄底=rgba(0, 0, 0, 0)","答二 红底=rgba(0, 0, 0, 0) 黄底=rgba(0, 0, 0, 0)"," 红底= 黄底=","问题三 红底=rgba(0, 0, 0, 0) 黄底=rgba(0, 0, 0, 0)","答三 红底=rgba(0, 0, 0, 0) 黄底=rgba(0, 0, 0, 0)"," 红底= 黄底=","问题四 红底=rgba(0, 0, 0, 0) 黄底=rgba(0, 0, 0, 0)","答四 红底= 黄底="," 红底= 黄底=","最后一行 红底= 黄底="]
+旧标记那一页：{"看得见":false,"红色段数":14}
+每一行的划线：["轨迹样本主要：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个","训练样本主要：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个","instru：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个","到真正投入训：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个","instru：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个","因为我不希望：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个","一段夹着加粗：左笔头 1 个、右笔头 1 个、外面带底色的高亮小块 0 个"]
+调试：{"html":"一段<img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span class=\"cm-highlight\"><span class=\"onl-hlw onl-hlw-s\">夹</span><span class=\"onl-hlw\">着</span></span><span class=\"onl-hlw\"><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"></span><span class=\"cm-highlight cm-strong\"><span class=\"onl-hlw\">加粗</span></span><span class=\"onl-hlw\"><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"></span><span class=\"cm-highlight\"><span class=\"onl-hlw\">和</span></span><span class=\"onl-hlw\"><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"></span><span class=\"cm-highlight cm-inline-code\" spellcheck=\"false\"><span class=\"onl-hlw\">代码</span></span><span class=\"onl-hlw\"><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"></span><span class=\"cm-highlight\"><span class=\"onl-hlw\">的划</span><span class=\"onl-hlw onl-hlw-e\">线</span></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\"><span contenteditable=\"false\"></span><img class=\"cm-widgetBuffer\" aria-hidden=\"true\">后面"}
+代码那一截：["夹 | 类 onl-hlw onl-hlw-s | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 min(10.4px, 100%) 100%, max(0px, 100% - 8.8px) 100% | 宽 15.9 高 24.4 | clip border-box, border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-highlight 底 rgba(0, 0, 0, 0) 图 none","着 | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 15.9 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-highlight 底 rgba(0, 0, 0, 0) 图 none"," | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 0.0 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-line 底 rgba(0, 0, 0, 0) 图 none","加粗 | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 30.7 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-highlight cm-strong 底 rgba(0, 0, 0, 0) 图 none"," | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 0.0 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-line 底 rgba(0, 0, 0, 0) 图 none","和 | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 15.9 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-highlight 底 rgba(0, 0, 0, 0) 图 none"," | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 0.0 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-line 底 rgba(0, 0, 0, 0) 图 none","代码 | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 28.6 高 24.3 | clip border-box 透明 1 上内边距 5.55px 字号 14px display inline | 外层 cm-highlight cm-inline-code 底 rgba(0, 0, 0, 0) 图 none"," | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 0.0 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-line 底 rgba(0, 0, 0, 0) 图 none","的划 | 类 onl-hlw | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 100% 100% | 宽 31.8 高 24.4 | clip border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-highlight 底 rgba(0, 0, 0, 0) 图 none","线 | 类 onl-hlw onl-hlw-e | 图 url(\"data:image/png;base64,iVBORw0KGgoAA | 大小 min(12.96px, 100%) 100%, max(0px, 100% - 11.2px) 100% | 宽 15.9 高 24.4 | clip border-box, border-box 透明 1 上内边距 3.2px 字号 16px display inline | 外层 cm-highlight 底 rgba(0, 0, 0, 0) 图 none"]
+通过：夹着加粗和代码的划线只在两头有笔头（一行中间不冒笔头）
+通过：旧版本跨行标的颜色认得出来，{暗红} 不显示
+选中那一段按橡皮后：["训练样本主要是以LLaMA-Factory 的 alpaca 格式存储，包含system，","instruction，input，output，metadata","","到真正投入训练的时候组装成 qwen3 的对话模版，system对应system，","instruction对应user，think块空掉让assistant往下接"]
+通过：橡皮把旧标记和落单的 {暗红} 都清掉
+光标放在划线里换色：["前面 =={浅红}问题二的答案== 后面 光标在 12","前面 ==问题二的答案== 后面","## =={暗红}标题划线==","=={深红}跨行的|旧划线==","前面 问题二的答案 后面"]
+通过：光标放在划线里不用选字，整段换色、橡皮整段去掉
+右侧栏：{"标签":["Backlinks:links-coming-in","Outgoing links:links-going-out","Tags:lucide-tags","All properties:lucide-archive","Outline:lucide-list","页:lucide-files","目录:lucide-list-tree","PDF 目录:lucide-book-open-text"],"手柄看得见":false,"圆点":4}
+通过：右侧栏目录没有拖动手柄、四个颜色圆点在顶上，两个目录标签图标不一样
+光标点进第 3 题：{"目录高亮":"第 3 题","光标行":10}
+通过：目录高亮光标所在的标题
+网页报错：没有
