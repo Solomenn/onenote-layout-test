@@ -1761,8 +1761,10 @@ body.onl-focus-peek:not(.is-popout-window) .onl-focus-exit { opacity: 1; }
 .fo-recite:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .fo-recite.is-on { color: #7719aa; }
 .fo-recite svg { width: 15px; height: 15px; }
-/* 专注时：主窗口里笔记的正文变空白（目录挂在正文外面，照样显示） */
-body.onl-recite .workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] > .view-content { visibility: hidden; }
+/* 专注时：主窗口里笔记的正文变空白（目录挂在正文外面，照样显示）
+ * 只管主窗口：桌面便笺、桌面小窗口这些单独的窗口（body 上有 is-popout-window）照常能看、能写
+ *   为什么要写明：Obsidian 会把主窗口 body 上的 class 同步到所有小窗口，不排除的话便笺里的字也会被藏掉 */
+body.onl-recite:not(.is-popout-window) .workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] > .view-content { visibility: hidden; }
 
 /* 目录放在右栏里（is-side）：不要右上角的关闭 ×（右栏里用不着；单独小窗口里还留着，那里没有别的地方能关） */
 .is-side .fo-close { display: none !important; }

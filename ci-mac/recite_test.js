@@ -2,6 +2,7 @@
 //   1. 点专注 → 正文变空白（看不见），左栏收起，右栏目录照样看得见、标题都在
 //   2. 再点一下 → 正文回来，左栏重新展开
 //   目录在右栏里时右上角没有关闭 ×
+//   专注时桌面便笺（单独的小窗口）里的字照样看得见
 // 用法：node recite_test.js 输出文件夹；库由 recite_test.sh 建：笔记本/面经/算法/ACM输入输出.md（几个标题）
 const { execSync } = require('child_process');
 const fs = require('fs');
@@ -51,8 +52,16 @@ const log = (s) => { lines.push(s); console.log(s); };
   check('0. 目录在右栏里：右上角没有关闭 ×', closeShown === false, closeShown);
   check('0. 开始：正文看得见，左栏开着，右栏目录上有专注按钮', s.正文看得见 && !s.左栏收着 && s.专注按钮 && s.目录里的标题.length >= 3, s);
   execSync(`screencapture -x "${out}/专注-0-开始.png"`);
+  // 开一张桌面便笺（和你右边那张一样，是单独的小窗口）
+  await run(`${P} p.openDesktopCard(app.vault.getAbstractFileByPath('笔记本/面经/算法/ACM输入输出.md'), 1100, 100); return 1`);
+  await sleep(3000);
+  // 便笺窗口里正文看不看得见（在便笺自己的窗口里算样式）
+  const sticky = () => run(`const l = []; app.workspace.iterateAllLeaves((x) => { const w = x.getContainer && x.getContainer().win; if (w && w !== window && x.view && x.view.contentEl) l.push(x); }); if (!l.length) return null; const vc = l[0].view.contentEl; return l[0].getContainer().win.getComputedStyle(vc).visibility !== 'hidden'`);
+  const s0 = await sticky();
   log('点专注：' + (await clickBtn()));
   s = await look();
+  const s1 = await sticky();
+  check('1. 点专注：右边桌面便笺里的字照样看得见、能写', s0 === true && s1 === true, { 专注前: s0, 专注后: s1 });
   check('1. 点专注：正文空白，左栏收起，右栏目录还在、标题都在，按钮亮着', !s.正文看得见 && s.左栏收着 && s.目录里的标题.length >= 3 && s.按钮亮着, s);
   execSync(`screencapture -x "${out}/专注-1-专注中.png"`);
   log('再点：' + (await clickBtn()));
