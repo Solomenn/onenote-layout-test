@@ -5337,14 +5337,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // ---------- 右键菜单 ----------
   // 笔记本、分区、子文件夹、页的右键菜单都由 itemMenu 画，同样的分组、同样的顺序、同样的叫法：
-  //   1. 新建页、新建分区
+  //   1. 置顶；页还有标红旗、标黄星
   //   2. 打开（只有页有）
   //   3. 重命名、颜色、移动到…、创建副本、合并到…、自动编号
   //   4. 导出
   //   5. 在文件列表中显示、在访达中显示（Windows 上是资源管理器）、隐藏
   //   6. 删除
-  // 某一层做不到的那一项不藏起来，灰着显示，括号里写为什么
-  // 例：右键笔记本 → "移动到…（笔记本已经在最外层）"是灰的；右键页 → "颜色（页跟着分区的颜色）"是灰的
+  // 没有"新建页""新建分区""新建笔记本"：右栏的"添加页"、左栏的"+"已经能建；没有"设为子页""提升一级"：子页靠拖动设
+  // 某一层做不到的那一项不显示
+  // 例：右键笔记本 → 没有"移动到…"（笔记本已经在最外层）；右键页 → 没有"颜色"（页跟着分区的颜色）
   // kind：'notebook' 笔记本、'section' 分区、'sub' 子文件夹、'page' 页
   notebookMenu(evt, notebook) { this.itemMenu(evt, 'notebook', notebook); }
   sectionMenu(evt, section) { this.itemMenu(evt, 'section', section); }
@@ -5366,19 +5367,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const more = [];
     const toMore = (title, icon, run, reason) => { if (!reason) more.push((s) => s.addItem((i) => i.setTitle(title).setIcon(icon).onClick(run))); };
 
-    // 1. 新建：页放在右键的这一层里（右键页 → 放在这一页旁边），分区放在这个笔记本里
-    const pageHolder = kind === 'notebook' ? item : kind === 'page' ? item.parent : item;
-    // 不在这里改选中的分区：addPage 会决定页建在哪（右键笔记本 → 选中的分区），打开新页时 openPage 会把选中的换过去
-    add('新建页', 'square-pen', () => this.addPage(pageHolder));
-    add('新建分区', 'plus', () => this.addSection(nb));
-    // 右键笔记本还能新建笔记本：放在和它同一个库、同一个书架上
-    if (kind === 'notebook') {
-      const sh = this.shelfOfNb(item);
-      add('新建笔记本', 'book-plus', () => (sh ? this.addNotebookOnShelf(sh) : this.addNotebook(null, this.navTabOf(item))));
-    }
-
     // 置顶：放进左栏最上面的"置顶"区（见 NavView.buildPinned）；已经在里面 → 这一项变成"取消置顶"
-    m.addSeparator();
+    //   上面加过别的（top）或者加进已有的菜单（into）→ 先画一条分隔线
+    if (top || into) m.addSeparator();
     const pinKind = own ? 'section' : kind;
     if (this.isPinned(item)) add('取消置顶', 'pin-off', () => this.setPinned(pinKind, item, false));
     else add('置顶', 'pin', () => this.setPinned(pinKind, item, true));
@@ -5395,8 +5386,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       // 在桌面便笺打开：和把这一页拖到窗口外面松手一样，开一张便笺（openDesktopCard），放在右键时鼠标的位置
       if (item instanceof TFile && item.extension === 'md') add('在桌面便笺打开', 'sticky-note', () => { const pt = this.cursorPoint(evt); this.openDesktopCard(item, pt.x - 40, pt.y - 20); });
       toMore('在右侧分屏中打开', 'separator-vertical', () => this.app.workspace.getLeaf('split', 'vertical').openFile(item));
-      add('设为子页', 'indent', () => this.shiftPage(item, 1), this.shiftReason(item, 1));
-      add('提升一级', 'outdent', () => this.shiftPage(item, -1), this.shiftReason(item, -1));
     }
 
     // 3. 改
@@ -5440,7 +5429,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (own) toMore('转成普通分区…', 'folder-output', () => this.convertToSection(item));
     if (kind !== 'page') more.push((s) => this.addNumberMenu(s, evt, nb));
 
-    // 4. 导出（放进"更多"）
+    // 4. 导出：导出为 PDF 常用，放在主菜单上；别的导出放进"更多"
     const pages = () => (kind === 'notebook' ? this.shownSections(item).flatMap((s) => this.allShownPages(s))
       : kind === 'section' ? this.allShownPages(item) : kind === 'sub' ? this.shownPages(item) : [item]);
     toMore(kind === 'page' ? '导出为 Markdown（带图片）…' : `导出整个${word}为 Markdown（带图片）…`, 'download', () => {
@@ -5448,7 +5437,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (list.length) this.exportMarkdownTo(list); else new Notice(`这个${word}里没有页`);
     });
     if (kind === 'page') {
-      if (item.extension === 'md') toMore('导出为 PDF…', 'file-output', () => this.exportPdf(item));
+      if (item.extension === 'md') { m.addSeparator(); add('导出为 PDF…', 'file-output', () => this.exportPdf(item)); } // 常用，放在主菜单上，不进"更多"
       toMore('复制页面链接', 'link', () => this.copyLink(item));
     }
 

@@ -67,19 +67,17 @@ const log = (s) => { lines.push(s); console.log(s); };
   await run(`app.workspace.rightSplit.expand(); app.workspace.leftSplit.expand(); return 1`);
   await sleep(800);
   log('系统菜单：' + JSON.stringify(await run(`return app.vault.getConfig('nativeMenus')`)));
-  // 1. 正开着"第二章"的页；右键左栏里的笔记本"测试笔记本"→ 新建页 → 应该建在"第二章"里（以前会建到"第一章"）
+  // 1. 右键左栏里的笔记本"测试笔记本"：没有"新建页""新建分区""新建笔记本"（右栏"添加页"、左栏"+"已经能建），第一项是"置顶"
   await run(`${P} p.settings.collapsed['${NB}'] = false; await p.openPage(app.vault.getAbstractFileByPath('${NB}/第二章/第二章的页.md')); return 1`);
   await sleep(2500);
   let menu = await rclick(`[...document.querySelectorAll('.onl-nb')].find((x) => x.textContent.includes('测试笔记本'))`);
   log('右键笔记本的菜单：' + JSON.stringify(menu));
-  await pickItem('新建页');
-  await sleep(2500);
-  let s = await look();
-  check('1. 正看着"第二章"，右键笔记本新建页：建在"第二章"里', /测试笔记本\/第二章\/无标题页\.md$/.test(s.开着), s);
-  // 2. 右键右栏里第一页（第二章的页）：设为子页 灰着并写原因
+  check('1. 右键笔记本：没有新建页、新建分区、新建笔记本，第一项是置顶', menu && menu[0] === '置顶' && !menu.some((x) => x.startsWith('新建')), menu);
+  await esc();
+  // 2. 右键右栏里第一页：没有新建、没有"设为子页""提升一级"（子页靠拖动设），"置顶"后面紧跟"标红旗""标黄星"，"导出为 PDF…"在主菜单上（不在"更多"里）
   menu = await rclick(`document.querySelector('.onl-page-item')`);
   shot('2-右键第一页');
-  check('2. 第一页的"设为子页""提升一级"灰着写原因', menu && menu.includes('设为子页（它是第一页，上面没有页）[灰]') && menu.includes('提升一级（已经在最外一层）[灰]'), menu);
+  check('2. 右键页：没有新建、设为子页、提升一级；置顶后面紧跟标红旗、标黄星；导出为 PDF… 在主菜单上', menu && menu[0] === '置顶' && menu[1] === '标红旗' && menu[2] === '标黄星' && !menu.some((x) => x.startsWith('新建') || x.startsWith('设为子页') || x.startsWith('提升一级')) && menu.includes('导出为 PDF…'), menu);
   await esc();
   // 3. 隐藏"第二章的页"，右键右栏空白处 → 新建页、显示隐藏的页（1）→ 点它显示回来
   await run(`${P} p.setHidden('page', app.vault.getAbstractFileByPath('${NB}/第二章/第二章的页.md'), true); return 1`);
@@ -123,7 +121,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(1500);
   await run(`${P} await p.remove(app.vault.getAbstractFileByPath('笔记本/乙本'), '笔记本'); return 1`);
   await sleep(2000);
-  s = await look(); shot('7-删开着的笔记本');
+  let s = await look(); shot('7-删开着的笔记本');
   check('7. 删掉正开着的笔记本：换到旁边笔记本的分区', !!s.开着 && !s.开着.startsWith('笔记本/乙本'), s);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
