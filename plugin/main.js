@@ -868,6 +868,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.register(() => { bar.remove(); if (!win.closed) doc.body.removeClass('onl-sticky'); });
   }
 
+  // 给小窗口 win 的 body 加上（on 是 true）或去掉 cls 这个 class，加上的一直留着
+  //   为什么要留：主窗口 body 的 class 一变，Obsidian 就把主窗口的 class 整个抄到每个小窗口，便笺自己的 class 会被冲掉，便笺变回普通小窗口
+  //   → 盯着 body 的 class，少了该有的就马上补回去
+  keepClass(win, cls, on) {
+    const body = win.document.body;
+    if (!win.onlKeep) {
+      win.onlKeep = new Set();
+      const ob = new win.MutationObserver(() => { for (const c of win.onlKeep) if (!body.classList.contains(c)) body.classList.add(c); });
+      ob.observe(body, { attributes: true, attributeFilter: ['class'] });
+      this.register(() => { ob.disconnect(); win.onlKeep = null; });
+    }
+    if (on) win.onlKeep.add(cls); else win.onlKeep.delete(cls);
+    body.classList.toggle(cls, on);
+  }
+
   // 便笺上按钮的提示文字：鼠标停 0.9 秒才出来（照真的 Windows 便笺量的 0.85–1 秒）；place 是出现在按钮的哪一边
   stickyTip(el, label, place) {
     if (typeof setTooltip === 'function') setTooltip(el, label, { placement: place, delay: 900 });
@@ -1296,8 +1311,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 便笺窗口 win 页面上的样子跟着状态变：收着只露便笺口；拉下来露出底下的短横条和细条上的图钉；没停靠两样都藏起来
   paintDock(win, state) {
     const body = win.document.body;
-    body.toggleClass('onl-dock-tab-on', state === 'tab');
-    body.toggleClass('onl-dock-open', state === 'open');
+    this.keepClass(win, 'onl-dock-tab-on', state === 'tab');
+    this.keepClass(win, 'onl-dock-open', state === 'open');
     const d = this.settings.stickyDock[this.stickyPath(win)];
     const pin = win.document.querySelector('.onl-dock-pin');
     if (pin) { pin.toggleClass('is-active', !!(d && d.pin)); setIcon(pin, d && d.pin ? 'pin' : 'pin-off'); }
@@ -1475,7 +1490,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const leaves = this.leavesOfWindow(win);
       const on = leaves.length === 1 && leaves[0].view.getViewType() === 'markdown';
       const body = win.document.body;
-      body.toggleClass('onl-sticky', on);
+      this.keepClass(win, 'onl-sticky', on);
       this.applyDerivedWindow(win, leaves.length === 1 && ['markdown', OUTLINE_VIEW, OUTLINE_PDF_VIEW, STICKY_LIST_VIEW].includes(leaves[0].view.getViewType()));
       if (!on) return;
       const path = this.stickyPath(win);

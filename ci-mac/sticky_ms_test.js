@@ -33,17 +33,17 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
     window.HERE = () => [...P._barWins].filter((w) => w !== window && !w.closed).map((w) => { const b = w.electronWindow.getBounds(); return { path: P.stickyPath(w) || '列表', x: b.x, y: b.y, w: b.width, h: b.height, on: w.document.body.dataset.onlActive === '1' }; });
     // 从现在起每一帧记一次：上栏上边在哪、菜单下边在哪、看不看得见上栏
     window.REC = (w, ms) => { const d = w.document, t0 = performance.now(); w.onlRec = []; const f = () => { const b = d.querySelector('.onl-sticky-bar'), m = d.querySelector('.onl-sticky-menu'); const vis = w.getComputedStyle(b).opacity === '1'; w.onlRec.push([Math.round(performance.now() - t0), vis ? Math.round(b.getBoundingClientRect().bottom * 10) / 10 : 0, m ? Math.round(m.getBoundingClientRect().bottom * 10) / 10 : null, m ? m.offsetHeight : null]); if (performance.now() - t0 < ms) w.requestAnimationFrame(f); }; w.requestAnimationFrame(f); };
-    electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 420, height: 700 }); return 1`);
+    electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 310, height: 700 }); return 1`);
   // 便笺里一个元素的中心在屏幕上的位置；sel 里的第 i 个
   const at = async (path, sel, i = 0) => run(`const w = ${path === '列表' ? 'LIST()' : `W('${path}')`}; if (!w) return null; const e = [...w.document.querySelectorAll(${JSON.stringify(sel)})][${i}]; if (!e) return null; const r = e.getBoundingClientRect(), b = w.electronWindow.getContentBounds(); return { x: b.x + r.left + r.width / 2, y: b.y + r.top + r.height / 2 }`);
   const click = async (path, sel, i = 0, how = 'click') => { const p = await at(path, sel, i); if (!p) { log(`没找到 ${path} ${sel}`); return null; } hid(how, p.x, p.y); await sleep(250); return p; };
   const text = (path) => run(`const w = W('${path}'); const l = P.leavesOfWindow(w)[0]; return l.view.editor.getValue()`);
   // 一段动画：从第一次变的那一帧到最后一次变的那一帧
   const span = (rec, k) => { let a = -1, z = -1; for (let i = 1; i < rec.length; i++) if (rec[i][k] !== rec[i - 1][k]) { if (a < 0) a = i - 1; z = i; } return a < 0 ? null : { 毫秒: rec[z][0] - rec[a][0], 数: rec.slice(a, z + 1).map((r) => r[k]) }; };
-  const rec = async (path) => run(`return W('${path}').onlRec`);
+  const rec = async (path) => { const r = await run(`return W('${path}').onlRec`); if (!Array.isArray(r) || r.length < 5) log('录到的帧太少：' + JSON.stringify(r)); return Array.isArray(r) ? r : []; };
 
   const A = '笔记本/面经/算法/ACM输入输出.md', DIR = '笔记本/面经/算法/';
-  await run(`P.openDesktopCard(app.vault.getAbstractFileByPath('${A}'), 460, 60); return 1`);
+  await run(`P.openDesktopCard(app.vault.getAbstractFileByPath('${A}'), 330, 60); return 1`);
   await sleep(3500);
   let h = await run(`return HERE()`);
   check('1. 没调过大小的便笺开出来是 304×311', h[0] && h[0].w === 304 && h[0].h === 311, h);
@@ -52,15 +52,15 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   hid('click', 200, 600); await sleep(600);
   const look = (path) => run(`const w = W('${path}'), d = w.document, v = (s) => { const e = d.querySelector(s); return !!e && w.getComputedStyle(e).display !== 'none' && w.getComputedStyle(e).opacity !== '0'; }; return { 上栏: v('.onl-sticky-bar'), 底部: v('.onl-sticky-format') }`);
   let l = await look(A); check('2. 不是当前窗口：上栏、底部按钮都没有', !l.上栏 && !l.底部, l);
-  hid('move', 600, 300, 'wait', 0.3, 'move', 600, 66, 'wait', 0.8);
+  hid('move', 480, 300, 'wait', 0.3, 'move', 480, 66, 'wait', 0.8);
   l = await look(A); check('3. 鼠标移进来、移到最上面：还是没有', !l.上栏 && !l.底部, l); shot('3-不是当前窗口');
   // 点一下写字的地方 → 上栏 190 毫秒从 8 滑到 32，底部按钮出来
-  await run(`REC(W('${A}'), 2500); return 1`); hid('click', 600, 280); await sleep(2600);
+  await run(`REC(W('${A}'), 2500); return 1`); hid('click', 480, 280); await sleep(2600);
   let s = span((await rec(A)).filter((r) => r[1] > 0), 1); l = await look(A);
   check('4. 点一下：上栏从露出 8 滑到 32，190 毫秒左右；底部按钮出来', s && s.毫秒 >= 140 && s.毫秒 <= 230 && s.数[0] <= 16 && s.数[s.数.length - 1] === 32 && l.底部, s); shot('4-点了一下');
   // 不是当前窗口时按住最上面拖
-  hid('click', 200, 600); await sleep(500); hid('drag', 600, 70, 640, 110); await sleep(600);
-  h = await run(`return HERE()`); check('5. 不是当前窗口时按住最上面直接拖得动', Math.abs(h[0].x - 500) <= 3 && Math.abs(h[0].y - 100) <= 3, h);
+  hid('click', 200, 600); await sleep(500); hid('drag', 480, 70, 470, 110); await sleep(600);
+  h = await run(`return HERE()`); check('5. 不是当前窗口时按住最上面直接拖得动', Math.abs(h[0].x - 320) <= 3 && Math.abs(h[0].y - 100) <= 3, h);
   // 菜单
   await run(`REC(W('${A}'), 1500); return 1`); await click(A, '.onl-sticky-btn.is-more'); await sleep(1500);
   s = span(await rec(A), 2); check('6. ⋯ 菜单 170 毫秒左右滑出', s && s.毫秒 >= 120 && s.毫秒 <= 220, s); shot('6-菜单');
@@ -113,7 +113,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   m = await run(`const d = LIST().document; return { 卡片: d.querySelectorAll('.onl-slist-card').length, 黄: [...d.querySelectorAll('mark')].map((x) => x.textContent) }`);
   check('20. 搜 map( 只剩一张，搜到的字涂黄', m.卡片 === 1 && m.黄[0] === 'map(', m); shot('20-搜索');
   await click('列表', '.onl-slist-clear'); await sleep(400); await click('列表', '.onl-slist-card', 0, 'right'); await sleep(400); shot('21-卡片菜单');
-  m = await run(`return [...LIST().document.querySelectorAll('.onl-slist-item')].map((x) => x.textContent)`); check('21. 右键卡片：关闭便笺、删除便笺', m.join() === '关闭便笺,删除便笺', m);
+  m = await run(`return [...LIST().document.querySelectorAll('.onl-slist-item')].map((x) => x.textContent)`); check('21. 右键卡片：关闭便笺、删除便笺', Array.isArray(m) && m.join() === '关闭便笺,删除便笺', m);
   hid('key', 'esc', '-'); await sleep(300);
   // 删除：先问；保留 → 不删；勾不再询问再删除 → 删掉，以后不问
   const B = DIR + '周末 买菜.md';
