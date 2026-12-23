@@ -1,0 +1,26 @@
+name: test-machine
+# 测试机：在 GitHub 的 Mac 测试机（macos-26）上开一台，只排一次队
+#   开好以后不结束：每隔 5 秒拉一次仓库，看 queue/ 里有没有新的测试脚本
+#     有一个 queue/甲.sh，results/甲/done 还不存在 → 马上跑 bash queue/甲.sh results/甲，跑完写 results/甲/done（里面是退出码），把 results/甲/ 推回仓库
+#     都跑过了 → 等 5 秒再看
+#   最多开 6 小时（GitHub 一台测试机最长能开这么久），到时间自己结束；要再开就手动点 Run workflow
+# 例：推一个 queue/codevar.sh 上来 → 几秒后测试机开始跑 → 跑完 results/codevar/ 里有截图、日志和 done
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  machine:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 这台 Mac 是什么、装 Obsidian
+        run: |
+          sw_vers; uname -m
+          brew install --cask obsidian >/dev/null
+          defaults read /Applications/Obsidian.app/Contents/Info.plist CFBundleShortVersionString | sed 's/^/Obsidian 版本 /'
+      - name: 等测试脚本、跑、推回结果
+        run: bash ci-mac/test_machine.sh
