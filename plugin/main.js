@@ -17,7 +17,7 @@
 const {
   Plugin, ItemView, FileView, Menu, Modal, FuzzySuggestModal, EditorSuggest, Notice, Setting, PluginSettingTab,
   TFolder, TFile, MarkdownView, Platform, setIcon, moment, normalizePath, requestUrl,
-  loadPdfJs, setTooltip, Scope,
+  loadPdfJs, setTooltip,
 } = require('obsidian');
 
 const NAV_VIEW = 'onenote-nav';
@@ -117,7 +117,6 @@ const DEFAULT_SETTINGS = {
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
   stickyNotes: {},     // 便笺列表里列哪些笔记：笔记路径 → true；一篇笔记开成过桌面便笺就记进来，笔记删了就去掉
   stickyNew: {},       // 点便笺的 + 新建、还没关过的便笺：笔记路径 → true；关掉时还是空的 → 删掉（见 stickyClosed），写了字 → 用第一行字起名
-  stickyAuto: {},      // 用第一行字自动起的名字：笔记路径 → 起的名字；名字还是它 → 便笺和便笺列表里不显示标题（第一行就是这几个字，不写两遍）；你自己改了名 → 显示
   stickyNoAsk: false,  // 删除便笺时还问不问"要删除这张便笺吗？"：你在那个框里勾了"不再询问"以后是 true
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
@@ -305,7 +304,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-open', () => this.updateStickyBars()));
     // 笔记改名、搬走 → 便笺的颜色、大小、置顶、停靠跟着新路径走；停靠着的便笺口上的名字也马上换
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew, this.settings.stickyAuto]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
         if (map[oldPath] === undefined) continue;
         map[file.path] = map[oldPath];
         delete map[oldPath];
@@ -316,7 +315,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 笔记删了 → 忘掉它的便笺颜色、大小、置顶、停靠、右栏的标记；显示这篇笔记的便笺（它只有这一个标签页）一起关掉
     // 这时 leaf 上的文件可能已经清空，所以看窗口 body 上 updateStickyBars 记下的路径
     this.registerEvent(this.app.vault.on('delete', (file) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew, this.settings.stickyAuto]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
         if (map[file.path] !== undefined) { delete map[file.path]; this.save(); }
       }
       (this._barWins || new Set()).forEach((win) => {
@@ -869,21 +868,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.register(() => { bar.remove(); if (!win.closed) doc.body.removeClass('onl-sticky'); });
   }
 
-  // 给小窗口 win 的 body 加上（on 是 true）或去掉 cls 这个 class，加上的一直留着
-  //   为什么要留：主窗口 body 的 class 一变，Obsidian 就把主窗口的 class 整个抄到每个小窗口，便笺自己的 class 会被冲掉，便笺变回普通小窗口
-  //   → 盯着 body 的 class，少了该有的就马上补回去
-  keepClass(win, cls, on) {
-    const body = win.document.body;
-    if (!win.onlKeep) {
-      win.onlKeep = new Set();
-      const ob = new win.MutationObserver(() => { for (const c of win.onlKeep) if (!body.classList.contains(c)) body.classList.add(c); });
-      ob.observe(body, { attributes: true, attributeFilter: ['class'] });
-      this.register(() => { ob.disconnect(); win.onlKeep = null; });
-    }
-    if (on) win.onlKeep.add(cls); else win.onlKeep.delete(cls);
-    body.classList.toggle(cls, on);
-  }
-
   // 便笺上按钮的提示文字：鼠标停 0.9 秒才出来（照真的 Windows 便笺量的 0.85–1 秒）；place 是出现在按钮的哪一边
   stickyTip(el, label, place) {
     if (typeof setTooltip === 'function') setTooltip(el, label, { placement: place, delay: 900 });
@@ -1071,38 +1055,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 便笺里的快捷键，照真的 Windows 便笺（它的 Ctrl 在 Mac 上换成 ⌘）：
   //   ⌘N 新建　⌘W 关闭　⌘D 删除　⌘B 加粗　⌘I 斜体　⌘U 下划线　⌘T 删除线　⇧⌘L 项目符号　Esc 收起菜单
   //   便笺列表里只有 ⌘N、⌘W
-  // 怎么接到按键：Obsidian 自己的快捷键（例 ⌘T 新标签页）比网页里别的监听先跑，所以挂在这个视图的 scope 上（Obsidian 先问它，再问自己的快捷键）；
-  //   便笺里的焦点不在笔记上时 scope 收不到，再在窗口上听一次（已经处理过的 defaultPrevented 是 true，不做第二次）
   setupStickyKeys(win) {
-    this.registerDomEvent(win, 'keydown', (e) => { if (!e.defaultPrevented) this.stickyKey(win, e); }, true);
-  }
-  // 给视图 view 的 scope 挂上便笺的快捷键，一个视图只挂一次；视图后来搬回主窗口 → stickyKey 看窗口不是便笺，什么都不做
-  hookStickyKeys(view) {
-    if (view.onlKeysHooked) return;
-    view.onlKeysHooked = true;
-    const scope = view.scope || (view.scope = new Scope(this.app.scope));
-    const h = scope.register(null, null, (e) => (e.type === 'keydown' && this.stickyKey(view.containerEl.win, e) ? false : undefined));
-    this.register(() => { scope.unregister(h); view.onlKeysHooked = false; });
-  }
-  // 便笺窗口 win 里按了键 e：是上面那几个快捷键 → 做那件事，返回 true；不是 → 返回 false
-  stickyKey(win, e) {
-    if (!win || win === window || win.closed) return false;
-    const body = win.document.body, list = body.dataset.onlList === '1';
-    if (!list && !body.hasClass('onl-sticky')) return false;
-    let act = null;
-    if (e.key === 'Escape') act = win.onlCloseMenu;
-    else if ((Platform.isMacOS ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey) {
+    this.registerDomEvent(win, 'keydown', (e) => {
+      const body = win.document.body, list = body.dataset.onlList === '1';
+      if (!list && !body.hasClass('onl-sticky')) return;
+      const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+      if (e.key === 'Escape' && win.onlCloseMenu) { stop(); win.onlCloseMenu(); return; }
+      if (!(Platform.isMacOS ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.altKey) return;
       const k = e.code.replace(/^Key/, '');
+      if (!e.shiftKey && k === 'N') { stop(); this.newStickyNote(win); return; }
+      if (!e.shiftKey && k === 'W') { stop(); win.electronWindow.close(); return; }
+      if (list) return;
+      if (!e.shiftKey && k === 'D') { stop(); this.askDeleteSticky(win, this.stickyPath(win)); return; }
       const kind = e.shiftKey ? { L: 'bullet' }[k] : { B: 'bold', I: 'italic', U: 'underline', T: 'strikethrough' }[k];
-      if (!e.shiftKey && k === 'N') act = () => this.newStickyNote(win);
-      else if (!e.shiftKey && k === 'W') act = () => win.electronWindow.close();
-      else if (!list && !e.shiftKey && k === 'D') act = () => this.askDeleteSticky(win, this.stickyPath(win));
-      else if (!list && kind) act = () => this.stickyFormat(win, kind);
-    }
-    if (!act) return false;
-    e.preventDefault(); e.stopImmediatePropagation();
-    act();
-    return true;
+      if (kind) { stop(); this.stickyFormat(win, kind); }
+    }, true);
   }
 
   // 删除便笺（菜单里的"删除笔记"、⌘D、便笺列表的右键菜单）：在 win 这个窗口里盖一个框问"要删除这张便笺吗？"（照真的 Windows 便笺）
@@ -1170,13 +1137,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (!first) return;
       const dir = file.parent.path === '/' ? '' : file.parent.path + '/';
       const name = this.freeName(file.parent.path, first.slice(0, 30).trim(), '.md');
-      this.settings.stickyAuto[path] = name;
       await this.app.fileManager.renameFile(file, normalizePath(`${dir}${name}.md`));
     }, 800);
   }
-
-  // file 这篇笔记在便笺里要不要不显示标题：名字还是"未命名"，或者名字是用第一行字自动起的 → true
-  stickyUntitled(file) { return STICKY_UNNAMED.test(file.basename) || this.settings.stickyAuto[file.path] === file.basename; }
 
   // 笔记的原文 → 便笺列表里看的字：去掉最前面的属性（--- 夹着的几行）和 #、**、~~、<u>、[[ ]] 这些符号；图片去掉；"- "换成"• "
   stickyPlain(text) {
@@ -1333,8 +1296,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 便笺窗口 win 页面上的样子跟着状态变：收着只露便笺口；拉下来露出底下的短横条和细条上的图钉；没停靠两样都藏起来
   paintDock(win, state) {
     const body = win.document.body;
-    this.keepClass(win, 'onl-dock-tab-on', state === 'tab');
-    this.keepClass(win, 'onl-dock-open', state === 'open');
+    body.toggleClass('onl-dock-tab-on', state === 'tab');
+    body.toggleClass('onl-dock-open', state === 'open');
     const d = this.settings.stickyDock[this.stickyPath(win)];
     const pin = win.document.querySelector('.onl-dock-pin');
     if (pin) { pin.toggleClass('is-active', !!(d && d.pin)); setIcon(pin, d && d.pin ? 'pin' : 'pin-off'); }
@@ -1512,17 +1475,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const leaves = this.leavesOfWindow(win);
       const on = leaves.length === 1 && leaves[0].view.getViewType() === 'markdown';
       const body = win.document.body;
-      this.keepClass(win, 'onl-sticky', on);
+      body.toggleClass('onl-sticky', on);
       this.applyDerivedWindow(win, leaves.length === 1 && ['markdown', OUTLINE_VIEW, OUTLINE_PDF_VIEW, STICKY_LIST_VIEW].includes(leaves[0].view.getViewType()));
       if (!on) return;
       const path = this.stickyPath(win);
       body.dataset.onlStickyPath = path;
       win.onlStickyPath = path;
-      this.hookStickyKeys(leaves[0].view);
       if (path && !this.settings.stickyNotes[path]) { this.settings.stickyNotes[path] = true; this.save(); }
       // 还没起名字的便笺不显示标题：真的 Windows 便笺没有标题
       const file = this.app.vault.getAbstractFileByPath(path);
-      if (file && this.stickyUntitled(file)) body.dataset.onlUnnamed = '1'; else delete body.dataset.onlUnnamed;
+      if (file && STICKY_UNNAMED.test(file.basename)) body.dataset.onlUnnamed = '1'; else delete body.dataset.onlUnnamed;
       this.paintStickyActive(win, win.document.hasFocus());
       if (win.onlPaintFormat) win.onlPaintFormat();
       this.applyDock(win, path);
@@ -7628,7 +7590,7 @@ function clampOutlinePos(pos, w = 280) {
 //   鼠标移到卡片上 → 底色变深一点，时间换成"…"；点"…"或右键 → 打开便笺 / 关闭便笺、删除便笺；双击 → 打开便笺
 //   搜索框里打字 → 只留有这几个字的卡片，搜到的字涂黄
 class StickyListView extends ItemView {
-  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.query = ''; plugin.hookStickyKeys(this); }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.query = ''; }
   getViewType() { return STICKY_LIST_VIEW; }
   getDisplayText() { return '便笺列表'; }
   getIcon() { return 'sticky-note'; }
@@ -7669,7 +7631,7 @@ class StickyListView extends ItemView {
     const items = [];
     for (const file of p.stickyFiles()) {
       const body = p.stickyPlain(await this.app.vault.cachedRead(file));
-      const title = p.stickyUntitled(file) ? '' : file.basename;
+      const title = STICKY_UNNAMED.test(file.basename) ? '' : file.basename;
       if (q && !(title + '\n' + body).toLowerCase().includes(q)) continue;
       items.push({ file, title, body });
     }
