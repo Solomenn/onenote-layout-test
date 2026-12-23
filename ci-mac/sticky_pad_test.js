@@ -42,7 +42,8 @@ const log = (s) => { lines.push(s); console.log(s); };
     const text = lines.find((l) => l.textContent.includes('正文第一段'));
     const code = lines.find((l) => l.textContent.includes('map(int'));
     const t = text && firstChar(text), c = code && firstChar(code);
-    return { 纸左: Math.round(paper.left), 纸右: Math.round(paper.right), 字离纸左: t === null ? null : Math.round((t - paper.left) * 10) / 10, 代码离纸左: c === null ? null : Math.round((c - paper.left) * 10) / 10, 代码行右离纸右: code ? Math.round((paper.right - code.getBoundingClientRect().right) * 10) / 10 : null }`);
+    const layers = []; for (let e = code; e && e !== leaf.view.contentEl.parentElement; e = e.parentElement) { const cs = leaf.getContainer().win.getComputedStyle(e); layers.push((e.className || e.tagName).toString().slice(0, 40) + ' 右=' + Math.round(e.getBoundingClientRect().right) + ' 右内边距=' + cs.paddingRight + ' 右外边距=' + cs.marginRight + ' 宽=' + Math.round(e.getBoundingClientRect().width) + (cs.maxWidth !== 'none' ? ' 最大宽=' + cs.maxWidth : '')); }
+    return { 每一层: layers, 字行右离纸右: text ? Math.round((paper.right - text.getBoundingClientRect().right) * 10) / 10 : null, 纸左: Math.round(paper.left), 纸右: Math.round(paper.right), 字离纸左: t === null ? null : Math.round((t - paper.left) * 10) / 10, 代码离纸左: c === null ? null : Math.round((c - paper.left) * 10) / 10, 代码行右离纸右: code ? Math.round((paper.right - code.getBoundingClientRect().right) * 10) / 10 : null }`);
   execSync(`screencapture -x "${out}/便笺留白.png"`);
   check('1. 普通的字离纸左边 12.6 左右（真 Windows 便笺是 12）', m && m.字离纸左 >= 11 && m.字离纸左 <= 14.5, m);
   check('2. 代码第一个字和普通的字左边对齐（相差不超过 1）', m && m.代码离纸左 !== null && Math.abs(m.代码离纸左 - m.字离纸左) <= 1, m);
