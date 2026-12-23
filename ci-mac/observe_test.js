@@ -1,6 +1,6 @@
 // 在 Mac 测试机上走一遍删除和改名（分区"第一章"：小节"甲"里有 第一页、第二页、第三页，小节"乙"里有 乙的页）：
 //   1. 删掉正开着的"第二页" → 换成右栏里它下面那一页，右上角只提示"已删除"第二页""，没有撤销按钮，2 秒后提示消失
-//   3. 删掉正开着的小节"甲" → 换到小节"乙"；5. 删掉"乙"里最后一页 → 正文是空白页；6. 删完 .trash 里不留（设置是系统废纸篓）
+//   3. 删掉正开着的小节"甲" → 换到小节"乙"；5. 删掉"乙"里最后一页 → 整个分区都空了，正文是空白页「第一章」里还没有页；6. 删完 .trash 里不留（设置是系统废纸篓）
 //   7. 重新建出小节"甲"，把它改名成已经有的"乙" → 提示重名，改名框留着
 // 用法：node observe_test.js 输出文件夹；Obsidian 以 --remote-debugging-port=9222 启动
 const { execSync } = require('child_process');
@@ -81,7 +81,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(2000);
   const cover = await run(`const c = document.querySelector('.onl-blank-cover .onl-blank-text'); return c && c.textContent`);
   shot('5-删掉小节里最后一页');
-  check('5. 删掉小节里最后一页：正文是空白页', cover === '「乙」里还没有页', { 空白页: cover, 标签: (await look()).标签 });
+  check('5. 删掉分区里最后一页（甲已经删了，第一章只剩乙这一个分组）：正文是空白页「第一章」里还没有页', cover === '「第一章」里还没有页', { 空白页: cover, 标签: (await look()).标签 });
   // 6. 删完 .trash 里不留（设置是系统废纸篓 → 直接挪进系统废纸篓）
   const left6 = await run(`const a = app.vault.adapter; return (await a.exists('.trash')) ? (await a.list('.trash')).files : []`);
   check('6. 删完：照设置挪进系统废纸篓，.trash 里不留', left6.length === 0, { '.trash 里': left6, 设置: await run(`return app.vault.getConfig('trashOption')`) });
