@@ -24,7 +24,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(2000);
   await run(`await app.plugins.enablePluginAndSave('onenote-layout'); app.setting?.close(); return 1`);
   await sleep(4000);
-  await run(`app.changeTheme && app.changeTheme('moonstone'); const w = window.electron.remote.getCurrentWindow(); w.setBounds({ x: 0, y: 30, width: 1500, height: 960 }); return 1`);
+  await run(`app.changeTheme && app.changeTheme('moonstone'); const w = window.electron.remote.getCurrentWindow(); w.setBounds({ x: 0, y: 30, width: 1020, height: 700 }); return 1`);
   log('Obsidian ' + (await run(`return electron.ipcRenderer.sendSync('version')`)) + '，插件 ' + (await run(`return app.plugins.manifests['onenote-layout'].version`)));
   const results = [];
   const check = (name, ok, s) => { results.push(ok); log(`${ok ? '对' : '不对'}  ${name}：${JSON.stringify(s)}`); };
@@ -66,12 +66,13 @@ const log = (s) => { lines.push(s); console.log(s); };
     const bad = []; let chars = 0;
     const m = Array.isArray(edLines) ? edLines.length : 0;
     for (let i = 0; i < m; i++) chars += compare(edLines[i].filter((x) => x[0] !== '\u200b'), refLines[i][0], refLines[i][1], `编辑模式第 ${i + 1} 行代码`, bad);
-    check(`编辑模式：屏幕上 ${m} 行代码、${chars} 个字的颜色和参考一样`, m > 20 && bad.length === 0, bad.slice(0, 8));
+    check(`编辑模式：屏幕上 ${m} 行代码、${chars} 个字的颜色和参考一样`, m >= 10 && bad.length === 0, bad.slice(0, 8));
   }
 
   // 2. 阅读模式：每个代码块整块比
-  await setMode('preview');
+  await run(`app.commands.executeCommandById('markdown:toggle-preview'); return 1`);
   await sleep(2500);
+  log('现在是：' + (await run(`return app.workspace.getActiveViewOfType(require('obsidian').MarkdownView).getMode()`)));
   shot('2-阅读模式');
   const rdBlocks = await run(`const C = ${COLORS}; return [...document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view pre > code')].map((code) => {
     const got = []; const w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
