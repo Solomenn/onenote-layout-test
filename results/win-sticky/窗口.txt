@@ -1,5 +1,4 @@
 顶层窗口：  Shell_TrayWnd  0,720,1024,48
 顶层窗口：Sticky Notes  ApplicationFrameWindow  352,50,336,620
-顶层窗口：C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent  CASCADIA_HOSTING_WINDOW_CLASS  44,52,1044,635
-顶层窗口：System Properties  #32770  311,319,420,192
+顶层窗口：C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent  CASCADIA_HOSTING_WINDOW_CLASS  18,26,1044,635
 顶层窗口：Program Manager  Progman  0,0,1024,768
