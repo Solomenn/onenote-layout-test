@@ -1,0 +1,31 @@
+Control Panel\Desktop UserPreferencesMask (b'\x90\x12\x03\x80\x10\x00\x00\x00', 3)
+Control Panel\Desktop\WindowMetrics MinAnimate ('0', 1)
+系统动画开着没有（SPI_GETCLIENTAREAANIMATION）： 0
+打开以后： 1
+===== 刚打开
+WindowControl|Sticky Notes|ApplicationFrameWindow|352,50 336x620|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|360,51 320x611|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|360,51 320x611|off=False
+      ButtonControl|Dismiss|Button|640,51 40x40|off=False
+        TextControl||TextBlock|652,63 16x16|off=False
+      TextControl|Back up your notes and sync across devices. Simply sign in.|TextBlock|400,131 241x40|off=False
+      HyperlinkControl|Privacy Policy|Hyperlink|488,178 65x27|off=False
+        TextControl|Privacy Policy|TextBlock|488,184 65x15|off=False
+      ImageControl||Image|398,248 245x140|off=False
+      ButtonControl|Sign in|Button|417,451 208x44|off=False
+        TextControl|Sign in|TextBlock|499,463 44x19|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|360,83 320x579|off=False
+Traceback (most recent call last):
+  File "D:\a\onenote-layout-test\onenote-layout-test\queue-win\a1.py", line 19, in <module>
+    b = find(lists()[0], 'New note', 'ButtonControl'); clickc(b); time.sleep(3)
+                                                       ^^^^^^^^^
+  File "D:\a\onenote-layout-test\onenote-layout-test\ci-win\sn.py", line 45, in clickc
+    def clickc(c): click(*center(c))
+                          ^^^^^^^^^
+  File "D:\a\onenote-layout-test\onenote-layout-test\ci-win\sn.py", line 44, in center
+    r = rect(c); return ((r[0]+r[2])/2, (r[1]+r[3])/2)
+        ^^^^^^^
+  File "D:\a\onenote-layout-test\onenote-layout-test\ci-win\sn.py", line 18, in rect
+    r = c.BoundingRectangle; return (r.left, r.top, r.right, r.bottom)
+        ^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute 'BoundingRectangle'
