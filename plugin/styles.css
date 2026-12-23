@@ -1740,3 +1740,6 @@ body.onl-focus-peek:not(.is-popout-window) .onl-focus-exit { opacity: 1; }
   --code-value: var(--onl-code-n); --code-string: var(--onl-code-n); --code-comment: var(--onl-code-c);
   --code-property: var(--onl-code-text); --code-operator: var(--onl-code-text); --code-punctuation: var(--onl-code-text); --code-tag: var(--onl-code-k);
 }
+
+/* 右栏页名后面的标记圆点（右键页 → 标记；颜色照 Mac 访达的标签，见 main.js 的 PAGE_MARKS） */
+.onl-page-mark { flex: none; width: 8px; height: 8px; border-radius: 50%; }
