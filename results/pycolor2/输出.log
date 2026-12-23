@@ -1,0 +1,19 @@
+Obsidian 1.16.2，插件 1.38.0
+对  编辑模式：屏幕上 19 行代码、559 个字的颜色和参考一样：[]
+现在是：出错：Error: Cannot find module 'obsidian'
+Require stack:
+- electron/js2c/renderer_init
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1571:15)
+    at a._resolveFilename (node:electron/js2c/renderer_init:2:4844)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1125:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1149:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1176:12)
+    at Module._load (node:internal/modules/cjs/loader:1348:5)
+    at l._load (node:electron/js2c/node_init:2:18263)
+    at s._load (node:electron/js2c/renderer_init:2:34547)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:268:19)
+    at Module.require (node:internal/modules/cjs/loader:1681:12)
+不对  阅读模式：3 段代码、1733 个字的颜色和参考一样：["阅读模式第 1 段 \"import t\" 里的 \"i\"：该是 k，显示的是 -","阅读模式第 1 段 \"import to\" 里的 \"m\"：该是 k，显示的是 -","阅读模式第 1 段 \"import tor\" 里的 \"p\"：该是 k，显示的是 -","阅读模式第 1 段 \"import torc\" 里的 \"o\"：该是 k，显示的是 -","阅读模式第 1 段 \"import torch\" 里的 \"r\"：该是 k，显示的是 -","阅读模式第 1 段 \"import torch\\n\" 里的 \"t\"：该是 k，显示的是 -","阅读模式第 1 段 \"t torch\\nimport t\" 里的 \"i\"：该是 k，显示的是 -","阅读模式第 1 段 \" torch\\nimport to\" 里的 \"m\"：该是 k，显示的是 -"]
+对  没有报错：[]
+
+2/3 项对
