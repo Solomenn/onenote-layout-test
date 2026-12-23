@@ -2,7 +2,7 @@
 //   1. 右键"QA-重要题目" → 标记 → 红旗：名字左边一面红旗；标了的和没标的页，名字左边缘对齐
 //   2. 改名以后红旗还在
 //   3. 把"字节重点题"设成"hot20题目"的子页（hot20题目 前面出现折叠箭头），多选 hot20题目、算法-RL公式汇总 → 标记这 2 页 → 黄星：
-//      两页都是黄星；hot20题目 的黄星在折叠箭头右边、名字左边，谁也不压着谁
+//      两页都是黄星；hot20题目 的黄星在折叠箭头右边、名字左边，谁也不压着谁；子页的名字还是比它往右缩进一截
 //   4. 右键 → 标记 → 不标记：红旗没了
 // 用法：node pagemark_test.js 输出文件夹；库由 pagemark_test.sh 建：笔记本/面经/算法/ 里四页
 const { execSync } = require('child_process');
@@ -92,6 +92,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   check('3. 多选两页 → 标记这 2 页 → 黄星：两页都是黄星（lucide-star），红旗不变', m['hot20题目'].标记 === 'lucide-star' && m['hot20题目'].颜色 === YELLOW && m['算法-RL公式汇总'].标记 === 'lucide-star' && m['QA-重要题目2'].标记 === 'lucide-flag', m);
   const h = m['hot20题目'];
   check('3. "hot20题目"有折叠箭头：黄星在箭头右边、名字左边，谁也不压着谁', h.箭头右 !== null && h.标记左 >= h.箭头右 - 1 && h.标记右 <= h.名字左, h);
+  check('3. 子页"字节重点题"的名字比标了黄星的父页"hot20题目"往右缩进 10 像素以上，看得出层级', m['字节重点题'].名字左 - h.名字左 >= 10, { 父页名字左: h.名字左, 子页名字左: m['字节重点题'].名字左 });
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300);
   // 4. 不标记
   log('去掉：' + (await markVia('QA-重要题目2', '标记', '不标记')));
