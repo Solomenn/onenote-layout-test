@@ -1,0 +1,17 @@
+Obsidian 1.15.1，插件 1.37.0
+对  空行上插入代码块 → python 代码块，光标在中间：{"全文":"```python\n\n```","光标":[1,0],"列表":null}
+对  选中两行插入代码块 → 两行包进去，还选着：{"全文":"```python\na = 1\nb = 2\n```","选着":"a = 1\nb = 2"}
+对  打 re → 列表里有 relative_advantage：["relative_advantage"]
+对  按 Tab → 补成 relative_advantage，列表关上：{"全文":"正文\n\n```python\nrelative_advantage = 1\ny = relative_advantage","光标":[4,22],"列表":null}
+对  打完写过的 df → 不弹列表：null
+对  再按回车 → 换行，df 没被换成 df_train：{"全文":"```python\ndf = 1\ndf_train = 2\nz = df\n","光标":[4,0],"列表":null}
+对  打 lo → 列表是 loss_fn、loss：["loss_fn","loss"]
+对  按回车 → 补成 loss_fn，列表不再弹出来：{"全文":"```python\nloss = 1\nloss_fn = f\nloss_fn","光标":[3,7],"列表":null}
+对  callout 里的代码块：打 ab → 列表里有 abc_def：["abc_def"]
+对  代码块外面打 re → 不弹列表：null
+对  代码块里有一行 ```js → 照样补全 my_value：["my_value"]
+对  停用插件后插入代码块 → 不写 python："```\n\n```"
+不对  再启用插件后插入代码块 → python：undefined
+对  没有报错：[]
+
+13/14 项对
