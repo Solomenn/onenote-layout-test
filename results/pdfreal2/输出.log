@@ -1,0 +1,19 @@
+Obsidian 1.16.2，插件 1.38.1
+window.electron.ipcRenderer.send 被插件换掉了没有：function (channel, ...args) {
+      const opt = args[0];
+      if (channel === '
+原型上有没有 send：true
+执行导出命令：true
+导出框里的按钮：["Export to PDF","Cancel"]
+导出中看不见的窗口：[]
+按回车：
+预览开着没有："出错：Command failed: pgrep -x Preview"
+81:86: execution error: Can’t make «class fvtg» of «class brow» 1 of application "Finder" into type alias. (-1700)
+访达前面的窗口：出错：81:86: execution error: Can’t make «class fvtg» of «class brow» 1 of application "Finder" into type alias. (-1700)
+
+33:37: execution error: Can’t get item 1 of {}. (-1728)
+访达选中：出错：33:37: execution error: Can’t get item 1 of {}. (-1728)
+
+桌面、文稿里的 pdf：代码.pdf
+控制台：
+%cObsidian Developer Console color:#7f6df2; font-size:40px; font-weight:bold;
