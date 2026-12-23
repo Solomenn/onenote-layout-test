@@ -1,0 +1,25 @@
+name: win-sticky
+# 在 Windows 测试机上看真的微软便笺（Microsoft Sticky Notes）：装上、打开、写几行字、截图、量写字区离窗口四边多远
+# 结果（截图、量出来的数）推回 results/win-sticky/
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sticky:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: 装、开、截图、量
+        shell: pwsh
+        run: ./ci-win/sticky_probe.ps1
+      - name: 推回结果
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "Solomenn"
+          git config user.email "134912997+Solomenn@users.noreply.github.com"
+          git add results/win-sticky
+          git commit -qm "Windows 测试机：微软便笺的截图和边距" || exit 0
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 3; done
