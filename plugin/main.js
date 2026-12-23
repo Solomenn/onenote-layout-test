@@ -13112,11 +13112,12 @@ function insertPythonCodeblock(editor) {
 
 // ---------- 代码块里补全前面写过的名字 ----------
 // 光标在代码块里打字时，把这个代码块里、光标前面写过的名字（变量、参数、函数名……）列出来，回车或 Tab 补全
-//   什么时候弹列表：光标前正在打的词有 2 个字母以上，是前面写过的某个名字的开头，而且这个词自己前面没有完整写过
+//   什么时候弹列表：光标前正在打的词（打 1 个字母就算）是前面写过的某个名字的开头，而且这个词自己前面没有完整写过
 //   列表里的顺序：离光标近的（最后一次出现在后面的）在上面
-//   不列：关键字（return、def 这些）、只有一个字母的名字
+//   不列：关键字（return、def 这些）
 // 例：代码块前面写过 relative_advantage，后面打 re → 列表里有 relative_advantage，按 Tab 或回车 → 变成 relative_advantage
-// 例：前面写过 df 和 df_train，打完 df → 不弹列表，按回车就是换行（df 已经是写过的名字，不当成要补全）
+// 例：前面写过 relative_advantage，打 r → 列表里就有 relative_advantage
+// 例：前面写过 df 和 df_train，打完 df → 不弹列表，按回车就是换行（df 已经是写过的名字，不当成要补全）；x 和 xs 也一样，打 x 不弹
 // 用 Obsidian 自带的补全列表（EditorSuggest，和打 [[ 链接时弹的是同一种）
 
 // 不列进补全的关键字（Python、JavaScript、C、Go、Rust 的）
@@ -13157,7 +13158,8 @@ function codeWordAt(editor, cursor) {
   return m ? m[0] : '';
 }
 
-// 代码块（开头那行是第 openLine 行）里、正在打的词前面写过的名字，离光标近的在前；不算正在打的这个词（它有 wordLen 个字）、关键字、一个字母的
+// 代码块（开头那行是第 openLine 行）里、正在打的词前面写过的名字，离光标近的在前；不算正在打的这个词（它有 wordLen 个字）、关键字
+//   一个字母的名字（x、i）也算：打 x 时用它判断"x 前面写过"，列表里不会出现它（列表里只放比正在打的词长的名字）
 // 例：代码块里写了 "loss = 1\nloss_fn = f\nlo"，光标在 lo 后面 → ['loss_fn', 'loss']
 function codeNamesBefore(editor, openLine, cursor, wordLen) {
   let text = '';
@@ -13166,7 +13168,7 @@ function codeNamesBefore(editor, openLine, cursor, wordLen) {
   const last = new Map(), re = /[A-Za-z_$][A-Za-z0-9_$]*/g;
   let m;
   while ((m = re.exec(text))) {
-    if (m[0].length < 2 || CODE_KEYWORDS.has(m[0])) continue;
+    if (CODE_KEYWORDS.has(m[0])) continue;
     last.set(m[0], m.index);
   }
   return Array.from(last.entries()).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
@@ -13183,7 +13185,7 @@ class CodeVarSuggest extends EditorSuggest {
   onTrigger(cursor, editor) {
     const openLine = codeBlockLineAt(editor, cursor);
     const query = openLine < 0 ? null : codeWordAt(editor, cursor);
-    if (!query || query.length < 2) return null;
+    if (!query) return null;
     const names = codeNamesBefore(editor, openLine, cursor, query.length);
     // 打的这个词前面已经完整写过 → 不弹：这时按回车是要换行（也是补全完以后列表不再弹出来的原因：补上的名字前面写过）
     if (names.includes(query)) return null;

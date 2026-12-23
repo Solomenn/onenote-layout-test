@@ -67,6 +67,17 @@ const log = (s) => { lines.push(s); console.log(s); };
   s = await look();
   check('按 Tab → 补成 relative_advantage，列表关上', s.全文.split('\n')[4] === 'y = relative_advantage' && s.列表 === null, s);
 
+  // 3b. 只打 1 个字母 r → 也弹列表；前面写过 x 和 xs，打 x → 不弹，回车是换行
+  await setDoc('```python\n');
+  await type('relative_advantage = 1'); await enter(); await type('y = r');
+  s = await look();
+  check('打 1 个字母 r → 列表里有 relative_advantage', Array.isArray(s.列表) && s.列表.includes('relative_advantage'), s.列表);
+  await key('Escape', 'Escape', 27);
+  await setDoc('```python\n');
+  await type('x = 1'); await enter(); await type('xs = [x]'); await enter(); await type('print(x');
+  s = await look();
+  check('前面写过 x 和 xs，打 x → 不弹列表', s.列表 === null, s.列表);
+
   // 4. 前面有 df 和 df_train，打完 df → 不弹列表；按回车是换行
   await setDoc('```python\n');
   await type('df = 1'); await enter(); await type('df_train = 2'); await enter(); await type('z = df');
