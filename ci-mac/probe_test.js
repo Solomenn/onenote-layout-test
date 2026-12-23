@@ -49,15 +49,13 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   check('1. 没调过大小的便笺开出来是 304×311', h[0] && h[0].w === 304 && h[0].h === 311, h);
   shot('1-刚开');
   const foc = async (n) => { const r = []; for (let i = 0; i < 8; i++) { r.push(await run(`const c = electron.remote.BrowserWindow.getFocusedWindow(); return c ? c.getTitle().slice(0, 8) + c.id : null`)); await sleep(120); } log(n + ' ' + r.join(' | ') + ' 点的地方：' + await run(`return JSON.stringify([electron.remote.getCurrentWindow().getBounds(), HERE()])`)); };
-  await foc('刚开'); hid('click', 200, 600); await foc('点主窗口'); hid('click', 480, 280); await foc('点便笺');
-  // 测试机的系统设置是"减弱动态效果"，动画全没有 → 让便笺窗口当作没开这一项（连着调试协议才有效，所以这条连接一直不断）
-  for (const p of (await (await fetch('http://127.0.0.1:9222/json')).json()).filter((x) => x.type === 'page' && x.id !== page.id)) {
-    log('接上：' + p.title + ' ' + p.url.slice(0, 40));
-    const w2 = new WebSocket(p.webSocketDebuggerUrl); await new Promise((r) => w2.on('open', r));
-    w2.send(JSON.stringify({ id: 1, method: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] } }));
-  }
-
-  hid('click', 200, 600); await foc('接上以后点主窗口'); hid('click', 480, 280); await foc('接上以后点便笺'); hid('click', 200, 600, 'wait', 0.5, 'click', 200, 600); await foc('接上以后点主窗口两次');
+  await run(`window.EV = []; const t0 = performance.now(); const add = (w, n) => { for (const t of ['focus', 'blur', 'mousedown', 'mouseup', 'click']) w.addEventListener(t, (e) => { if (e.target === w || /mouse|click/.test(t)) EV.push(Math.round(performance.now() - t0) + n + t); }, true); const of = w.focus.bind(w); w.focus = (...a) => { EV.push(Math.round(performance.now() - t0) + n + 'focus()' + new Error().stack.split('\\n').slice(2, 5).join(' ').slice(0, 300)); return of(...a); }; }; add(window, '主'); add(W('${A}'), '便笺'); return 1`);
+  const ev = async (n) => log(n + ' 事件：' + JSON.stringify(await run(`const r = EV; window.EV = []; EV = window.EV; return r`)));
+  hid('click', 200, 600); await foc('点主窗口'); await ev('点主窗口'); shot('p1');
+  hid('move', 100, 400, 'wait', 0.5, 'click', 100, 400); await foc('慢慢点主窗口'); await ev('慢慢点');
+  await run(`electron.remote.getCurrentWindow().focus(); return 1`); await foc('程序里切到主窗口'); await ev('程序切');
+  hid('click', 480, 280); await foc('点便笺'); await ev('点便笺');
+  hid('click', 200, 600); await foc('再点主窗口'); await ev('再点主窗口'); shot('p2');
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);
