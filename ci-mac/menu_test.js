@@ -1,9 +1,10 @@
-// 在 Mac 测试机上用真的鼠标右键看各处菜单（menu_test.sh 建的库）；原来是走一遍"新建小节、点进空小节"：
-//   分区"第一章"里散落着"第一页""第二页"两页（没有小节），右栏顺序手动排成 第二页、第一页
-//   1. 新建小节"你" → 两页都搬进"你"，顺序不变，标签栏只有"你"，没有"总述"
-//   2. 点"+"新建小节"项目" → 空的：选中"项目"，正文是空白页"「项目」里还没有页"
-//   3. 点"你" → 空白页拿掉；4. 再点"项目" → 又是空白页；5. 点空白页上的"添加页" → 在"项目"里建一页并打开
-// 用法：node observe_test.js 输出文件夹；Obsidian 以 --remote-debugging-port=9222 启动
+// 在 Mac 测试机上用真的鼠标右键看各处菜单（menu_test.sh 建的库）：
+//   1. 右键笔记本：没有"新建"那几项，第一项是"置顶"
+//   2. 右键页：没有新建、设为子页、提升一级；"置顶"后面紧跟"标红旗""标黄星"；"导出为 PDF…""创建副本"在主菜单上，"移动到…"在"更多"里
+//   3. 右栏空白处右键：新建页、显示隐藏的页（1），点它显示回来
+//   5. 左栏空白处右键：有"显示隐藏的笔记本（1）"
+//   6. 笔记本自己那个分区移动到别的笔记本；7. 删掉正开着的笔记本 → 换到旁边笔记本的分区
+// 用法：node menu_test.js 输出文件夹；Obsidian 以 --remote-debugging-port=9222 启动
 const { execSync } = require('child_process');
 const fs = require('fs');
 const WebSocket = require('ws');
@@ -77,7 +78,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 2. 右键右栏里第一页：没有新建、没有"设为子页""提升一级"（子页靠拖动设），"置顶"后面紧跟"标红旗""标黄星"，"导出为 PDF…"在主菜单上（不在"更多"里）
   menu = await rclick(`document.querySelector('.onl-page-item')`);
   shot('2-右键第一页');
-  check('2. 右键页：没有新建、设为子页、提升一级；置顶后面紧跟标红旗、标黄星；导出为 PDF…、创建副本在主菜单上', menu && menu[0] === '置顶' && menu[1] === '标红旗' && menu[2] === '标黄星' && !menu.some((x) => x.startsWith('新建') || x.startsWith('设为子页') || x.startsWith('提升一级')) && menu.includes('导出为 PDF…') && menu.includes('创建副本'), menu);
+  check('2. 右键页：没有新建、设为子页、提升一级；置顶后面紧跟标红旗、标黄星；导出为 PDF…、创建副本在主菜单上，移动到… 不在（在更多里）', menu && menu[0] === '置顶' && menu[1] === '标红旗' && menu[2] === '标黄星' && !menu.some((x) => x.startsWith('新建') || x.startsWith('设为子页') || x.startsWith('提升一级')) && menu.includes('导出为 PDF…') && menu.includes('创建副本') && !menu.includes('移动到…'), menu);
   await esc();
   // 3. 隐藏"第二章的页"，右键右栏空白处 → 新建页、显示隐藏的页（1）→ 点它显示回来
   await run(`${P} p.setHidden('page', app.vault.getAbstractFileByPath('${NB}/第二章/第二章的页.md'), true); return 1`);
@@ -92,23 +93,11 @@ const log = (s) => { lines.push(s); console.log(s); };
   const back3 = await run(`${P} return !p.isHidden('page', app.vault.getAbstractFileByPath('${NB}/第二章/第二章的页.md'))`);
   check('3. 右栏空白处右键：新建页、显示隐藏的页（1），点它显示回来', ok3a && back3, { 菜单: menu, 显示回来了: back3 });
   await esc();
-  // 4. 打开"第一章"（有小节甲、乙），隐藏小节"乙"，右键标签栏空白处 → 新建小节、显示隐藏的小节（1）
-  await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${NB}/第一章/甲/甲的页.md')); p.setHidden('section', app.vault.getAbstractFileByPath('${NB}/第一章/乙'), true); return 1`);
-  await sleep(2000);
-  const bar = await run(`const b = document.querySelector('.workspace-leaf.mod-active .onl-tabs') || document.querySelector('.onl-tabs'); const r = b.getBoundingClientRect(); return { x: r.right - 40, y: r.top + r.height / 2 }`);
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: bar.x, y: bar.y });
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: bar.x, y: bar.y, button: 'right', buttons: 2, clickCount: 1 });
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: bar.x, y: bar.y, button: 'right', buttons: 0, clickCount: 1 });
-  await sleep(500);
-  menu = await run(`return [...document.querySelectorAll('.menu .menu-item')].map((x) => x.textContent.trim() + (x.classList.contains('is-disabled') ? '[灰]' : ''))`);
-  shot('4-右键标签栏空白处');
-  check('4. 标签栏空白处右键：新建小节、显示隐藏的小节（1）', JSON.stringify(menu) === '["新建小节","显示隐藏的小节（1）"]', menu);
-  await esc();
-  // 5. 隐藏笔记本"丙本"，右键左栏空白处 → 显示隐藏的笔记本（1）、显示隐藏的分区（没有）
+  // 5. 隐藏笔记本"丙本"，右键左栏空白处 → 菜单里有"显示隐藏的笔记本（1）"（没有隐藏的分区 → 不显示那一项）
   await run(`${P} p.setHidden('notebook', app.vault.getAbstractFileByPath('笔记本/丙本'), true); return 1`);
   await sleep(800);
   menu = await rclick(`document.querySelector('.onl-nav')`, -30);
-  check('5. 左栏空白处右键：显示隐藏的笔记本（1）、显示隐藏的分区（没有）', menu && menu.includes('显示隐藏的笔记本（1）') && menu.includes('显示隐藏的分区（没有）[灰]'), menu);
+  check('5. 左栏空白处右键：有显示隐藏的笔记本（1），没有隐藏的分区那一项', menu && menu.includes('显示隐藏的笔记本（1）') && !menu.some((x) => x.startsWith('显示隐藏的分区')), menu);
   await esc();
   await run(`${P} p.setHidden('notebook', app.vault.getAbstractFileByPath('笔记本/丙本'), false); return 1`);
   // 6. 笔记本"丙本"只直接放着"丙散页"：它那一行分区 → 移动到… → 测试笔记本

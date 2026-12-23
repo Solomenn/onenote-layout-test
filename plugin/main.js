@@ -5339,7 +5339,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 笔记本、分区、子文件夹、页的右键菜单都由 itemMenu 画，同样的分组、同样的顺序、同样的叫法：
   //   1. 置顶；页还有标红旗、标黄星
   //   2. 打开（只有页有）
-  //   3. 重命名、颜色、移动到…、创建副本、合并到…、自动编号
+  //   3. 重命名、颜色、创建副本、合并到…、自动编号（移动到… 不常用，放进"更多"）
   //   4. 导出为 PDF（页）
   //   5. 在文件列表中显示、在访达中显示（Windows 上是资源管理器）、隐藏
   //   6. 删除
@@ -5417,10 +5417,10 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       }));
     }
     // 笔记本文件夹自己那个分区（笔记本里直接放着页）→ 先在笔记本里转成一个同名的普通分区，再把它移到选的笔记本
-    else if (own) add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.leaveFirst([folder], async () => { await this.moveInto(folder, t); await this.fixNbLoose(t); }); }));
-    else if (kind === 'section') add('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.leaveFirst([item], async () => { await this.moveInto(item, t); await this.fixNbLoose(t); })));
-    else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把分组"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
-    else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
+    else if (own) toMore('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, async (t) => { const folder = await this.convertToSectionNamed(nb, nb.name, true); await this.leaveFirst([folder], async () => { await this.moveInto(folder, t); await this.fixNbLoose(t); }); }));
+    else if (kind === 'section') toMore('移动到…', 'folder-input', () => pick(this.shownNotebooks().filter((n) => n !== nb).map((n) => ({ label: n.name, folder: n })), `把分区"${item.name}"移动到哪个笔记本？`, (t) => this.leaveFirst([item], async () => { await this.moveInto(item, t); await this.fixNbLoose(t); })));
+    else if (kind === 'sub') toMore('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把分组"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
+    else toMore('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
     if (kind === 'page') toMore('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
     if (!own) add('创建副本', 'copy', () => (kind === 'page' ? this.duplicatePage(item) : this.duplicateFolder(item))); // 常用，放在主菜单上，不进"更多"
     if (kind === 'section') add('合并到另一个分区…', 'merge', () => pick(this.allSections().filter((t) => t.folder !== item && !this.isSub(t.folder)), `把分区"${item.name}"里的页全部移到哪个分区？`, (t) => this.mergeSection(item, t)));
