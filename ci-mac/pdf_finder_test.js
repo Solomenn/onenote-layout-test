@@ -1,6 +1,8 @@
 // 在 Mac 测试机上试：导出 PDF 以后不弹预览，而是访达打开 PDF 所在的文件夹、选中它（OneNote 布局的 pdfShowInFinder）
 // 用法：node pdf_finder_test.js 输出文件夹；库由 pdf_finder_test.sh 建
-// 怎么导出：和 Obsidian 自带的"导出为 PDF"最后一步一样——界面给后台发 print-to-pdf，带 filepath 和 open: true
+// 怎么导出：
+//   0. 真实导出：执行"导出为 PDF"命令 → 点导出框里的 Export to PDF → 存储对话框里按回车（存到对话框默认的文件夹）
+//   1、2. 和 Obsidian 导出最后一步一样，从主窗口给后台发 print-to-pdf，带 filepath 和 open: true
 const { execSync } = require('child_process');
 const fs = require('fs');
 const WebSocket = require('ws');
@@ -35,6 +37,25 @@ const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }).trim(); } cat
     文件夹: sh(`osascript -e 'tell application "Finder" to get POSIX path of (target of front Finder window as alias)'`),
     选中: sh(`osascript -e 'tell application "Finder" to get name of item 1 of (get selection)'`),
   });
+
+  // 0. 真实导出（插件开着）：预览没打开，访达打开了 PDF 所在的文件夹、选中了 代码.pdf
+  await run(`await app.workspace.getLeaf().openFile(app.vault.getAbstractFileByPath('笔记本/测试笔记本/代码/代码.md')); return 1`);
+  await sleep(2000);
+  await run(`app.workspace.activeEditor.editor.setValue('# 导出\\n\\n正文'); return 1`);
+  sh('rm -f ~/Desktop/*.pdf ~/Documents/*.pdf; pkill -x Preview; osascript -e \'tell application "Finder" to close every window\'');
+  await sleep(1000);
+  await run(`app.commands.executeCommandById('workspace:export-pdf'); return 1`);
+  await sleep(2500);
+  await run(`const b = [...document.querySelectorAll('.modal button')].find((x) => /Export|导出/.test(x.textContent)); if (b) b.click(); return !!b`);
+  await sleep(3000);
+  sh(`osascript -e 'tell application "System Events" to keystroke return'`);
+  await sleep(8000);
+  execSync(`screencapture -x "${out}/导出-0-真实导出.png"`);
+  const f0 = sh('ls ~/Desktop/代码.pdf ~/Documents/代码.pdf 2>/dev/null').split('\n')[0];
+  check('真实导出：PDF 存好了', !!f0 && fs.existsSync(f0), f0);
+  check('真实导出：没有打开预览', sh('pgrep -x Preview') === '', sh('pgrep -x Preview'));
+  const s0 = finder();
+  check('真实导出：访达打开了 PDF 所在的文件夹，选中了 代码.pdf', !!f0 && s0.文件夹.replace(/\/$/, '') === require('path').dirname(f0) && s0.选中 === '代码.pdf', s0);
 
   // 1. 插件开着：导出 → PDF 存好了，预览没打开，访达打开了导出测试文件夹、选中了这个 PDF
   sh('pkill -x Preview; osascript -e \'tell application "Finder" to close every window\'');

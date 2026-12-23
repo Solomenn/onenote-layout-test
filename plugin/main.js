@@ -1644,29 +1644,32 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 导出 PDF（Obsidian 自带的"导出为 PDF"，插件菜单里的"导出为 PDF…"也是它）以后：不用预览打开 PDF，改成在访达里打开 PDF 所在的文件夹、选中这个 PDF
-  //   Obsidian 导出时，界面给后台发一条消息 print-to-pdf，带着 filepath（PDF 存到哪）和 open（存完要不要用默认程序打开）；
+  //   Obsidian 导出时：先开一个看不见的窗口（window.open('about:blank', …, 'hide=true')），把笔记排好版放进去；
+  //   这个窗口用它自己的 ipcRenderer 给后台发一条消息 print-to-pdf，带着 filepath（PDF 存到哪）和 open（存完要不要用默认程序打开，导出时总是真）；
   //   后台把 PDF 写好 → open 是真的就用默认程序（Mac 上是预览）打开 → 回一条 print-to-pdf
-  //   这里在消息发出去之前，把 open 改成假，记下 filepath；等后台回话，这个路径指向的文件在 → 让访达打开它所在的文件夹、选中它
-  //   open 本来就是假（Obsidian 不打算打开）→ 照常发，什么也不做
-  //   只在 Mac 上这样做；插件停用时换回 Obsidian 原来的发法
+  //   这里：每个新开的窗口（window.open）和主窗口，都把 ipcRenderer.send 换成 pdfSendPatch 里的那个
+  //   只在 Mac 上这样做；插件停用时换回 Obsidian 原来的 window.open 和主窗口原来的 send
   // 例：导出到 ~/Desktop/代码.pdf → 不弹预览，弹出访达窗口，显示桌面，代码.pdf 被选中
   pdfShowInFinder() {
-    const ipc = window.electron && window.electron.ipcRenderer;
-    if (!ipc || !Platform.isMacOS) return;
-    const send = ipc.send;
-    ipc.send = function (channel, ...args) {
-      const opt = args[0];
-      if (channel === 'print-to-pdf' && opt && opt.filepath && opt.open) {
-        const file = opt.filepath;
-        args[0] = Object.assign({}, opt, { open: false });
-        ipc.once('print-to-pdf', () => {
-          try { if (require('fs').existsSync(file)) require('electron').shell.showItemInFolder(file); }
-          catch (e) { new Notice('打不开访达：' + e.message); }
-        });
+    if (!Platform.isMacOS || !window.electron) return;
+    const undo = pdfSendPatch(window.electron.ipcRenderer);
+    if (undo) this.register(undo);
+    const open = window.open;
+    window.open = function (...args) {
+      const w = open.apply(this, args);
+      // 新窗口的 electron 是过一会儿才放进去的：每 20 毫秒看一次，拿到 ipcRenderer 就换掉它的 send；最多看 10 秒，窗口关了就不看了
+      if (w) {
+        let n = 0;
+        const timer = window.setInterval(() => {
+          let ipc = null;
+          try { ipc = w.electron && w.electron.ipcRenderer; } catch (e) { /* 窗口已经关了 */ }
+          if (ipc) pdfSendPatch(ipc);
+          if (ipc || ++n > 500 || w.closed) window.clearInterval(timer);
+        }, 20);
       }
-      return send.call(this, channel, ...args);
+      return w;
     };
-    this.register(() => { ipc.send = send; });
+    this.register(() => { window.open = open; });
   }
 
   // 接管 Obsidian 自带的命令"插入代码块"（editor:insert-codeblock）：插进去的代码块第一行是 ```python
@@ -13452,4 +13455,28 @@ function pyColorCode(code) {
   }
   if (last < text.length) code.appendText(text.slice(last));
   code.addClass('onl-py-code');
+}
+
+// 把一个窗口的 ipcRenderer.send 换掉：发 print-to-pdf、而且 open 是真的时候
+//   → 把 open 改成假再发（后台存完 PDF 就不用预览打开了），记下 filepath；
+//   → 等后台回一条 print-to-pdf：这个路径指向的文件在 → 让访达打开它所在的文件夹、选中它
+//   发别的消息、或者 open 本来就是假 → 照原样发
+// 返回：换回原来那个 send 的函数；这个 ipcRenderer 已经换过了 → null
+function pdfSendPatch(ipc) {
+  if (!ipc || ipc._onlPdfSend) return null;
+  const send = ipc.send;
+  ipc.send = function (channel, ...args) {
+    const opt = args[0];
+    if (channel === 'print-to-pdf' && opt && opt.filepath && opt.open) {
+      const file = opt.filepath;
+      args[0] = Object.assign({}, opt, { open: false });
+      ipc.once('print-to-pdf', () => {
+        try { if (require('fs').existsSync(file)) require('electron').shell.showItemInFolder(file); }
+        catch (e) { new Notice('打不开访达：' + e.message); }
+      });
+    }
+    return send.call(this, channel, ...args);
+  };
+  ipc._onlPdfSend = true;
+  return () => { ipc.send = send; delete ipc._onlPdfSend; };
 }
