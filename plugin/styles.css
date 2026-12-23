@@ -1723,3 +1723,22 @@ body.onl-focus-peek:not(.is-popout-window) .onl-focus-exit { opacity: 1; }
 .onl-page-group { display: flex; align-items: center; gap: calc(4 * var(--onl-u, 1px)); height: calc(28 * var(--onl-u, 1px)); padding: 0 calc(10 * var(--onl-u, 1px)) 0 calc(26 * var(--onl-u, 1px)); border-radius: calc(4 * var(--onl-u, 1px)); font-size: calc(13 * var(--onl-u, 1px)); color: var(--text-muted); cursor: pointer; user-select: none; position: relative; }
 .onl-page-group:hover { color: var(--text-normal); background: rgba(0, 0, 0, 0.04); }
 .onl-page-group.is-active { color: var(--text-normal); font-weight: 600; background: rgba(0, 0, 0, 0.06); }
+
+/* ---------- 代码块的颜色（main.js 的 pyTokens、pyColorExtension、pyColorPost） ----------
+ * 照 claude.ai 渲染的代码页：紫 = 关键字，蓝 = 函数名、内置函数，橙 = 类名、参数名，青 = 数字、字符串、None，灰 = 注释，别的是黑色
+ * 只在浅色模式里换（这几种颜色是配白底的）；深色模式还是 Obsidian 原来的颜色 */
+.theme-light { --onl-code-text: #15181f; --onl-code-k: #8101c1; --onl-code-f: #0050c2; --onl-code-o: #b85004; --onl-code-n: #00807f; --onl-code-c: #6e7781; }
+/* python 代码块：每一行（编辑模式）、整块（阅读模式）先是黑色；Obsidian 自己涂的颜色不要（它的 span 跟着外面走），只留 pyTokens 涂的 */
+.theme-light .cm-line.onl-py-line, .theme-light code.onl-py-code { color: var(--onl-code-text); }
+.theme-light .cm-line.onl-py-line span:not([class*="onl-py-"]), .theme-light code.onl-py-code span:not([class*="onl-py-"]) { color: inherit !important; }
+.theme-light .onl-py-k { color: var(--onl-code-k); }
+.theme-light .onl-py-f { color: var(--onl-code-f); }
+.theme-light .onl-py-o { color: var(--onl-code-o); }
+.theme-light .onl-py-n { color: var(--onl-code-n); }
+.theme-light .onl-py-c { color: var(--onl-code-c); }
+/* 别的语言的代码块：还是 Obsidian 自己分类，颜色换成上面这几种 */
+.theme-light .HyperMD-codeblock, .theme-light .markdown-rendered pre {
+  --code-normal: var(--onl-code-text); --code-keyword: var(--onl-code-k); --code-function: var(--onl-code-f); --code-important: var(--onl-code-o);
+  --code-value: var(--onl-code-n); --code-string: var(--onl-code-n); --code-comment: var(--onl-code-c);
+  --code-property: var(--onl-code-text); --code-operator: var(--onl-code-text); --code-punctuation: var(--onl-code-text); --code-tag: var(--onl-code-k);
+}

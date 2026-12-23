@@ -398,6 +398,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 代码块：Obsidian 自带的"插入代码块"插进去的是 python 代码块（takeOverCodeblock）；在代码块里打字时补全这个代码块前面写过的名字（CodeVarSuggest）
     this.takeOverCodeblock();
     this.registerEditorSuggest(new CodeVarSuggest(this.app));
+    // 代码块的颜色照 claude.ai 渲染的代码页（pyTokens）：编辑模式 pyColorExtension、阅读模式 pyColorPost
+    this.registerEditorExtension(pyColorExtension());
+    this.registerMarkdownPostProcessor(pyColorPost);
     this.watchMdPos();   // 记住每篇笔记看到哪里，下次打开翻回去（PDF 的在 PdfiumView 里记）
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       menu._onlEditor = true;
@@ -13211,4 +13214,199 @@ class CodeVarSuggest extends EditorSuggest {
     ctx.editor.setCursor({ line: ctx.start.line, ch: ctx.start.ch + value.length });
     this.close();
   }
+}
+
+// ---------- 代码块的颜色（照 claude.ai 渲染的代码页：白底，紫、蓝、橙、青四种颜色） ----------
+// python 代码块：pyTokens 把代码一个词一个词分好类，编辑模式（pyColorExtension）、阅读模式（pyColorPost）都按它上色
+//   紫（k）：关键字（import、def、return……）、函数里用到的 self、cls
+//   蓝（f）：def 后面的函数名、内置函数（float、range、len……，前面没有点的）、__init__ 这种前后两道下划线的名字、装饰器（@torch.no_grad 整个）
+//   橙（o）：class 后面的类名、class 那一行括号里的父类（nn.Module 整个）、def 括号里的参数名（包括 self）、lambda 的参数名、super、调用时写的参数名（dim=-1 里的 dim）
+//   青（n）：数字、字符串、None、True、False
+//   灰（c）：# 后面的注释
+//   别的（变量、运算符、torch.exp 这种方法调用）：不上色，是正文的黑色
+// 例：def forward(self, x, mask=None): → def 紫、forward 蓝、self x mask 橙、None 青
+// 别的语言的代码块：还是 Obsidian 自己分类，只把颜色换成上面这几种（styles.css 里的 --code-keyword 等）
+
+const PY_KEYWORDS = new Set('and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(' '));
+const PY_BUILTINS = new Set('abs all any ascii bin bool bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval exec filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow print property range repr reversed round set setattr slice sorted staticmethod str sum tuple type vars zip __import__'.split(' '));
+
+// 输入：一段 python 代码（代码块里的全部行，用 \n 连起来）
+// 输出：要上色的那些词：[[开始位置, 结束位置, 颜色]]，颜色是 'k' 'f' 'o' 'n' 'c'，按位置从前到后
+// 例：pyTokens('x = len(a, dim=1)') → [[4, 7, 'f'], [11, 14, 'o'], [15, 16, 'n']]
+function pyTokens(text) {
+  const out = [];
+  const add = (a, b, c) => { if (b > a) out.push([a, b, c]); };
+  // 括号一层一层记着：{ kind: 'def'（def 的参数括号）| 'class'（class 的父类括号）| 'call'（调用函数的括号）| 'other'（别的括号）, want: def 括号里下一个词是不是参数名 }
+  const stack = [];
+  let next = '';           // 'def' → 下一个词是函数名；'class' → 下一个词是类名
+  let opener = '';         // 刚写完的函数名、类名后面紧跟的 ( 是 def 的还是 class 的
+  let lambda = -1;         // 在 lambda 的参数里时，是第几层括号；不在 → -1
+  let prev = '';           // 上一个不是空格的东西：'name'、')'、']'、'.'、别的符号
+  let lineStart = true;    // 这一行到现在只有空格
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '\n') { lineStart = true; i++; continue; }
+    if (ch === ' ' || ch === '\t' || ch === '\r') { i++; continue; }
+    const top = stack[stack.length - 1];
+    // 注释：到这一行结束
+    if (ch === '#') { let j = text.indexOf('\n', i); if (j < 0) j = n; add(i, j, 'c'); i = j; continue; }
+    // 装饰器：@ 和后面用点连着的名字，一起是蓝色
+    if (ch === '@' && lineStart) {
+      const m = /^@[ \t]*[A-Za-z_][\w.]*/.exec(text.slice(i, i + 200));
+      if (m) { add(i, i + m[0].length, 'f'); i += m[0].length; prev = 'name'; lineStart = false; continue; }
+    }
+    lineStart = false;
+    // 字符串：可以带 r b u f 前缀，可以是三个引号
+    const sm = /^([rRbBuUfF]{0,2})('''|"""|'|")/.exec(text.slice(i, i + 5));
+    if (sm && (sm[1] === '' || !/[\w]/.test(text[i - 1] || ''))) {
+      const q = sm[2];
+      let j = i + sm[0].length;
+      while (j < n) {
+        if (text[j] === '\\') { j += 2; continue; }
+        if (q.length === 1 && text[j] === '\n') break; // 单引号的字符串没写完就换行了 → 到这一行为止
+        if (text.startsWith(q, j)) { j += q.length; break; }
+        j++;
+      }
+      j = Math.min(j, n);
+      add(i, j, 'n'); i = j; prev = 'value'; continue;
+    }
+    // 数字：前面不能紧跟着字母（x1 里的 1 不算）
+    const nm = /^(0[xXoObB][0-9a-fA-F_]+|(\d[\d_]*\.?\d*|\.\d[\d_]*)([eE][+-]?\d+)?[jJ]?)/.exec(text.slice(i, i + 60));
+    if (nm && /[\d.]/.test(ch) && (ch !== '.' || /\d/.test(text[i + 1] || ''))) {
+      add(i, i + nm[0].length, 'n'); i += nm[0].length; prev = 'value'; continue;
+    }
+    // 名字
+    const wm = /^[A-Za-z_]\w*/.exec(text.slice(i, i + 200));
+    if (wm) {
+      const w = wm[0], a = i, b = i + w.length;
+      const afterDot = prev === '.';
+      // 名字后面（跳过空格）是什么：判断 dim= 这种调用时写的参数名
+      let k = b; while (text[k] === ' ' || text[k] === '\t') k++;
+      const eq = text[k] === '=' && text[k + 1] !== '=';
+      if (next === 'def') { add(a, b, 'f'); opener = 'def'; next = ''; }
+      else if (next === 'class') { add(a, b, 'o'); opener = 'class'; next = ''; }
+      else if (top && top.kind === 'def' && top.want) { add(a, b, 'o'); top.want = false; }
+      else if (lambda >= 0 && stack.length === lambda) { add(a, b, PY_KEYWORDS.has(w) ? 'k' : 'o'); if (w !== 'lambda' && PY_KEYWORDS.has(w)) lambda = -1; }
+      else if (top && top.kind === 'class') add(a, b, 'o');
+      else if (top && top.kind === 'call' && eq && !afterDot) add(a, b, 'o');
+      else if (w === 'None' || w === 'True' || w === 'False') add(a, b, 'n');
+      else if (w === 'self' || w === 'cls') add(a, b, afterDot ? '' : 'k');
+      else if (PY_KEYWORDS.has(w) && !afterDot) {
+        add(a, b, 'k');
+        if (w === 'def' || w === 'class') next = w;
+        if (w === 'lambda') lambda = stack.length;
+      }
+      else if (w === 'super' && !afterDot) add(a, b, 'o');
+      else if (/^__\w+__$/.test(w)) add(a, b, 'f');
+      else if (PY_BUILTINS.has(w) && !afterDot) add(a, b, 'f');
+      if (w !== 'def' && w !== 'class' && next === '' && opener && !(text[k] === '(')) opener = '';
+      i = b; prev = 'name'; continue;
+    }
+    // 符号
+    if (ch === '(' || ch === '[' || ch === '{') {
+      let kind = 'other';
+      if (ch === '(' && opener) { kind = opener; opener = ''; }
+      else if (ch === '(' && (prev === 'name' || prev === ')' || prev === ']')) kind = 'call';
+      stack.push({ kind, want: kind === 'def' });
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      stack.pop();
+      if (lambda > stack.length) lambda = -1;
+    } else if (ch === ',') {
+      if (top && top.kind === 'def') top.want = true;
+    } else if (ch === ':' && lambda >= 0 && stack.length === lambda) {
+      lambda = -1;
+    } else if (ch === '*' && top && top.kind === 'def' && top.want) {
+      // *args、**kwargs：星号后面那个词还是参数名
+      i++; prev = '*'; continue;
+    } else if (ch === '=' && top && top.kind === 'def') {
+      top.want = false;
+    }
+    if (ch === '.' && top && top.kind === 'class') add(i, i + 1, 'o'); // nn.Module 中间的点也是橙色
+    prev = ch === '.' ? '.' : (ch === ')' || ch === ']') ? ch : 'op';
+    i++;
+  }
+  return out;
+}
+
+// 围栏行写的语言是不是 python：```python、```py、```python3（大小写都行）
+const PY_LANG = /^(python3?|py)(\s|$)/i;
+
+// 编辑模式：笔记里每个 python 代码块，按 pyTokens 给每个词套上颜色（class 是 onl-py-k、onl-py-f……，颜色在 styles.css）；代码块里每一行加 class onl-py-line
+//   什么时候重新涂：笔记改了，或者滚动了（只涂屏幕上看得见的代码块）
+//   还没写结尾 ``` 的代码块（正在写）：从开头一直到笔记最后都算这个代码块，照样涂
+//   写在引用、callout 里的代码块（每行前面有 > ）：去掉每行前面的 > 再分类
+function pyColorExtension() {
+  return OnlViewPlugin.fromClass(class {
+    constructor(view) { this.decorations = pyColorDecos(view); }
+    update(u) { if (u.docChanged || u.viewportChanged) this.decorations = pyColorDecos(u.view); }
+  }, { decorations: (v) => v.decorations });
+}
+
+// 一篇笔记里的 python 代码块：[[第一行代码的行号, 最后一行代码的行号]]（行号从 1 数，不含围栏行）；同一篇没改过就用上次算的
+const pyBlockCache = new WeakMap();
+function pyBlocks(doc) {
+  if (pyBlockCache.has(doc)) return pyBlockCache.get(doc);
+  const blocks = [];
+  let open = null;
+  for (let ln = 1; ln <= doc.lines; ln++) {
+    const f = codeFence(doc.line(ln).text);
+    if (!f) continue;
+    if (!open) open = { start: ln, mark: f.mark, len: f.len, py: PY_LANG.test(f.info) };
+    else if (f.mark === open.mark && f.len >= open.len && !f.info) { if (open.py) blocks.push([open.start + 1, ln - 1]); open = null; }
+  }
+  if (open && open.py) blocks.push([open.start + 1, doc.lines]);
+  pyBlockCache.set(doc, blocks);
+  return blocks;
+}
+
+function pyColorDecos(view) {
+  const doc = view.state.doc, decos = [];
+  const lineMark = Decoration.line({ class: 'onl-py-line' });
+  const marks = {};
+  for (const [a, b] of pyBlocks(doc)) {
+    if (a > b) continue;
+    const from = doc.line(a).from, to = doc.line(b).to;
+    if (!view.visibleRanges.some((r) => r.from <= to && r.to >= from)) continue;
+    // 每一行去掉前面的 > 以后连起来；记下每一行在连起来的文字里从哪开始、在笔记里从哪开始
+    const lines = [];
+    let text = '';
+    for (let ln = a; ln <= b; ln++) {
+      const line = doc.line(ln), pre = /^(?:\s*>\s?)*/.exec(line.text)[0].length;
+      lines.push({ at: text.length, len: line.length - pre, pos: line.from + pre });
+      text += line.text.slice(pre) + '\n';
+      decos.push(lineMark.range(line.from));
+    }
+    // 一个词可能跨好几行（三个引号的字符串）：一行一段地套
+    let li = 0;
+    for (const [s0, e0, c] of pyTokens(text)) {
+      const mark = marks[c] || (marks[c] = Decoration.mark({ class: 'onl-py-' + c }));
+      while (li < lines.length - 1 && lines[li + 1].at <= s0) li++;
+      for (let j = li; j < lines.length && lines[j].at < e0; j++) {
+        const L = lines[j], s = Math.max(s0, L.at), e = Math.min(e0, L.at + L.len);
+        if (e > s) decos.push(mark.range(L.pos + s - L.at, L.pos + e - L.at));
+      }
+    }
+  }
+  return Decoration.set(decos, true);
+}
+
+// 阅读模式：每个 python 代码块（<pre><code class="language-python">）里的字，按 pyTokens 重新分好颜色
+// 例：def f(x): → <span class="onl-py-k">def</span> <span class="onl-py-f">f</span>(<span class="onl-py-o">x</span>):
+function pyColorPost(el) {
+  el.querySelectorAll('pre > code').forEach((code) => {
+    const m = /\blanguage-(\S+)/.exec(code.className);
+    if (!m || !PY_LANG.test(m[1])) return;
+    const text = code.textContent;
+    code.empty();
+    let last = 0;
+    for (const [a, b, c] of pyTokens(text)) {
+      if (a > last) code.appendText(text.slice(last, a));
+      code.createSpan({ cls: 'onl-py-' + c, text: text.slice(a, b) });
+      last = b;
+    }
+    if (last < text.length) code.appendText(text.slice(last));
+    code.addClass('onl-py-code');
+  });
 }
