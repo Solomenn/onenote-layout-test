@@ -1,0 +1,62 @@
+Obsidian 1.16.2，插件 1.45.0
+对  1. 没调过大小的便笺开出来是 304×311：[{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":true}]
+{
+ "减弱动画": true,
+ "主": true,
+ "keymap": {
+  "constructor": "class o{constructor(){this.windowScopes=new WeakMap;this.modifiers=\"\";this.rootScope=new qe,window.addEventListener(\"keydown\",this.onKeyEvent.bind(this),!0),window.addEventListener(\"focusin\",this.onFocusIn.bind(this))}static init(){return o.global||(o.global=new o),o.global}getRootScope(){return this.rootScope}getActiveScope(){return this.getWindowStack(activeWindow).scope}getWindowStack(t){let e=this.windowScopes.get(t);return e||(e={scope:this.rootScope,prevScopes:[]},this.windowScopes.set(t,e)),e}registerWindow(t){let e=this.onKeyEvent.bind(this),i=this.onFocusIn.bind(this);return t.addEventListener(\"keydown\",e,!0),t.addEventListener(\"focusin\",i),()=>{t.removeEventListener(\"keydown\",e,!0),t.removeEventListener(\"focusin\",i)}}setWindowBaseScope(t,e){let i=this.getWindowStack(t);i.scope=e}pushScope(t){let e=activeWindow,i=this.getWindowStack(e);i.scope!==t&&(i.prevScopes.push(i.scope),i.",
+  "getRootScope": "getRootScope(){return this.rootScope}",
+  "getActiveScope": "getActiveScope(){return this.getWindowStack(activeWindow).scope}",
+  "getWindowStack": "getWindowStack(t){let e=this.windowScopes.get(t);return e||(e={scope:this.rootScope,prevScopes:[]},this.windowScopes.set(t,e)),e}",
+  "registerWindow": "registerWindow(t){let e=this.onKeyEvent.bind(this),i=this.onFocusIn.bind(this);return t.addEventListener(\"keydown\",e,!0),t.addEventListener(\"focusin\",i),()=>{t.removeEventListener(\"keydown\",e,!0),t.removeEventListener(\"focusin\",i)}}",
+  "setWindowBaseScope": "setWindowBaseScope(t,e){let i=this.getWindowStack(t);i.scope=e}",
+  "pushScope": "pushScope(t){let e=activeWindow,i=this.getWindowStack(e);i.scope!==t&&(i.prevScopes.push(i.scope),i.scope=t,t.win=e)}",
+  "popScope": "popScope(t){if(t===this.rootScope)return;let e=t.win;if(!e)return;let i=this.getWindowStack(e);i.scope===t?i.scope=i.prevScopes.pop()||this.rootScope:i.prevScopes.remove(t),t.win=null}",
+  "onKeyEvent": "onKeyEvent(t){this.updateModifiers(t);let e=activeWindow,r=this.getWindowStack(e).scope;if(!r)return;let n=_w(t);if(o.isModifierKey(n))return;let a=ene(t);t.which===54&&t.key==\"^\"&&t.code===\"KeyI\"&&(a=\"KeyI\");let s={modifiers:this.modifiers,key:n,vkey:a};if(r.handleKey(t,s)===!1)return t.preventDefault(),t.stopPropagation(),!1}",
+  "onFocusIn": "onFocusIn(t){let e=this.getWindowStack(activeWindow),i=e.scope;if(!i||!i.tabFocusContainerEl)return;let r=i.tabFocusContainerEl,n=t.targetNode;n!==activeDocument.body&&n instanceof Element&&!r.contains(n)&&setTimeout(()=>{if(e.scope===i&&!Ec(r,{preventScroll:!0})){let a=activeDocument.activeElement;a instanceof HTMLElement&&a.blur()}},0)}",
+  "updateModifiers": "updateModifiers(t){this.modifiers=o.getModifiers(t)}",
+  "matchModifiers": "matchModifiers(t){return this.modifiers===t}",
+  "hasModifier": "hasModifier(t){return o.decompileModifiers(this.modifiers).includes(t)}"
+ },
+ "viewScope": {
+  "n": 0,
+  "p": true,
+  "k": []
+ },
+ "appScope": {
+  "constructor": "class{constructor(t){this.tabFocusContainerEl=null;this.win=null;this.keys=[],this.parent=t}register(t,e,i){let r=t?Z.compileModifiers(t):null,n={scope:this,modifiers:r,key:e,func:i};return this.keys.push(n),n}unregister(t){this.keys.remove(t)}setTabFocusContainerEl(t){this.tabFocusContainerEl=t}handleKey(t,e){for(let i of this.keys){if(!Z.isMatch(i,e))continue;let r=i.func(t,e);if(r!==void 0||i.key!==null||i.modifiers!==null)return r}if(this.parent)return this.parent.handleKey(t,e)}}",
+  "register": "register(t,e,i){let r=t?Z.compileModifiers(t):null,n={scope:this,modifiers:r,key:e,func:i};return this.keys.push(n),n}",
+  "unregister": "unregister(t){this.keys.remove(t)}",
+  "setTabFocusContainerEl": "setTabFocusContainerEl(t){this.tabFocusContainerEl=t}",
+  "handleKey": "handleKey(t,e){for(let i of this.keys){if(!Z.isMatch(i,e))continue;let r=i.func(t,e);if(r!==void 0||i.key!==null||i.modifiers!==null)return r}if(this.parent)return this.parent.handleKey(t,e)}"
+ },
+ "top": false,
+ "appkeys": [
+  [
+   null,
+   null,
+   "function () { [native code] }"
+  ]
+ ],
+ "T": [
+  [
+   {
+    "modifiers": [
+     "Mod"
+    ],
+    "key": "T"
+   }
+  ],
+  [
+   {
+    "modifiers": [
+     "Mod"
+    ],
+    "key": "W"
+   }
+  ]
+ ]
+}
+对  没有报错：[]
+
+2/2 项对
