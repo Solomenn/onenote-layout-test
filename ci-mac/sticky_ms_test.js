@@ -49,7 +49,8 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   check('1. 没调过大小的便笺开出来是 304×311', h[0] && h[0].w === 304 && h[0].h === 311, h);
   shot('1-刚开');
   // 测试机的系统设置是"减弱动态效果"，动画全没有 → 让便笺窗口当作没开这一项（连着调试协议才有效，所以这条连接一直不断）
-  for (const p of (await (await fetch('http://127.0.0.1:9222/json')).json()).filter((x) => x.type === 'page')) {
+  for (const p of (await (await fetch('http://127.0.0.1:9222/json')).json()).filter((x) => x.type === 'page' && x.id !== page.id)) {
+    log('接上：' + p.title + ' ' + p.url.slice(0, 40));
     const w2 = new WebSocket(p.webSocketDebuggerUrl); await new Promise((r) => w2.on('open', r));
     w2.send(JSON.stringify({ id: 1, method: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] } }));
   }
@@ -57,26 +58,26 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   log('便笺窗口里"减弱动态效果"：' + (await run(`return W('${A}').matchMedia('(prefers-reduced-motion: reduce)').matches`)));
   // 切到主窗口 → 上栏、底部按钮马上没有；鼠标移进便笺、移到最上面 → 还是没有
   hid('click', 200, 600); await sleep(600);
-  const look = (path) => run(`const w = W('${path}'), d = w.document, v = (s) => { const e = d.querySelector(s); return !!e && w.getComputedStyle(e).display !== 'none' && w.getComputedStyle(e).opacity !== '0'; }; return { 上栏: v('.onl-sticky-bar'), 底部: v('.onl-sticky-format') }`);
+  const look = (path) => run(`const w = W('${path}'), d = w.document, v = (s) => { const e = d.querySelector(s); return !!e && w.getComputedStyle(e).display !== 'none' && w.getComputedStyle(e).opacity !== '0'; }; return { 上栏: v('.onl-sticky-bar'), 底部: v('.onl-sticky-format'), hasFocus: d.hasFocus(), 窗口有焦点: w.electronWindow.isFocused(), 主窗口有焦点: electron.remote.getCurrentWindow().isFocused() }`);
   let l = await look(A); check('2. 不是当前窗口：上栏、底部按钮都没有', !l.上栏 && !l.底部, l);
   hid('move', 480, 300, 'wait', 0.3, 'move', 480, 66, 'wait', 0.8);
   l = await look(A); check('3. 鼠标移进来、移到最上面：还是没有', !l.上栏 && !l.底部, l); shot('3-不是当前窗口');
   // 点一下写字的地方 → 上栏 190 毫秒从 8 滑到 32，底部按钮出来
-  await run(`REC(W('${A}'), 2500); return 1`); hid('click', 480, 280); await sleep(2600);
+  await run(`REC(W('${A}'), 4500); return 1`); hid('click', 480, 280); await sleep(4600);
   let s = span((await rec(A)).filter((r) => r[1] > 0), 1); l = await look(A);
   check('4. 点一下：上栏从露出 8 滑到 32，190 毫秒左右；底部按钮出来', s && s.毫秒 >= 140 && s.毫秒 <= 230 && s.数[0] <= 16 && s.数[s.数.length - 1] === 32 && l.底部, s); shot('4-点了一下');
   // 不是当前窗口时按住最上面拖
   hid('click', 200, 600); await sleep(500); hid('drag', 480, 70, 470, 110); await sleep(600);
   h = await run(`return HERE()`); check('5. 不是当前窗口时按住最上面直接拖得动', Math.abs(h[0].x - 320) <= 3 && Math.abs(h[0].y - 100) <= 3, h);
   // 菜单
-  await run(`REC(W('${A}'), 1500); return 1`); await click(A, '.onl-sticky-btn.is-more'); await sleep(1500);
+  await run(`REC(W('${A}'), 4500); return 1`); await click(A, '.onl-sticky-btn.is-more'); await sleep(4300);
   s = span(await rec(A), 2); check('6. ⋯ 菜单 170 毫秒左右滑出', s && s.毫秒 >= 120 && s.毫秒 <= 220, s); shot('6-菜单');
   let m = await run(`const w = W('${A}'); const e = w.document.querySelector('.onl-sticky-menu'); return { 高: e.offsetHeight, 全高: e.scrollHeight, 窗口高: w.innerHeight, 项: [...e.querySelectorAll('.onl-sticky-item')].map((x) => x.textContent) }`);
   check('7. 菜单整块放得下，有便笺列表、删除笔记', m.全高 <= m.高 + 1 && m.项.includes('便笺列表') && m.项.includes('删除笔记'), m);
-  await run(`REC(W('${A}'), 1500); return 1`); hid('key', 'esc', '-'); await sleep(1500);
+  await run(`REC(W('${A}'), 4500); return 1`); hid('key', 'esc', '-'); await sleep(4600);
   const r8 = await rec(A); s = span(r8, 2); const s8 = span(r8, 1); check('8. 按 Esc：菜单 170 毫秒左右收回，上栏同时重新滑下来', s && s.毫秒 >= 120 && s.毫秒 <= 240 && s8 && s8.数.includes(32), { 菜单: s, 上栏: s8 });
   // 点绿色：颜色马上变，停一会儿再收
-  await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await run(`REC(W('${A}'), 1500); return 1`); await click(A, '.onl-sticky-color', 1); await sleep(1500);
+  await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await run(`REC(W('${A}'), 4500); return 1`); await click(A, '.onl-sticky-color', 1); await sleep(4300);
   const r9 = await rec(A), i9 = r9.findIndex((r, i) => i && r[2] !== r9[i - 1][2]);
   m = await run(`return { 色: P.settings.stickyColors['${A}'], 纸: W('${A}').document.body.style.getPropertyValue('--onl-paper'), 菜单: !!W('${A}').document.querySelector('.onl-sticky-menu') }`);
   check('9. 点绿色：换成绿色，停 0.33 秒后菜单收回', m.色 === 1 && m.纸 === '#E4F9E0' && !m.菜单, { ...m, 开始收的时刻: i9 > 0 ? r9[i9][0] : null }); shot('9-绿色');
@@ -113,10 +114,10 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   // 便笺列表
   await click(A, '.cm-content'); await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await click(A, '.onl-sticky-item', 0); await sleep(2500);
   m = await run(`const w = LIST(); if (!w) return null; const b = w.electronWindow.getBounds(); return { 大小: [b.width, b.height], 位置: [b.x, b.y], 卡片: [...w.document.querySelectorAll('.onl-slist-card')].map((c) => [c.querySelector('.onl-slist-text').innerText.slice(0, 20), c.classList.contains('is-open'), c.offsetHeight]) }`);
-  check('18. 便笺列表 320×611，列着两张，最近改过的在前，开着的有折角', m && m.大小[0] === 320 && m.卡片.length === 2 && m.卡片[0][0].startsWith('周末') && !m.卡片[0][1] && m.卡片[1][1], m); shot('18-列表');
+  check('18. 便笺列表 320×611，列着两张，最近改过的在前，名字是第一行自动起的不写两遍，开着的有折角', m && m.卡片[0][0].trim() === '周末 买菜' && m.大小[0] === 320 && m.卡片.length === 2 && m.卡片[0][0].startsWith('周末') && !m.卡片[0][1] && m.卡片[1][1], m); shot('18-列表');
   await click('列表', '.onl-slist-card', 0, 'dbl'); await sleep(2500);
   h = await run(`return HERE().map((x) => x.path)`); check('19. 双击卡片打开那张便笺', h.includes(DIR + '周末 买菜.md'), h);
-  await click('列表', '.onl-slist-search input'); hid('type', 'map('); await sleep(700);
+  await click('列表', '.onl-slist-search input'); await click('列表', '.onl-slist-search input'); hid('type', 'map('); await sleep(700);
   m = await run(`const d = LIST().document; return { 卡片: d.querySelectorAll('.onl-slist-card').length, 黄: [...d.querySelectorAll('mark')].map((x) => x.textContent) }`);
   check('20. 搜 map( 只剩一张，搜到的字涂黄', m.卡片 === 1 && m.黄[0] === 'map(', m); shot('20-搜索');
   await click('列表', '.onl-slist-clear'); await sleep(400); await click('列表', '.onl-slist-card', 0, 'right'); await sleep(400); shot('21-卡片菜单');

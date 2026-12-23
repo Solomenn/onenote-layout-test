@@ -117,6 +117,7 @@ const DEFAULT_SETTINGS = {
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
   stickyNotes: {},     // 便笺列表里列哪些笔记：笔记路径 → true；一篇笔记开成过桌面便笺就记进来，笔记删了就去掉
   stickyNew: {},       // 点便笺的 + 新建、还没关过的便笺：笔记路径 → true；关掉时还是空的 → 删掉（见 stickyClosed），写了字 → 用第一行字起名
+  stickyAuto: {},      // 用第一行字自动起的名字：笔记路径 → 起的名字；名字还是它 → 便笺和便笺列表里不显示标题（第一行就是这几个字，不写两遍）；你自己改了名 → 显示
   stickyNoAsk: false,  // 删除便笺时还问不问"要删除这张便笺吗？"：你在那个框里勾了"不再询问"以后是 true
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
@@ -304,7 +305,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-open', () => this.updateStickyBars()));
     // 笔记改名、搬走 → 便笺的颜色、大小、置顶、停靠跟着新路径走；停靠着的便笺口上的名字也马上换
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew, this.settings.stickyAuto]) {
         if (map[oldPath] === undefined) continue;
         map[file.path] = map[oldPath];
         delete map[oldPath];
@@ -315,7 +316,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 笔记删了 → 忘掉它的便笺颜色、大小、置顶、停靠、右栏的标记；显示这篇笔记的便笺（它只有这一个标签页）一起关掉
     // 这时 leaf 上的文件可能已经清空，所以看窗口 body 上 updateStickyBars 记下的路径
     this.registerEvent(this.app.vault.on('delete', (file) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew, this.settings.stickyAuto]) {
         if (map[file.path] !== undefined) { delete map[file.path]; this.save(); }
       }
       (this._barWins || new Set()).forEach((win) => {
@@ -1169,9 +1170,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (!first) return;
       const dir = file.parent.path === '/' ? '' : file.parent.path + '/';
       const name = this.freeName(file.parent.path, first.slice(0, 30).trim(), '.md');
+      this.settings.stickyAuto[path] = name;
       await this.app.fileManager.renameFile(file, normalizePath(`${dir}${name}.md`));
     }, 800);
   }
+
+  // file 这篇笔记在便笺里要不要不显示标题：名字还是"未命名"，或者名字是用第一行字自动起的 → true
+  stickyUntitled(file) { return STICKY_UNNAMED.test(file.basename) || this.settings.stickyAuto[file.path] === file.basename; }
 
   // 笔记的原文 → 便笺列表里看的字：去掉最前面的属性（--- 夹着的几行）和 #、**、~~、<u>、[[ ]] 这些符号；图片去掉；"- "换成"• "
   stickyPlain(text) {
@@ -1517,7 +1522,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (path && !this.settings.stickyNotes[path]) { this.settings.stickyNotes[path] = true; this.save(); }
       // 还没起名字的便笺不显示标题：真的 Windows 便笺没有标题
       const file = this.app.vault.getAbstractFileByPath(path);
-      if (file && STICKY_UNNAMED.test(file.basename)) body.dataset.onlUnnamed = '1'; else delete body.dataset.onlUnnamed;
+      if (file && this.stickyUntitled(file)) body.dataset.onlUnnamed = '1'; else delete body.dataset.onlUnnamed;
       this.paintStickyActive(win, win.document.hasFocus());
       if (win.onlPaintFormat) win.onlPaintFormat();
       this.applyDock(win, path);
@@ -7664,7 +7669,7 @@ class StickyListView extends ItemView {
     const items = [];
     for (const file of p.stickyFiles()) {
       const body = p.stickyPlain(await this.app.vault.cachedRead(file));
-      const title = STICKY_UNNAMED.test(file.basename) ? '' : file.basename;
+      const title = p.stickyUntitled(file) ? '' : file.basename;
       if (q && !(title + '\n' + body).toLowerCase().includes(q)) continue;
       items.push({ file, title, body });
     }
