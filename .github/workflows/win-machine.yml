@@ -1,0 +1,28 @@
+name: win-machine
+# Windows 测试机：只排一次队，装好微软便笺以后一直开着
+#   每隔 5 秒拉一次仓库：有 queue-win/甲.py，而 results-win/甲/done 还不存在 → 跑它 → 把 results-win/甲/ 推回仓库
+#   便笺不关，下一个脚本接着上一个脚本留下的样子继续操作
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  machine:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 装微软便笺和截图、点击用的 Python 包
+        shell: pwsh
+        run: |
+          winget install --id 9NBLGGH4QGHW --source msstore --accept-package-agreements --accept-source-agreements --silent | Select-Object -Last 2
+          (Get-AppxPackage -Name Microsoft.MicrosoftStickyNotes).Version
+          python -m pip install -q mss numpy pillow uiautomation
+      - name: 等脚本、跑、推回结果
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
+        run: bash ci-win/win_machine.sh
