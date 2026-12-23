@@ -1,0 +1,33 @@
+D:\a\onenote-layout-test\onenote-layout-test\queue-win\b6.py:6: DeprecationWarning: mss.mss is deprecated and will be removed in a future release; use mss.MSS instead
+  with mss.mss() as s: return '#%02X%02X%02X' % s.grab(dict(left=int(x), top=int(y), width=1, height=1)).pixel(0, 0)
+录像 悬停2-加号：共抓 127 帧，画面有变化的 10 帧，时刻 [-41, 152, 521, 1049, 1546, 2058, 2186, 2218, 2250, 2267]
+   提示文字： New note (626, 26, 696, 56)
+录像 悬停2-加粗：共抓 129 帧，画面有变化的 14 帧，时刻 [-78, 99, 148, 628, 995, 1027, 1059, 1091, 1123, 1155, 2180, 2212, 2243, 2261]
+   提示文字： Bold (644, 303, 686, 333)
+黄 纸 #FFF7D1 上栏 #FFF2AB 工具栏 #FFF7D1 分隔线 ['#FFF7D1', '#FFF7D1', '#EDE6C2', '#FFF7D1', '#FFF7D1']
+   不是当前窗口时顶上 ['#FFF7D1', '#FFF7D1', '#FFF7D1', '#FFF7D1', '#FFF7D1']
+绿 纸 #E4F9E0 上栏 #CBF1C4 工具栏 #E4F9E0 分隔线 ['#E4F9E0', '#E4F9E0', '#D4E7D0', '#E4F9E0', '#E4F9E0']
+   不是当前窗口时顶上 ['#E4F9E0', '#E4F9E0', '#E4F9E0', '#E4F9E0', '#E4F9E0']
+粉 纸 #FFE4F1 上栏 #FFCCE5 工具栏 #FFE4F1 分隔线 ['#FFE4F1', '#FFE4F1', '#EDD4E0', '#FFE4F1', '#FFE4F1']
+   不是当前窗口时顶上 ['#FFE4F1', '#FFE4F1', '#FFE4F1', '#FFE4F1', '#FFE4F1']
+紫 纸 #F2E6FF 上栏 #E7CFFF 工具栏 #F2E6FF 分隔线 ['#F2E6FF', '#F2E6FF', '#E1D6ED', '#F2E6FF', '#F2E6FF']
+   不是当前窗口时顶上 ['#F2E6FF', '#F2E6FF', '#F2E6FF', '#F2E6FF', '#F2E6FF']
+蓝 纸 #E2F1FF 上栏 #CDE9FF 工具栏 #E2F1FF 分隔线 ['#E2F1FF', '#E2F1FF', '#D2E0ED', '#E2F1FF', '#E2F1FF']
+   不是当前窗口时顶上 ['#E2F1FF', '#E2F1FF', '#E2F1FF', '#E2F1FF', '#E2F1FF']
+灰 纸 #F3F2F1 上栏 #E1DFDD 工具栏 #F3F2F1 分隔线 ['#F3F2F1', '#F3F2F1', '#E2E1E0', '#F3F2F1', '#F3F2F1']
+   不是当前窗口时顶上 ['#F3F2F1', '#F3F2F1', '#F3F2F1', '#F3F2F1', '#F3F2F1']
+深灰 纸 #696969 上栏 #494745 工具栏 #696969 分隔线 ['#696969', '#696969', '#747474', '#696969', '#696969']
+   不是当前窗口时顶上 ['#696969', '#696969', '#696969', '#696969', '#696969']
+拖到最小 (638, 60, 958, 380) 320 320
+[('New note', (646, 61, 678, 93)), ('Menu', (886, 61, 918, 93)), ('Close note', (918, 61, 950, 93)), ('Bold', (650, 338, 680, 368)), ('Italic', (692, 338, 722, 368)), ('Underline', (734, 338, 764, 368)), ('Strikethrough', (776, 338, 806, 368)), ('Toggle Bullets', (818, 338, 848, 368)), ('Add Image', (860, 338, 890, 368))]
+[('New note', (646, 61, 678, 93)), ('Menu', (806, 61, 838, 93)), ('Close note', (838, 61, 870, 93)), ('Vertical Small Decrease', (854, 93, 870, 109)), ('Vertical Large Decrease', (854, 109, 870, 110)), ('Vertical Large Increase', (854, 264, 870, 336)), ('Vertical Small Increase', (854, 336, 870, 352))]
+没点过直接拖顶上： (638, 60, 958, 380) → (638, 60, 958, 380)
+双击上栏： (-8, -8, 1032, 728)
+Ctrl+D
+['Delete', 'Keep']
+录像 确认删除：共抓 58 帧，画面有变化的 17 帧，时刻 [-58, 132, 169, 211, 259, 306, 354, 388, 417, 452, 495, 526, 558, 590, 622, 653, 672]
+    (324, 60, 644, 380) ''
+    (10, 60, 330, 380) 'First line\rsecond line'
+    (10, 390, 330, 710) 'new one'
+    (680, 40, 1016, 660) 【便笺列表】
+现在的当前窗口 (324, 60, 644, 380) Sticky Notes
