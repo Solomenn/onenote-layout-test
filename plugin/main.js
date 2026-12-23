@@ -4375,17 +4375,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const blankGone = !wasOpen && eh && items.some((it) => eh === it || eh.path.startsWith(it.path + '/'));
     // 先换一页开着；没有别的页能换 → blank 是删完要显示空白页的那个文件夹
     const blank = wasOpen ? await this.nextAfterRemove(items, active) : blankGone ? await this.nextAfterRemove(items, eh) : null;
+    // 删的是正开着的页、又没有别的页能换（blank）→ 先把正文那个窗口换成空标签页，再删
+    //   不先换：Obsidian 发现开着的文件被删，会关掉这个窗口、另开一个空标签页，插件记着的还是关掉的那个窗口，空白页盖不上去
+    if (blank && wasOpen) {
+      const leaf = this.pairValid() ? this.pair.noteLeaf : this.mainLeaf();
+      if (leaf) await leaf.setViewState({ type: 'empty' });
+    }
     for (const it of items) await this.app.fileManager.trashFile(it);
     // 放进系统废纸篓时，Obsidian 要过一会儿才发现文件没了 → 等到库里找不到这些文件（最多 3 秒），再刷新、盖空白页
     //   不等：右栏还列着刚删的页，删掉子文件夹里最后一页时也不会盖上空白页
     for (let i = 0; i < 30 && items.some((it) => this.app.vault.getAbstractFileByPath(it.path)); i++) await new Promise((r) => setTimeout(r, 100));
-    // 删的是正开着的页、又没有别的页能换（blank）→ Obsidian 过一会儿会把正文那个窗口换成空标签页：等它换完（最多 1 秒）再盖空白页
-    //   不等：先盖上的空白页跟着原来的窗口一起没了，正文成了 Obsidian 的空标签页
-    if (blank) {
-      const leaf = this.pairValid() ? this.pair.noteLeaf : this.mainLeaf();
-      const gone = (f) => !!f && items.some((it) => f === it || f.path.startsWith(it.path + '/'));
-      for (let i = 0; i < 20 && leaf && leaf.view && gone(leaf.view.file); i++) await new Promise((r) => setTimeout(r, 50));
-    }
     this.refresh();
     // 删的是正开着的、又没有别的页能换 → 正文是空白页
     if (blank) await this.openHolder(blank);
