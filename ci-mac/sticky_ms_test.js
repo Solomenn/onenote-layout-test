@@ -48,6 +48,13 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   let h = await run(`return HERE()`);
   check('1. 没调过大小的便笺开出来是 304×311', h[0] && h[0].w === 304 && h[0].h === 311, h);
   shot('1-刚开');
+  // 测试机的系统设置是"减弱动态效果"，动画全没有 → 让便笺窗口当作没开这一项（连着调试协议才有效，所以这条连接一直不断）
+  for (const p of (await (await fetch('http://127.0.0.1:9222/json')).json()).filter((x) => x.type === 'page')) {
+    const w2 = new WebSocket(p.webSocketDebuggerUrl); await new Promise((r) => w2.on('open', r));
+    w2.send(JSON.stringify({ id: 1, method: 'Emulation.setEmulatedMedia', params: { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] } }));
+  }
+  await sleep(500);
+  log('便笺窗口里"减弱动态效果"：' + (await run(`return W('${A}').matchMedia('(prefers-reduced-motion: reduce)').matches`)));
   // 切到主窗口 → 上栏、底部按钮马上没有；鼠标移进便笺、移到最上面 → 还是没有
   hid('click', 200, 600); await sleep(600);
   const look = (path) => run(`const w = W('${path}'), d = w.document, v = (s) => { const e = d.querySelector(s); return !!e && w.getComputedStyle(e).display !== 'none' && w.getComputedStyle(e).opacity !== '0'; }; return { 上栏: v('.onl-sticky-bar'), 底部: v('.onl-sticky-format') }`);

@@ -17,7 +17,7 @@
 const {
   Plugin, ItemView, FileView, Menu, Modal, FuzzySuggestModal, EditorSuggest, Notice, Setting, PluginSettingTab,
   TFolder, TFile, MarkdownView, Platform, setIcon, moment, normalizePath, requestUrl,
-  loadPdfJs, setTooltip,
+  loadPdfJs, setTooltip, Scope,
 } = require('obsidian');
 
 const NAV_VIEW = 'onenote-nav';
@@ -1070,21 +1070,38 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 便笺里的快捷键，照真的 Windows 便笺（它的 Ctrl 在 Mac 上换成 ⌘）：
   //   ⌘N 新建　⌘W 关闭　⌘D 删除　⌘B 加粗　⌘I 斜体　⌘U 下划线　⌘T 删除线　⇧⌘L 项目符号　Esc 收起菜单
   //   便笺列表里只有 ⌘N、⌘W
+  // 怎么接到按键：Obsidian 自己的快捷键（例 ⌘T 新标签页）比网页里别的监听先跑，所以挂在这个视图的 scope 上（Obsidian 先问它，再问自己的快捷键）；
+  //   便笺里的焦点不在笔记上时 scope 收不到，再在窗口上听一次（已经处理过的 defaultPrevented 是 true，不做第二次）
   setupStickyKeys(win) {
-    this.registerDomEvent(win, 'keydown', (e) => {
-      const body = win.document.body, list = body.dataset.onlList === '1';
-      if (!list && !body.hasClass('onl-sticky')) return;
-      const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-      if (e.key === 'Escape' && win.onlCloseMenu) { stop(); win.onlCloseMenu(); return; }
-      if (!(Platform.isMacOS ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.altKey) return;
+    this.registerDomEvent(win, 'keydown', (e) => { if (!e.defaultPrevented) this.stickyKey(win, e); }, true);
+  }
+  // 给视图 view 的 scope 挂上便笺的快捷键，一个视图只挂一次；视图后来搬回主窗口 → stickyKey 看窗口不是便笺，什么都不做
+  hookStickyKeys(view) {
+    if (view.onlKeysHooked) return;
+    view.onlKeysHooked = true;
+    const scope = view.scope || (view.scope = new Scope(this.app.scope));
+    const h = scope.register(null, null, (e) => (e.type === 'keydown' && this.stickyKey(view.containerEl.win, e) ? false : undefined));
+    this.register(() => { scope.unregister(h); view.onlKeysHooked = false; });
+  }
+  // 便笺窗口 win 里按了键 e：是上面那几个快捷键 → 做那件事，返回 true；不是 → 返回 false
+  stickyKey(win, e) {
+    if (!win || win === window || win.closed) return false;
+    const body = win.document.body, list = body.dataset.onlList === '1';
+    if (!list && !body.hasClass('onl-sticky')) return false;
+    let act = null;
+    if (e.key === 'Escape') act = win.onlCloseMenu;
+    else if ((Platform.isMacOS ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey) {
       const k = e.code.replace(/^Key/, '');
-      if (!e.shiftKey && k === 'N') { stop(); this.newStickyNote(win); return; }
-      if (!e.shiftKey && k === 'W') { stop(); win.electronWindow.close(); return; }
-      if (list) return;
-      if (!e.shiftKey && k === 'D') { stop(); this.askDeleteSticky(win, this.stickyPath(win)); return; }
       const kind = e.shiftKey ? { L: 'bullet' }[k] : { B: 'bold', I: 'italic', U: 'underline', T: 'strikethrough' }[k];
-      if (kind) { stop(); this.stickyFormat(win, kind); }
-    }, true);
+      if (!e.shiftKey && k === 'N') act = () => this.newStickyNote(win);
+      else if (!e.shiftKey && k === 'W') act = () => win.electronWindow.close();
+      else if (!list && !e.shiftKey && k === 'D') act = () => this.askDeleteSticky(win, this.stickyPath(win));
+      else if (!list && kind) act = () => this.stickyFormat(win, kind);
+    }
+    if (!act) return false;
+    e.preventDefault(); e.stopImmediatePropagation();
+    act();
+    return true;
   }
 
   // 删除便笺（菜单里的"删除笔记"、⌘D、便笺列表的右键菜单）：在 win 这个窗口里盖一个框问"要删除这张便笺吗？"（照真的 Windows 便笺）
@@ -1496,6 +1513,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const path = this.stickyPath(win);
       body.dataset.onlStickyPath = path;
       win.onlStickyPath = path;
+      this.hookStickyKeys(leaves[0].view);
       if (path && !this.settings.stickyNotes[path]) { this.settings.stickyNotes[path] = true; this.save(); }
       // 还没起名字的便笺不显示标题：真的 Windows 便笺没有标题
       const file = this.app.vault.getAbstractFileByPath(path);
@@ -7605,7 +7623,7 @@ function clampOutlinePos(pos, w = 280) {
 //   鼠标移到卡片上 → 底色变深一点，时间换成"…"；点"…"或右键 → 打开便笺 / 关闭便笺、删除便笺；双击 → 打开便笺
 //   搜索框里打字 → 只留有这几个字的卡片，搜到的字涂黄
 class StickyListView extends ItemView {
-  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.query = ''; }
+  constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.query = ''; plugin.hookStickyKeys(this); }
   getViewType() { return STICKY_LIST_VIEW; }
   getDisplayText() { return '便笺列表'; }
   getIcon() { return 'sticky-note'; }
