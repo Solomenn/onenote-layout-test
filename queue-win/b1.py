@@ -1,0 +1,25 @@
+from sn import *
+L = [w for w in wins() if find(w, 'Notes List Page')][0]; N = notes()[0]
+r = rect(N); B = (r[0], r[1]-10, r[2], r[3]+10); print('便笺窗口', r, '录的范围', B)
+lx, ly = 430, 640   # 便笺列表窗口底部的空白
+click(lx, ly); time.sleep(1.5); shot('00-不是当前窗口', B)
+record('01-不是当前窗口时鼠标移进来', B, lambda: move(840, 230), 1.5)
+record('02-不是当前窗口时鼠标移到最上面', B, lambda: move(840, 56), 1.5)
+move(lx, ly); time.sleep(.5)
+record('03-点一下写字区', B, lambda: click(840, 230), 1.5)
+dump('是当前窗口时')
+record('04-切到别的窗口', B, lambda: click(lx, ly), 1.5)
+click(840, 230); time.sleep(1)
+t = rect(N); y = t[1] + 17
+record('05-鼠标移到加号', B, lambda: move(t[0]+24, y), 2.5)
+record('06-鼠标移到更多', B, lambda: move(t[2]-56, y), 2.5)
+record('07-鼠标移到关闭', B, lambda: move(t[2]-24, y), 2.5)
+record('08-按住更多', B, lambda: (move(t[2]-56, y), time.sleep(.3), down()), 1)
+move(840, 230); up(); time.sleep(.5)
+move(840, 230); time.sleep(1)
+record('09-点更多开菜单', B, lambda: click(t[2]-56, y), 1.5)
+dump('菜单开着'); shot('10-菜单')
+record('11-点菜单外面', B, lambda: click(840, 330), 1.5)
+click(t[2]-56, y); time.sleep(1.2)
+record('12-菜单按Esc', B, lambda: key(0x1B), 1.5)
+click(t[2]-56, y); time.sleep(1.2); shot('13-再开菜单')
