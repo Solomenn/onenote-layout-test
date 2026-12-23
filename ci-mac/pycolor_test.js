@@ -35,7 +35,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await run(`await app.vault.modify(app.vault.getAbstractFileByPath('笔记本/测试笔记本/代码/代码.md'), ${JSON.stringify(md)}); return 1`);
   await run(`await app.workspace.getLeaf().openFile(app.vault.getAbstractFileByPath('笔记本/测试笔记本/代码/代码.md')); return 1`);
   await sleep(2500);
-  const setMode = (mode) => run(`const v = app.workspace.getActiveViewOfType(require('obsidian').MarkdownView); const st = v.getState(); st.mode = ${JSON.stringify(mode)}; st.source = false; await v.setState(st, {}); return 1`);
+  const setMode = (mode) => run(`const v = app.workspace.activeLeaf.view; const st = v.getState(); st.mode = ${JSON.stringify(mode)}; st.source = false; await v.setState(st, {}); return 1`);
 
   // 浏览器里一个元素下面每个字显示出来的颜色：返回 [[这个字, 颜色]]（颜色是 rgb(…) 文字）
   const COLORS = `{ 'rgb(129, 1, 193)': 'k', 'rgb(0, 80, 194)': 'f', 'rgb(184, 80, 4)': 'o', 'rgb(0, 128, 127)': 'n', 'rgb(21, 24, 31)': '-' }`;
@@ -72,7 +72,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 2. 阅读模式：每个代码块整块比
   await run(`app.commands.executeCommandById('markdown:toggle-preview'); return 1`);
   await sleep(2500);
-  log('现在是：' + (await run(`return app.workspace.getActiveViewOfType(require('obsidian').MarkdownView).getMode()`)));
+  log('现在是：' + (await run(`return app.workspace.activeLeaf.view.getMode()`)));
   shot('2-阅读模式');
   const rdBlocks = await run(`const C = ${COLORS}; return [...document.querySelectorAll('.workspace-leaf.mod-active .markdown-reading-view pre > code')].map((code) => {
     const got = []; const w = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);

@@ -13392,21 +13392,36 @@ function pyColorDecos(view) {
   return Decoration.set(decos, true);
 }
 
-// 阅读模式：每个 python 代码块（<pre><code class="language-python">）里的字，按 pyTokens 重新分好颜色
+// 阅读模式：每个 python 代码块（<pre><code class="language-python">）里的字，按 pyTokens 重新分好颜色（pyColorCode）
+//   Obsidian 在这之后还会用它自带的高亮把代码块重写一遍（里面变成 class 是 token 的 span）→ 盯着这个代码块（MutationObserver），
+//   看到里面又有 token 的 span 就再分一次
 // 例：def f(x): → <span class="onl-py-k">def</span> <span class="onl-py-f">f</span>(<span class="onl-py-o">x</span>):
 function pyColorPost(el) {
   el.querySelectorAll('pre > code').forEach((code) => {
     const m = /\blanguage-(\S+)/.exec(code.className);
-    if (!m || !PY_LANG.test(m[1])) return;
-    const text = code.textContent;
-    code.empty();
-    let last = 0;
-    for (const [a, b, c] of pyTokens(text)) {
-      if (a > last) code.appendText(text.slice(last, a));
-      code.createSpan({ cls: 'onl-py-' + c, text: text.slice(a, b) });
-      last = b;
-    }
-    if (last < text.length) code.appendText(text.slice(last));
-    code.addClass('onl-py-code');
+    if (!m || !PY_LANG.test(m[1]) || code._onlPyWatch) return;
+    pyColorCode(code);
+    const watch = new MutationObserver(() => {
+      if (!code.querySelector('.token')) return;
+      watch.disconnect();
+      pyColorCode(code);
+      watch.observe(code, { childList: true, subtree: true });
+    });
+    watch.observe(code, { childList: true, subtree: true });
+    code._onlPyWatch = watch;
   });
+}
+
+// 把代码块 code 里的字清空，按 pyTokens 一段一段放回去：要上色的词放进 <span class="onl-py-k"> 这种 span，别的照原样放文字
+function pyColorCode(code) {
+  const text = code.textContent;
+  code.empty();
+  let last = 0;
+  for (const [a, b, c] of pyTokens(text)) {
+    if (a > last) code.appendText(text.slice(last, a));
+    code.createSpan({ cls: 'onl-py-' + c, text: text.slice(a, b) });
+    last = b;
+  }
+  if (last < text.length) code.appendText(text.slice(last));
+  code.addClass('onl-py-code');
 }

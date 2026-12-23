@@ -41,7 +41,7 @@ const log = (s) => { lines.push(s); console.log(s); };
 
   await run(`await app.workspace.getLeaf().openFile(app.vault.getAbstractFileByPath('笔记本/测试笔记本/代码/代码.md')); return 1`);
   await sleep(2500);
-  await run(`const v = app.workspace.getActiveViewOfType(require('obsidian').MarkdownView); const st = v.getState(); st.mode = 'source'; st.source = false; await v.setState(st, {}); return 1`);
+  await run(`const v = app.workspace.activeLeaf.view; const st = v.getState(); st.mode = 'source'; st.source = false; await v.setState(st, {}); return 1`);
   await sleep(1000);
 
   // 1. 空行上执行"插入代码块" → ```python、空行、```，光标在中间那行
