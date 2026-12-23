@@ -2,7 +2,7 @@
 //   开一张便笺（笔记里有普通的字和一个代码块），在便笺窗口里量：
 //   1. 普通的字的第一个字，离纸左边多远（应该 12.6 左右）
 //   2. 代码第一个字和普通的字左边对齐（相差不超过 1 像素）
-//   3. 代码那一行的右边到纸的右边不超过 13 像素
+//   3. 普通的字、代码那一行的右边到纸的右边都不超过 13（便笺里不留滚动条的宽） 像素
 // 用法：node sticky_pad_test.js 输出文件夹；库由 sticky_pad_test.sh 建（和 quiet_test.sh 同一个库）
 const { execSync } = require('child_process');
 const fs = require('fs');
@@ -47,7 +47,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   execSync(`screencapture -x "${out}/便笺留白.png"`);
   check('1. 普通的字离纸左边 12.6 左右（真 Windows 便笺是 12）', m && m.字离纸左 >= 11 && m.字离纸左 <= 14.5, m);
   check('2. 代码第一个字和普通的字左边对齐（相差不超过 1）', m && m.代码离纸左 !== null && Math.abs(m.代码离纸左 - m.字离纸左) <= 1, m);
-  check('3. 代码那一行的右边到纸的右边不超过 13', m && m.代码行右离纸右 !== null && m.代码行右离纸右 <= 13, m);
+  check('3. 普通的字、代码那一行的右边到纸的右边都不超过 13（和左边一样 12.6 左右）', m && m.代码行右离纸右 !== null && m.代码行右离纸右 <= 13 && m.字行右离纸右 <= 13, { 字行右离纸右: m && m.字行右离纸右, 代码行右离纸右: m && m.代码行右离纸右 });
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);

@@ -332,6 +332,10 @@ body.onl-sticky.is-popout-window .inline-title { margin-bottom: 0; }
  *   不改：代码块自己左右各再缩进 16 左右，便笺本来就窄，两边空得太多 */
 body.onl-sticky.is-popout-window .markdown-source-view.mod-cm6 .cm-line.HyperMD-codeblock { padding-left: 0 !important; padding-right: 0 !important; }
 body.onl-sticky.is-popout-window .markdown-rendered pre { padding-left: 0 !important; padding-right: 0 !important; }
+/* 便笺里不显示竖滚动条（触控板、滚轮照样能滚）：Obsidian 的滚动条不管有没有在滚都占 15 左右的宽，字的右边就会比左边多空出这么多
+ *   真的 Windows 便笺平时也不显示滚动条 */
+body.onl-sticky.is-popout-window .cm-scroller::-webkit-scrollbar,
+body.onl-sticky.is-popout-window .markdown-preview-view::-webkit-scrollbar { width: 0 !important; display: none; }
 body.onl-sticky.is-popout-window .markdown-source-view.mod-cm6 .cm-content,
 body.onl-sticky.is-popout-window .markdown-preview-sizer { padding-top: 0; }
 body.onl-sticky.is-popout-window .workspace-tabs.mod-top > .workspace-tab-header-container,
