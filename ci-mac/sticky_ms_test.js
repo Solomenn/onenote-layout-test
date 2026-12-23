@@ -127,14 +127,14 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   await click('列表', '.onl-slist-clear'); await sleep(400); await click('列表', '.onl-slist-card', 0, 'right'); await sleep(400); shot('21-卡片菜单');
   m = await run(`return [...LIST().document.querySelectorAll('.onl-slist-item')].map((x) => x.textContent)`); check('21. 右键卡片：关闭便笺、删除便笺', Array.isArray(m) && m.join() === '关闭便笺,删除便笺', m);
   hid('key', 'esc', '-'); await sleep(300);
-  // 删除：先问；保留 → 不删；勾不再询问再删除 → 删掉，以后不问
-  const B = DIR + '周末 买菜.md';
-  await click(B, '.cm-content'); hid('key', 'd', 'cmd'); await sleep(500); shot('22-问要不要删');
-  await click(B, '.onl-sticky-ask-btn', 1); m = await run(`return { 框: !!W('${B}').document.querySelector('.onl-sticky-ask'), 在: !!app.vault.getAbstractFileByPath('${B}') }`);
-  check('22. ⌘D 先问，点"保留"不删', !m.框 && m.在, m);
-  await click(B, '.onl-sticky-btn.is-more'); await sleep(400); await click(B, '.onl-sticky-item.is-danger'); await sleep(400); await click(B, '.onl-sticky-ask-again'); await click(B, '.onl-sticky-ask-btn', 0); await sleep(2500);
-  m = await run(`return { 在: !!app.vault.getAbstractFileByPath('${B}'), 不再问: P.settings.stickyNoAsk, 窗口: HERE().map((x) => x.path), 卡片: LIST().document.querySelectorAll('.onl-slist-card').length }`);
-  check('23. 勾"不再询问"、点"删除"：便笺和笔记都没了，列表里也没了，以后不问', !m.在 && m.不再问 && m.窗口.length === 2 && m.卡片 === 1, m);
+  // 删除：不问，马上删；⌘D 和菜单里的"删除笔记"
+  const B = DIR + '周末 买菜.md', C = DIR + '算法面经题目.md';
+  const left = () => run(`return { 笔记: ['${B}', '${C}'].map((x) => !!app.vault.getAbstractFileByPath(x)), 窗口: HERE().map((x) => x.path), 卡片: LIST().document.querySelectorAll('.onl-slist-card').length }`);
+  await click(B, '.cm-content'); hid('key', 'd', 'cmd'); await sleep(2000); m = await left();
+  check('22. ⌘D：不问，便笺窗口、笔记、列表里的卡片马上都没了', !m.笔记[0] && !m.窗口.includes(B) && m.卡片 === 1, m);
+  await run(`P.openDesktopCard(app.vault.getAbstractFileByPath('${C}'), 20, 300); return 1`); await sleep(2500);
+  await click(C, '.onl-sticky-btn.is-more'); await sleep(400); await click(C, '.onl-sticky-item.is-danger'); await sleep(2000); m = await left();
+  check('23. 菜单里"删除笔记"：一样马上删', !m.笔记[1] && !m.窗口.includes(C) && m.卡片 === 1, m);
   // 很长的便笺滚动：右边细线出来，停下 2.5 秒后没有
   await run(`P.leavesOfWindow(W('${A}'))[0].view.editor.setValue(Array.from({ length: 80 }, (_, i) => '第' + i + '行').join('\\n')); return 1`); await sleep(500);
   const line = `const w = W('${A}'), e = w.document.querySelector('.onl-sticky-thumb'); return { 看得见: w.getComputedStyle(e).display !== 'none', 宽: e.getBoundingClientRect().width, 离右边: w.innerWidth - e.getBoundingClientRect().right }`;

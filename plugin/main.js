@@ -118,7 +118,6 @@ const DEFAULT_SETTINGS = {
   stickyNotes: {},     // 便笺列表里列哪些笔记：笔记路径 → true；一篇笔记开成过桌面便笺就记进来，笔记删了就去掉
   stickyNew: {},       // 点便笺的 + 新建、还没关过的便笺：笔记路径 → true；关掉时还是空的 → 删掉（见 stickyClosed），写了字 → 用第一行字起名
   stickyAuto: {},      // 用第一行字自动起的名字：笔记路径 → 起的名字；名字还是它 → 便笺和便笺列表里不显示标题（第一行就是这几个字，不写两遍）；你自己改了名 → 显示
-  stickyNoAsk: false,  // 删除便笺时还问不问"要删除这张便笺吗？"：你在那个框里勾了"不再询问"以后是 true
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
   frameTries: 0,       // 为了隐藏系统标题栏已经自动重启过几次（applyFrameStyle 改）：标题栏消失后清零
@@ -1096,7 +1095,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const kind = e.shiftKey ? { L: 'bullet' }[k] : { B: 'bold', I: 'italic', U: 'underline', T: 'strikethrough' }[k];
       if (!e.shiftKey && k === 'N') act = () => this.newStickyNote(win);
       else if (!e.shiftKey && k === 'W') act = () => win.electronWindow.close();
-      else if (!list && !e.shiftKey && k === 'D') act = () => this.askDeleteSticky(win, this.stickyPath(win));
+      else if (!list && !e.shiftKey && k === 'D') act = () => this.deleteSticky(this.stickyPath(win));
       else if (!list && kind) act = () => this.stickyFormat(win, kind);
     }
     if (!act) return false;
@@ -1105,40 +1104,14 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return true;
   }
 
-  // 删除便笺（菜单里的"删除笔记"、⌘D、便笺列表的右键菜单）：在 win 这个窗口里盖一个框问"要删除这张便笺吗？"（照真的 Windows 便笺）
-  //   点"删除" → 删掉；勾着"不再询问" → 以后不再问，直接删（settings.stickyNoAsk）
-  //   点"保留"、按 Esc → 框收起，什么都不删
-  askDeleteSticky(win, path) {
-    const file = path && this.app.vault.getAbstractFileByPath(path);
-    if (!file) return;
-    if (this.settings.stickyNoAsk) { this.deleteSticky(file); return; }
-    const doc = win.document;
-    if (doc.querySelector('.onl-sticky-ask')) return;
-    const mask = doc.createElement('div'); mask.className = 'onl-sticky-ask';
-    const box = doc.createElement('div'); box.className = 'onl-sticky-ask-box';
-    const title = doc.createElement('div'); title.className = 'onl-sticky-ask-title'; title.textContent = '要删除这张便笺吗？';
-    const label = doc.createElement('label'); label.className = 'onl-sticky-ask-again';
-    const tick = doc.createElement('span'); tick.className = 'onl-sticky-ask-tick'; setIcon(tick, 'check');
-    label.appendChild(tick); label.appendChild(doc.createTextNode('不再询问'));
-    label.addEventListener('click', () => tick.classList.toggle('is-on'));
-    const row = doc.createElement('div'); row.className = 'onl-sticky-ask-btns';
-    const close = () => { mask.remove(); if (win.onlCloseMenu === close) win.onlCloseMenu = null; };
-    const button = (text, cls, fn) => { const b = doc.createElement('div'); b.className = 'onl-sticky-ask-btn ' + cls; b.textContent = text; b.addEventListener('click', fn); row.appendChild(b); };
-    button('删除', 'is-go', () => {
-      if (tick.classList.contains('is-on')) { this.settings.stickyNoAsk = true; this.save(); }
-      close();
-      this.deleteSticky(file);
-    });
-    button('保留', '', close);
-    box.appendChild(title); box.appendChild(label); box.appendChild(row); mask.appendChild(box); doc.body.appendChild(mask);
-    if (win.onlCloseMenu) win.onlCloseMenu();
-    win.onlCloseMenu = close;
-  }
-
-  // 真的删掉便笺 file：主窗口也开着这一页吗？
+  // 删除便笺（菜单里的"删除笔记"、⌘D、便笺列表的右键菜单）：马上删，不问，和左右栏里的删除一样；删掉的笔记按 Obsidian 设置进废纸篓，找得回来
+  //   真的 Windows 便笺会先问一次，这里不问
+  // 主窗口也开着这一页吗？
   //   开着 → 走 remove（主窗口换一页，和在右栏删一样）
   //   没开着 → 只删这个文件，主窗口不动、不跳到前面来；便笺窗口由 vault 的 delete 事件关掉
-  async deleteSticky(file) {
+  async deleteSticky(path) {
+    const file = path && this.app.vault.getAbstractFileByPath(path);
+    if (!file) return;
     let inMain = false;
     this.app.workspace.iterateAllLeaves((l) => { if (l.view && l.view.file === file && l.getContainer() && l.getContainer().win === window) inMain = true; });
     if (inMain) { await this.remove(file, '笔记'); return; }
@@ -1416,7 +1389,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 点 ⋯ 时调用：在 win 这张便笺最上面盖一块菜单，照 Windows 便笺：第一行 7 个色块（当前颜色打勾），下面"便笺列表"和"删除笔记"；中间几行矮一点的是插件自己多出来的
   // 点色块 → 这篇笔记马上换成那个颜色，勾用 190 毫秒淡入，停 330 毫秒让你看清，菜单再收回；记进 settings.stickyColors
-  // 点"删除笔记" → 问一次要不要删（askDeleteSticky），删了便笺自己关掉（vault 的 delete 事件里关）
+  // 点"删除笔记" → 马上删（deleteSticky），便笺自己关掉（vault 的 delete 事件里关）
   // 点菜单以外的地方 → 菜单收回
   openStickyMenu(win) {
     this.sound.play('cardUnfold', { vol: 0.5, gap: 200 });
@@ -1478,7 +1451,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     addItem('download', '导出为 Markdown（带图片）…', 'is-extra', () => { const f = stickyFile(); if (f) this.exportMarkdownTo([f]); });
     addItem('file-output', '导出为 PDF…', 'is-extra', () => { const f = stickyFile(); if (f) this.exportPdf(f); });
     addItem('folder-open', Platform.isMacOS === false ? '在资源管理器中显示' : '在访达中显示', 'is-extra', () => { const f = stickyFile(); if (f) this.showInSystem(f); });
-    addItem('trash-2', '删除笔记', 'is-danger', () => this.askDeleteSticky(win, path));
+    addItem('trash-2', '删除笔记', 'is-danger', () => this.deleteSticky(path));
     doc.body.appendChild(mask);
     doc.body.appendChild(menu);
   }
@@ -7722,7 +7695,7 @@ class StickyListView extends ItemView {
     mask.onmousedown = (e) => { e.preventDefault(); close(); };
     const add = (icon, text, fn) => { const it = menu.createDiv('onl-slist-item'); setIcon(it.createSpan(), icon); it.appendText(text); it.onclick = () => { close(); fn(); }; };
     if (open) add('minimize-2', '关闭便笺', () => open.electronWindow.close()); else add('maximize-2', '打开便笺', () => this.openCard(file));
-    add('trash-2', '删除便笺', () => p.askDeleteSticky(win, file.path));
+    add('trash-2', '删除便笺', () => p.deleteSticky(file.path));
     const r = more.getBoundingClientRect();
     menu.style.left = Math.max(4, r.left + 9 - menu.offsetWidth) + 'px';
     menu.style.top = Math.min(r.bottom - 5, win.innerHeight - menu.offsetHeight - 4) + 'px';

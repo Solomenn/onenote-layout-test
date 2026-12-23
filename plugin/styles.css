@@ -466,20 +466,6 @@ body.onl-sticky.is-popout-window[data-onl-empty="1"][data-onl-active="1"] .cm-co
 .onl-sticky-item-icon svg { width: calc(17.6 * var(--onl-d, 1px)); height: calc(17.6 * var(--onl-d, 1px)); stroke-width: 1.4; }
 .onl-sticky-item.is-extra .onl-sticky-item-icon svg { width: calc(15 * var(--onl-d, 1px)); height: calc(15 * var(--onl-d, 1px)); }
 
-/* ---- "要删除这张便笺吗？"（main.js 的 askDeleteSticky）：整张便笺蒙上一层白，中间一个 280×164 的白框（量的） ---- */
-.onl-sticky-ask { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .7); -webkit-app-region: no-drag; }
-.onl-sticky-ask-box { width: min(calc(280 * var(--onl-d, 1px)), calc(100vw - 16px)); min-height: calc(164 * var(--onl-d, 1px)); padding: calc(26 * var(--onl-d, 1px)) calc(24 * var(--onl-d, 1px)) calc(20 * var(--onl-d, 1px)); box-sizing: border-box; background: #fff; border: 1px solid #ccc; color: #111; }
-.onl-sticky-ask-title { font-size: calc(15 * var(--onl-d, 1px)); line-height: calc(22 * var(--onl-d, 1px)); }
-.onl-sticky-ask-again { display: flex; align-items: center; gap: calc(8 * var(--onl-d, 1px)); margin-top: calc(13 * var(--onl-d, 1px)); font-size: calc(13.5 * var(--onl-d, 1px)); }
-.onl-sticky-ask-tick { flex: none; display: flex; align-items: center; justify-content: center; width: calc(20 * var(--onl-d, 1px)); height: calc(20 * var(--onl-d, 1px)); box-sizing: border-box; border: 2px solid #222; }
-.onl-sticky-ask-tick svg { width: 100%; height: 100%; opacity: 0; }
-.onl-sticky-ask-tick.is-on { background: #007AC1; border-color: #007AC1; color: #fff; }
-.onl-sticky-ask-tick.is-on svg { opacity: 1; }
-.onl-sticky-ask-btns { display: flex; justify-content: flex-end; gap: calc(10 * var(--onl-d, 1px)); margin-top: calc(21 * var(--onl-d, 1px)); }
-.onl-sticky-ask-btn { flex: 0 1 calc(80 * var(--onl-d, 1px)); height: calc(30 * var(--onl-d, 1px)); display: flex; align-items: center; justify-content: center; font-size: calc(13.5 * var(--onl-d, 1px)); font-weight: 600; color: #333; background: #EDEDED; }
-.onl-sticky-ask-btn.is-go { background: #007AC1; color: #fff; }
-.onl-sticky-ask-btn:hover { filter: brightness(.94); }
-
 /* ---------- 便笺列表小窗口（main.js 的 StickyListView），大小、颜色照真的 Windows 便笺量的 ---------- */
 body[data-onl-list="1"] .workspace-tabs.mod-top > .workspace-tab-header-container,
 body[data-onl-list="1"] .workspace-leaf-content > .view-header,
