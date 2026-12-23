@@ -1,0 +1,18 @@
+录像 悬停-加号：共抓 102 帧，画面有变化的 4 帧，时刻 [-95, 465, 993, 1505]
+录像 悬停-更多：共抓 102 帧，画面有变化的 4 帧，时刻 [-81, 431, 975, 1488]
+录像 悬停-关闭：共抓 101 帧，画面有变化的 1 帧，时刻 [-81]
+录像 悬停-加粗：共抓 99 帧，画面有变化的 1 帧，时刻 [-81]
+录像 悬停-删除线：共抓 101 帧，画面有变化的 1 帧，时刻 [-80]
+录像 悬停-图片：共抓 100 帧，画面有变化的 1 帧，时刻 [-77]
+Ctrl+B → {'Bold'}
+Ctrl+I → {'Italic'}
+Ctrl+U → {'Underline'}
+Ctrl+T → {'Strikethrough'}
+Ctrl+Shift+L → {'Toggle Bullets'}
+文字 'one\rtwo\r\rafter'
+清空后格式 {'Bold': 0, 'Italic': 0, 'Underline': 0, 'Strikethrough': 0, 'Toggle Bullets': 0}
+    (638, 60, 958, 380) 'aaaaaaaaaa bbbbbbbbbb cccccccccc dddddddddd eeeeeeeeee WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW\r1\r2\r3\r4\r5\r6\r7\r8\r9\r10\r11\r12'
+    (324, 60, 644, 380) ''
+    (10, 60, 330, 380) 'First line\rsecond line'
+    (10, 390, 330, 710) 'new one'
+    (680, 40, 1016, 660) 【便笺列表】
