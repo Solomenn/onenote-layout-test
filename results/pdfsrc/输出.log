@@ -1,0 +1,8 @@
+== /Applications/Obsidian.app/Contents/Resources/obsidian.asar
+grep: maximum repetition exceeds 255
+       0 /Users/runner/work/onenote-layout-test/onenote-layout-test/results/pdfsrc/obsidian.asar.printToPDF.txt
+== /Applications/Obsidian.app/Contents/Resources/app.asar
+grep: maximum repetition exceeds 255
+       0 /Users/runner/work/onenote-layout-test/onenote-layout-test/results/pdfsrc/app.asar.printToPDF.txt
+/Users/runner/Library/Application Support/obsidian/obsidian-1.16.2.asar
+grep: maximum repetition exceeds 255
