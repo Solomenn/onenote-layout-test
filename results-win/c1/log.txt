@@ -1,0 +1,203 @@
+只留一张
+    (100, 60, 420, 380) 'First line\rsecond line^\ra\rb\rc\rd\re\rf\rg'
+    (680, 40, 1016, 660) 【便笺列表】
+当前 260x240，新建
+    (264, 60, 524, 300) ''
+    (10, 60, 270, 300) 'First line\rsecond line^\ra\rb\rc\rd\re\rf\rg'
+    (680, 40, 1016, 660) 【便笺列表】
+右边已经有一张，再新建
+    (0, 60, 260, 300) ''
+    (10, 60, 270, 300) 'First line\rsecond line^\ra\rb\rc\rd\re\rf\rg'
+    (264, 60, 524, 300) 'x1'
+    (680, 40, 1016, 660) 【便笺列表】
+再来一次
+    (254, 60, 514, 300) ''
+    (0, 60, 260, 300) 'x2'
+    (10, 60, 270, 300) 'First line\rsecond line^\ra\rb\rc\rd\re\rf\rg'
+    (264, 60, 524, 300) 'x1'
+    (680, 40, 1016, 660) 【便笺列表】
+录像 菜单开着切走：共抓 66 帧，画面有变化的 13 帧，时刻 [-83, 136, 167, 199, 231, 263, 295, 326, 357, 389, 421, 452, 484]
+录像 再切回来：共抓 80 帧，画面有变化的 1 帧，时刻 [-86]
+Gray note, last modified at 1:48 PM, opened on desktop. x3 (660, 143, 956, 200)
+Gray note, last modified at 1:48 PM, opened on desktop. x2 (660, 208, 956, 265)
+Gray note, last modified at 1:48 PM, opened on desktop. x1 (660, 273, 956, 330)
+Gray note, last modified at 1:46 PM, opened on desktop. First linesecond line^abc (660, 338, 956, 471)
+Gray note, last modified at 1:41 PM. new one (660, 479, 956, 536)
+录像 列表-鼠标移到卡片：共抓 57 帧，画面有变化的 1 帧，时刻 [-79]
+[('\ue712', (924, 144, 956, 176))]
+===== 右键菜单
+WindowControl|Sticky Notes|ApplicationFrameWindow|640,20 336x620|off=False
+  PaneControl|PopupHost|Xaml_WindowedPopupClass|648,21 320x611|off=False
+    WindowControl|Popup|Popup|0,0 0x0|off=True
+      MenuControl||MenuFlyout|808,171 126x74|off=False
+        MenuItemControl|Close note|MenuFlyoutItem|809,176 124x32|off=False
+          TextControl||TextBlock|821,183 16x16|off=False
+          TextControl|Close note|TextBlock|849,181 72x19|off=False
+        MenuItemControl|Delete note|MenuFlyoutItem|809,208 124x32|off=False
+          TextControl||TextBlock|821,215 16x16|off=False
+          TextControl|Delete note|TextBlock|849,213 72x19|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|648,21 320x611|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|648,21 320x611|off=False
+      GroupControl|Notes List Page|NamedContainerAutomationPeer|648,21 320x611|off=False
+        ButtonControl|New note|Button|648,21 40x40|off=False
+          TextControl||TextBlock|660,33 15x15|off=False
+        TextControl||TextBlock|694,30 194x21|off=False
+        ButtonControl|Settings|Button|888,21 40x40|off=False
+          TextControl||TextBlock|900,33 16x16|off=False
+        ButtonControl|Close window|Button|928,21 40x40|off=False
+          TextControl||TextBlock|940,33 16x16|off=False
+        GroupControl|Notes List Page|NamedContainerAutomationPeer|648,61 320x571|off=False
+          ListControl|Notes|ListView|648,61 320x571|off=False
+            TextControl|Sticky Notes|TextBlock|660,61 117x27|off=False
+            GroupControl|Start typing and hit enter to search|AutoSuggestBox|660,99 296x32|off=False
+              EditControl|Start typing and hit enter to search|TextBox|660,99 296x32|off=False
+                EditControl|Start typing and hit enter to search||660,99 296x32|off=False
+                PaneControl||ScrollViewer|662,101 258x28|off=False
+                TextControl|Search…|TextBlock|672,104 52x19|off=False
+                ButtonControl|Search|Button|922,99 34x32|off=False
+                  TextControl||TextBlock|933,108 14x14|off=False
+            ListItemControl|Gray note, last modified at 1:48 PM, opened on desktop. x3|ListViewItem|660,143 296x57|off=False
+              GroupControl|Gray note, last modified at 1:48 PM, opened on desktop. x3|NamedContainerAutomationPeer|660,143 296x57|off=False
+                TextControl|x3|TextBlock|675,166 266x19|off=False
+                GroupControl|Menu|NamedContainerAutomationPeer|924,144 32x32|off=False
+                  ButtonControl||Button|924,144 32x32|off=False
+                    TextControl||TextBlock|932,152 16x16|off=False
+              TextControl|Xg|TextBlock|660,143 296x57|off=False
+            ListItemControl|Gray note, last modified at 1:48 PM, opened on desktop. x2|ListViewItem|660,208 296x57|off=False
+              GroupControl|Gray note, last modified at 1:48 PM, opened on desktop. x2|NamedContainerAutomationPeer|660,208 296x57|off=False
+                TextControl|x2|TextBlock|675,231 266x19|off=False
+                TextControl|1:48 PM|TextBlock|912,214 40x17|off=False
+              TextControl|Xg|TextBlock|660,208 296x57|off=False
+            ListItemControl|Gray note, last modified at 1:48 PM, opened on desktop. x1|ListViewItem|660,273 296x57|off=False
+              GroupControl|Gray note, last modified at 1:48 PM, opened on desktop. x1|NamedContainerAutomationPeer|660,273 296x57|off=False
+                TextControl|x1|TextBlock|675,296 266x19|off=False
+                TextControl|1:48 PM|TextBlock|912,279 40x17|off=False
+              TextControl|Xg|TextBlock|660,273 296x57|off=False
+            ListItemControl|Gray note, last modified at 1:46 PM, opened on desktop. First linesecond line^abc|ListViewItem|660,338 296x133|off=False
+              GroupControl|Gray note, last modified at 1:46 PM, opened on desktop. First linesecond line^abc|NamedContainerAutomationPeer|660,338 296x133|off=False
+                TextControl|First linesecond line^abc|TextBlock|675,361 266x95|off=False
+                TextControl|1:46 PM|TextBlock|912,344 40x17|off=False
+              TextControl|Xg|TextBlock|660,338 296x133|off=False
+            ListItemControl|Gray note, last modified at 1:41 PM. new one|ListViewItem|660,479 296x57|off=False
+              GroupControl|Gray note, last modified at 1:41 PM. new one|NamedContainerAutomationPeer|660,479 296x57|off=False
+                TextControl|new one|TextBlock|675,502 266x19|off=False
+                TextControl|1:41 PM|TextBlock|912,485 40x17|off=False
+              TextControl|Xg|TextBlock|660,479 296x57|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|648,53 320x579|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|0,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|8,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|8,61 244x231|off=False
+      GroupControl|Gray note window. x2|NamedContainerAutomationPeer|8,61 244x231|off=False
+        ButtonControl|New note|Button|8,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|8,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|8,93 244x199|off=False
+            EditControl|Note Editor||8,93 244x199|off=False
+            PaneControl||ScrollViewer|8,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|8,93 244x199|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|254,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|262,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|262,61 244x231|off=False
+      GroupControl|Gray note window. x3|NamedContainerAutomationPeer|262,61 244x231|off=False
+        ButtonControl|New note|Button|262,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|262,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|262,93 244x199|off=False
+            EditControl|Note Editor||262,93 244x199|off=False
+            PaneControl||ScrollViewer|262,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|262,93 244x199|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|10,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|18,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|18,61 244x231|off=False
+      GroupControl|Gray note window. First linesecond line^abcdefg|NamedContainerAutomationPeer|18,61 244x231|off=False
+        ButtonControl|New note|Button|18,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|18,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|18,93 244x199|off=False
+            EditControl|Note Editor||18,93 244x199|off=False
+            PaneControl||ScrollViewer|18,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|18,93 244x199|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|264,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|272,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|272,61 244x231|off=False
+      GroupControl|Gray note window. x1|NamedContainerAutomationPeer|272,61 244x231|off=False
+        ButtonControl|New note|Button|272,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|272,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|272,93 244x199|off=False
+            EditControl|Note Editor||272,93 244x199|off=False
+            PaneControl||ScrollViewer|272,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|272,93 244x199|off=False
+===== 搜索结果
+WindowControl|Sticky Notes|ApplicationFrameWindow|640,20 336x620|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|648,21 320x611|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|648,21 320x611|off=False
+      GroupControl|Notes List Page|NamedContainerAutomationPeer|648,21 320x611|off=False
+        ButtonControl|New note|Button|648,21 40x40|off=False
+          TextControl||TextBlock|660,33 15x15|off=False
+        TextControl||TextBlock|694,30 194x21|off=False
+        ButtonControl|Settings|Button|888,21 40x40|off=False
+          TextControl||TextBlock|900,33 16x16|off=False
+        ButtonControl|Close window|Button|928,21 40x40|off=False
+          TextControl||TextBlock|940,33 16x16|off=False
+        GroupControl|Notes List Page|NamedContainerAutomationPeer|648,61 320x571|off=False
+          ListControl|Search results|ListView|648,61 320x571|off=False
+            TextControl|Sticky Notes|TextBlock|660,61 117x27|off=False
+            GroupControl|Start typing and hit enter to search|AutoSuggestBox|660,99 296x32|off=False
+              EditControl|Start typing and hit enter to search|TextBox|660,99 296x32|off=False
+                EditControl|Start typing and hit enter to search||660,99 296x32|off=False
+                PaneControl||ScrollViewer|662,101 258x28|off=False
+                ButtonControl|Search|Button|922,99 34x32|off=False
+                  TextControl||TextBlock|933,108 14x14|off=False
+            ListItemControl|Gray note, last modified at 1:48 PM, opened on desktop. x2|ListViewItem|660,143 296x57|off=False
+              GroupControl|Gray note, last modified at 1:48 PM, opened on desktop. x2|NamedContainerAutomationPeer|660,143 296x57|off=False
+                TextControl|x2|TextBlock|675,166 266x19|off=False
+                GroupControl|Menu|NamedContainerAutomationPeer|924,144 32x32|off=False
+                  ButtonControl||Button|924,144 32x32|off=False
+                    TextControl||TextBlock|932,152 16x16|off=False
+              TextControl|Xg|TextBlock|660,143 296x57|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|648,53 320x579|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|0,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|8,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|8,61 244x231|off=False
+      GroupControl|Gray note window. x2|NamedContainerAutomationPeer|8,61 244x231|off=False
+        ButtonControl|New note|Button|8,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|8,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|8,93 244x199|off=False
+            EditControl|Note Editor||8,93 244x199|off=False
+            PaneControl||ScrollViewer|8,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|8,93 244x199|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|254,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|262,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|262,61 244x231|off=False
+      GroupControl|Gray note window. x3|NamedContainerAutomationPeer|262,61 244x231|off=False
+        ButtonControl|New note|Button|262,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|262,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|262,93 244x199|off=False
+            EditControl|Note Editor||262,93 244x199|off=False
+            PaneControl||ScrollViewer|262,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|262,93 244x199|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|10,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|18,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|18,61 244x231|off=False
+      GroupControl|Gray note window. First linesecond line^abcdefg|NamedContainerAutomationPeer|18,61 244x231|off=False
+        ButtonControl|New note|Button|18,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|18,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|18,93 244x199|off=False
+            EditControl|Note Editor||18,93 244x199|off=False
+            PaneControl||ScrollViewer|18,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|18,93 244x199|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|264,60 260x240|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|272,61 244x231|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|272,61 244x231|off=False
+      GroupControl|Gray note window. x1|NamedContainerAutomationPeer|272,61 244x231|off=False
+        ButtonControl|New note|Button|272,61 32x8|off=False
+          TextControl||TextBlock|0,0 0x0|off=True
+        GroupControl|Note Editor|NamedContainerAutomationPeer|272,93 244x199|off=False
+          EditControl|Note Editor|RichEditBox|272,93 244x199|off=False
+            EditControl|Note Editor||272,93 244x199|off=False
+            PaneControl||ScrollViewer|272,93 244x199|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|272,93 244x199|off=False
