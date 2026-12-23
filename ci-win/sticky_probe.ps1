@@ -39,6 +39,9 @@ public static class M { [DllImport("user32.dll")] public static extern bool SetC
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
   public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); } }
 '@
+# 先按 Ctrl+N 新建一张便笺（不按：只有便笺列表窗口，没有写字区）
+$wsh = New-Object -ComObject WScript.Shell
+$wsh.SendKeys('^n'); Start-Sleep 5
 $editor = $null
 foreach ($w in $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
   if ($w.Current.Name -notmatch 'Sticky') { continue }
