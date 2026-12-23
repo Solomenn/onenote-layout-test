@@ -1,5 +1,10 @@
-// 在 Mac 测试机上用真的鼠标试右栏页的标记：右键页 → 标记 → 红色 → 页名后面出现红点；改名以后红点还在；多选两页 → 标记这 2 页 → 蓝色；不标记 → 圆点没了
-// 用法：node pagemark_test.js 输出文件夹；库由 pagemark_test.sh 建：笔记本/面经/算法/ 里 QA-重要题目、hot20题目、字节重点题 三页
+// 在 Mac 测试机上用真的鼠标试右栏页的标记（照 Things：红旗、黄星，挂在页名左边）：
+//   1. 右键"QA-重要题目" → 标记 → 红旗：名字左边一面红旗；标了的和没标的页，名字左边缘对齐
+//   2. 改名以后红旗还在
+//   3. 把"字节重点题"设成"hot20题目"的子页（hot20题目 前面出现折叠箭头），多选 hot20题目、算法-RL公式汇总 → 标记这 2 页 → 黄星：
+//      两页都是黄星；hot20题目 的黄星在折叠箭头右边、名字左边，谁也不压着谁
+//   4. 右键 → 标记 → 不标记：红旗没了
+// 用法：node pagemark_test.js 输出文件夹；库由 pagemark_test.sh 建：笔记本/面经/算法/ 里四页
 const { execSync } = require('child_process');
 const fs = require('fs');
 const WebSocket = require('ws');
@@ -27,10 +32,16 @@ const log = (s) => { lines.push(s); console.log(s); };
   const results = [];
   const check = (name, ok, s) => { results.push(ok); log(`${ok ? '对' : '不对'}  ${name}：${JSON.stringify(s)}`); };
   const S = '笔记本/面经/算法';
-  await run(`await app.workspace.getLeaf().openFile(app.vault.getAbstractFileByPath('${S}/hot20题目.md')); return 1`);
+  const P = `const p = app.plugins.plugins['onenote-layout'];`;
+  await run(`await app.workspace.getLeaf().openFile(app.vault.getAbstractFileByPath('${S}/算法-RL公式汇总.md')); return 1`);
   await sleep(2500);
-  // 右栏每一页：名字、后面圆点的颜色（没有圆点 → null）
-  const marks = () => run(`return Object.fromEntries([...document.querySelectorAll('.onl-page-item')].map((r) => { const d = r.querySelector('.onl-page-mark'); return [r.querySelector('.onl-page-name').textContent, d ? getComputedStyle(d).backgroundColor : null]; }))`);
+  // 右栏每一页：标记是哪个图标、什么颜色，名字左边缘、标记左右边缘、折叠箭头右边缘的横坐标
+  const look = () => run(`return Object.fromEntries([...document.querySelectorAll('.onl-page-item')].map((r) => {
+    const nm = r.querySelector('.onl-page-name'), mk = r.querySelector('.onl-page-mark'), ch = r.querySelector('.onl-page-chev');
+    const svg = mk && mk.querySelector('svg');
+    return [nm.textContent, { 标记: svg ? [...svg.classList].find((c) => c.startsWith('lucide-') && c !== 'lucide') : null, 颜色: mk ? getComputedStyle(mk).color : null,
+      名字左: Math.round(nm.getBoundingClientRect().left), 标记左: mk ? Math.round(mk.getBoundingClientRect().left) : null, 标记右: mk ? Math.round(mk.getBoundingClientRect().right) : null, 箭头右: ch ? Math.round(ch.getBoundingClientRect().right) : null }];
+  }))`);
   const center = (expr) => run(`const el = ${expr}; if (!el) return null; const b = el.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]`);
   const mouse = async (pt, button, type = 'click', mods = 0) => {
     if (type === 'move') { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt[0], y: pt[1] }); await sleep(500); return; }
@@ -39,45 +50,53 @@ const log = (s) => { lines.push(s); console.log(s); };
   };
   const row = (name) => `[...document.querySelectorAll('.onl-page-item')].find((r) => r.querySelector('.onl-page-name').textContent === ${JSON.stringify(name)})`;
   const item = (title) => `[...document.querySelectorAll('.menu .menu-item')].reverse().find((x) => x.querySelector('.menu-item-title') && x.querySelector('.menu-item-title').textContent === ${JSON.stringify(title)})`;
-  // 右键 name 那一页 → 鼠标移到 menuTitle 上（打开二级菜单）→ 点 color
-  const markVia = async (name, menuTitle, color) => {
+  // 右键 name 那一页 → 鼠标移到 menuTitle 上（打开二级菜单）→ 点 choice
+  const markVia = async (name, menuTitle, choice, shotName) => {
     await mouse(await center(row(name)), 'right');
     const a = await center(item(menuTitle));
     if (!a) return `菜单里没有"${menuTitle}"`;
     await mouse(a, 'left', 'move');
     await mouse(a, 'left');
     await sleep(500);
-    const b = await center(item(color));
-    if (!b) return `二级菜单里没有"${color}"`;
-    if (color === '红色') execSync(`screencapture -x "${out}/标记-1-菜单.png"`);
+    const b = await center(item(choice));
+    if (!b) return `二级菜单里没有"${choice}"`;
+    if (shotName) execSync(`screencapture -x "${out}/${shotName}.png"`);
     await mouse(b, 'left');
     await sleep(800);
     return true;
   };
-  const RED = 'rgb(209, 52, 56)', BLUE = 'rgb(1, 102, 172)';
+  const RED = 'rgb(229, 56, 59)', YELLOW = 'rgb(242, 182, 0)';
 
-  // 1. 右键"QA-重要题目" → 标记 → 红色
-  log('标红：' + (await markVia('QA-重要题目', '标记', '红色')));
-  let m = await marks();
-  check('1. 右键"QA-重要题目" → 标记 → 红色：名字后面一个红点，别的页没有', m['QA-重要题目'] === RED && m['hot20题目'] === null && m['字节重点题'] === null, m);
-  execSync(`screencapture -x "${out}/标记-2-红点.png"`);
-  // 2. 改名成"QA-重要题目2" → 红点还在
+  // 1. 红旗
+  log('标红旗：' + (await markVia('QA-重要题目', '标记', '红旗', '标记-1-菜单')));
+  let m = await look();
+  check('1. 右键"QA-重要题目" → 标记 → 红旗：名字左边一面红旗（lucide-flag），别的页没有', m['QA-重要题目'].标记 === 'lucide-flag' && m['QA-重要题目'].颜色 === RED && !m['hot20题目'].标记 && !m['字节重点题'].标记, m);
+  check('1. 标了红旗的页和没标的页，名字左边缘对齐；红旗在名字左边', m['QA-重要题目'].名字左 === m['hot20题目'].名字左 && m['QA-重要题目'].标记右 <= m['QA-重要题目'].名字左, m);
+  // 2. 改名
   await run(`await app.fileManager.renameFile(app.vault.getAbstractFileByPath('${S}/QA-重要题目.md'), '${S}/QA-重要题目2.md'); return 1`);
   await sleep(1500);
-  m = await marks();
-  check('2. 改名成"QA-重要题目2"：红点跟着', m['QA-重要题目2'] === RED, m);
-  // 3. ⌘ 点"hot20题目""字节重点题"选两页 → 右键 → 标记这 2 页 → 蓝色
+  m = await look();
+  check('2. 改名成"QA-重要题目2"：红旗跟着', m['QA-重要题目2'] && m['QA-重要题目2'].标记 === 'lucide-flag', m);
+  // 3. 子页 + 多选黄星
+  log('设子页：' + (await run(`${P} const f = app.vault.getAbstractFileByPath('${S}/字节重点题.md'); const pages = app.workspace.getLeavesOfType('onl-pages').map((l) => l.view.pages)[0] || []; return JSON.stringify([pages.map((x) => x.basename), p.shiftReason(f, 1) || '可以'])`)));
+  // 先把"字节重点题"拖到"hot20题目"下面：用 pageOrder 排成 hot20题目、字节重点题 挨着，再设成子页
+  await run(`${P} const order = ['hot20题目', '字节重点题', 'QA-重要题目2', '算法-RL公式汇总'].map((x) => '${S}/' + x + '.md'); p.settings.pageOrder['${S}'] = order; p.settings.sectionSort = p.settings.sectionSort || {}; p.settings.sectionSort['${S}'] = 'manual'; await p.save(); p.refresh(); return 1`);
+  await sleep(1000);
+  log('设子页结果：' + (await run(`${P} await p.shiftPage(app.vault.getAbstractFileByPath('${S}/字节重点题.md'), 1); return 1`)));
+  await sleep(1200);
   await mouse(await center(row('hot20题目')), 'left', 'click', 4);
-  await mouse(await center(row('字节重点题')), 'left', 'click', 4);
-  log('标蓝：' + (await markVia('字节重点题', '标记这 2 页', '蓝色')));
-  m = await marks();
-  check('3. 多选两页 → 标记这 2 页 → 蓝色：两页都是蓝点，红点不变', m['hot20题目'] === BLUE && m['字节重点题'] === BLUE && m['QA-重要题目2'] === RED, m);
-  execSync(`screencapture -x "${out}/标记-3-蓝点.png"`);
+  await mouse(await center(row('算法-RL公式汇总')), 'left', 'click', 4);
+  log('标黄星：' + (await markVia('算法-RL公式汇总', '标记这 2 页', '黄星')));
+  m = await look();
+  execSync(`screencapture -x "${out}/标记-2-红旗黄星.png"`);
+  check('3. 多选两页 → 标记这 2 页 → 黄星：两页都是黄星（lucide-star），红旗不变', m['hot20题目'].标记 === 'lucide-star' && m['hot20题目'].颜色 === YELLOW && m['算法-RL公式汇总'].标记 === 'lucide-star' && m['QA-重要题目2'].标记 === 'lucide-flag', m);
+  const h = m['hot20题目'];
+  check('3. "hot20题目"有折叠箭头：黄星在箭头右边、名字左边，谁也不压着谁', h.箭头右 !== null && h.标记左 >= h.箭头右 - 1 && h.标记右 <= h.名字左, h);
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(300);
-  // 4. 右键"QA-重要题目2" → 标记 → 不标记
+  // 4. 不标记
   log('去掉：' + (await markVia('QA-重要题目2', '标记', '不标记')));
-  m = await marks();
-  check('4. 右键"QA-重要题目2" → 标记 → 不标记：红点没了', m['QA-重要题目2'] === null, m);
+  m = await look();
+  check('4. 右键"QA-重要题目2" → 标记 → 不标记：红旗没了', !m['QA-重要题目2'].标记, m['QA-重要题目2']);
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);

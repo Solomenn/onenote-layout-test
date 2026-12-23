@@ -1741,5 +1741,17 @@ body.onl-focus-peek:not(.is-popout-window) .onl-focus-exit { opacity: 1; }
   --code-property: var(--onl-code-text); --code-operator: var(--onl-code-text); --code-punctuation: var(--onl-code-text); --code-tag: var(--onl-code-k);
 }
 
-/* 右栏页名后面的标记圆点（右键页 → 标记；颜色照 Mac 访达的标签，见 main.js 的 PAGE_MARKS） */
-.onl-page-mark { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+/* 右栏页名左边的标记（右键页 → 标记；照 Things：红旗、黄星，见 main.js 的 PAGE_MARKS）
+ * 挂在名字左边本来就空着的地方（和折叠箭头同一块），名字的位置不动
+ * 这一页有折叠箭头 → 箭头还在原处，标记排在箭头右边，名字往右让 16 */
+.onl-page-mark {
+  position: absolute; top: 0; bottom: 0;
+  left: calc((8 + 18 * var(--onl-lvl, 0)) * var(--onl-u, 1px));
+  width: calc(16 * var(--onl-u, 1px));
+  display: flex; align-items: center; justify-content: center;
+}
+.onl-mark-icon svg { width: calc(13 * var(--onl-u, 1px)); height: calc(13 * var(--onl-u, 1px)); stroke-width: 2.2; }
+.onl-mark-icon.is-filled svg { fill: currentColor; }
+.onl-page-item.is-marked:has(.onl-page-chev) { padding-left: calc((42 + 18 * var(--onl-lvl, 0)) * var(--onl-u, 1px)); }
+.onl-page-item.is-marked:has(.onl-page-chev) .onl-page-mark { left: calc((24 + 18 * var(--onl-lvl, 0)) * var(--onl-u, 1px)); }
+

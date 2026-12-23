@@ -37,16 +37,12 @@ const PALETTE = [
   { name: '红色', pill: '#d13438', tab: '#f4b1b3' },
 ];
 
-// 右栏页的标记：颜色和顺序照 Mac 访达的标签（红、橙、黄、绿、蓝、紫、灰），用来看轻重缓急
-const PAGE_MARKS = [
-  { name: '红色', color: '#d13438' },
-  { name: '橙色', color: '#f2610c' },
-  { name: '黄色', color: '#d9a400' },
-  { name: '绿色', color: '#00b24a' },
-  { name: '蓝色', color: '#0166ac' },
-  { name: '紫色', color: '#8a4fd6' },
-  { name: '灰色', color: '#8e8e93' },
-];
+// 右栏页的标记，照 Things：红旗（Things 里截止日期的小旗）、黄星（Things 里"今天"的星星）
+//   icon 是 Obsidian 自带的 Lucide 图标名，color 是图标的颜色；fill 为真 → 图标里面也涂满颜色（星星是实心的）
+const PAGE_MARKS = {
+  flag: { name: '红旗', icon: 'flag', color: '#e5383b', fill: false },
+  star: { name: '黄星', icon: 'star', color: '#f2b600', fill: true },
+};
 
 // Windows 便笺的 7 种颜色，顺序和便笺菜单一样：swatch 是菜单里的色块，paper 是纸，bar 是上栏，ink 是字，icon 是上栏图标
 const STICKY_COLORS = [
@@ -109,7 +105,7 @@ const DEFAULT_SETTINGS = {
   lastNotePath: '',    // 上次在主窗口中间看的那一页（正式笔记本里的页，或不在任何笔记本里的文件）；点左栏"笔记本"时回到这一页
   rightOpenNotes: true, // 右栏（页列表）是不是展开的：你自己收起、展开时记下，切页面、重开 Obsidian 都照这个
   stickySizes: {},     // 桌面小窗口卡片的大小：笔记路径 → { width, height }（屏幕上的窗口大小）；拖动窗口边缘时记下，下次打开这篇笔记的卡片用它
-  pageMark: {},        // 右栏页名后面的标记圆点：页的路径 → PAGE_MARKS 里的序号（例 { '笔记本/面经/QA-重要题目.md': 0 } 是红点）；没记的页没有圆点；右键页"标记"改
+  pageMark: {},        // 右栏页名左边的标记（照 Things）：页的路径 → 'flag'（红旗，急）或 'star'（黄星，重要）；没记的页不画；右键页"标记"改
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
@@ -3233,12 +3229,12 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return PALETTE[i % PALETTE.length];
   }
 
-  // 文件夹或文件改名、移动后，把 settings 里记着的旧路径（颜色、上次打开页、选过的子文件夹、收起状态、顺序、当前分区）换成新路径
+  // 文件夹或文件改名、移动后，把 settings 里记着的旧路径（颜色、上次打开页、选过的子文件夹、收起状态、顺序、当前分区、页的标记）换成新路径
   movePaths(oldPath, newPath) {
     const swap = (p) => (p === oldPath ? newPath
       : p && p.startsWith(oldPath + '/') ? newPath + p.slice(oldPath.length) : p);
     // lastSection（每个笔记本上次看的分区：笔记本路径 → 分区路径）也要换：以前漏了，改名以后单击笔记本打开的是第一个分区
-    for (const key of ['colors', 'lastPage', 'currentSub', 'lastSection', 'collapsed', 'order', 'nbColors', 'pageOrder', 'sectionSort', 'pageLevel', 'pageFold', 'library', 'shelfOf']) {
+    for (const key of ['colors', 'lastPage', 'currentSub', 'lastSection', 'collapsed', 'order', 'nbColors', 'pageOrder', 'sectionSort', 'pageLevel', 'pageFold', 'pageMark', 'library', 'shelfOf']) {
       const next = {};
       for (const [k, v] of Object.entries(this.settings[key] || {})) {
         next[swap(k)] = key === 'lastPage' || key === 'currentSub' || key === 'lastSection' ? swap(v) : Array.isArray(v) ? v.map(swap) : v;
@@ -5401,7 +5397,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 3. 改
     m.addSeparator();
     add(own ? '重命名…（和笔记本一起改）' : '重命名…', 'pencil', () => this.rename(own ? nb : item));
-    if (kind === 'page') this.addSubmenu(m, '标记', 'circle', evt, (sub) => this.markChoices(sub, [item]));
+    if (kind === 'page') this.addSubmenu(m, '标记', 'flag', evt, (sub) => this.markChoices(sub, [item]));
     else if (kind === 'notebook') this.addSubmenu(m, '笔记本颜色', 'palette', evt, (s) => this.colorChoices(s, NOTEBOOK_COLORS, NOTEBOOK_COLOR_NAMES, this.settings.nbColors, item.path, true));
     else this.addSubmenu(m, kind === 'sub' ? '分区颜色' : '分区颜色', 'palette', evt, (s) => this.colorChoices(s, PALETTE.map((x) => x.pill), PALETTE.map((x) => x.name), this.settings.colors, sec.path));
     const pick = (items, title, run) => new PickModal(this.app, items, title, (t) => run(t.folder)).open();
@@ -5479,17 +5475,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 颜色二级菜单的每一项：colors 是颜色值，names 是颜色名，map[key] 记着选的是第几个
   // 颜色子菜单：colors 每种颜色一行（前面一个色点），选中的打勾；map[key] 记选了第几个
   // custom 为 true（笔记本、书架）→ 最后多一行"自定义…"：点它弹出系统取色器，挑完把颜色（'#rrggbb'）记进 map[key]；已经是自定义色时这一行打勾、色点是这个颜色
-  // "标记"的二级菜单：红、橙、黄、绿、蓝、紫、灰，最后是"不标记"；点一个 → pages 里每一页都标成这个颜色（记进 settings.pageMark），右栏页名后面出现这个颜色的圆点
-  //   pages 都标着同一个颜色 → 那个颜色前面打勾；都没标 → "不标记"打勾
-  // 例：右键"QA-重要题目" → 标记 → 红色 → 右栏"QA-重要题目"后面一个红点
+  // "标记"的二级菜单：红旗、黄星、不标记；点一个 → pages 里每一页都标成它（记进 settings.pageMark），右栏页名左边出现这个图标
+  //   pages 都标着同一个 → 那一项打勾；都没标 → "不标记"打勾
+  // 例：右键"QA-重要题目" → 标记 → 红旗 → 右栏"QA-重要题目"左边一面红色小旗
   markChoices(sub, pages) {
     const marks = this.settings.pageMark;
-    const same = pages.every((pg) => marks[pg.path] === marks[pages[0].path]) ? marks[pages[0].path] : null;
-    PAGE_MARKS.forEach((mk, idx) => sub.addItem((i) => {
-      i.setTitle(mk.name).setChecked(same === idx).onClick(() => { for (const pg of pages) marks[pg.path] = idx; this.save(); this.refresh(); });
-      const dot = i.dom.querySelector('.menu-item-icon');
-      if (dot) dot.innerHTML = `<span class="onl-menu-dot" style="background:${mk.color}"></span>`;
-    }));
+    const first = marks[pages[0].path];
+    const same = pages.every((pg) => marks[pg.path] === first) ? first : null;
+    for (const [key, mk] of Object.entries(PAGE_MARKS)) sub.addItem((i) => {
+      i.setTitle(mk.name).setChecked(same === key).onClick(() => { for (const pg of pages) marks[pg.path] = key; this.save(); this.refresh(); });
+      const ic = i.dom.querySelector('.menu-item-icon');
+      if (ic) { ic.empty(); setIcon(ic, mk.icon); ic.addClass('onl-mark-icon'); ic.style.color = mk.color; if (mk.fill) ic.addClass('is-filled'); }
+    });
     sub.addSeparator();
     sub.addItem((i) => i.setTitle('不标记').setChecked(same === undefined).onClick(() => { for (const pg of pages) delete marks[pg.path]; this.save(); this.refresh(); }));
   }
@@ -5550,7 +5547,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       }));
       m.addItem((i) => i.setTitle(`移动这 ${n} 页到新分区…`).setIcon('folder-plus').onClick(() => this.moveToNewSection(selected)));
       m.addItem((i) => i.setTitle(`导出这 ${n} 页为 Markdown（带图片）…`).setIcon('download').onClick(() => this.exportMarkdownTo(selected)));
-      this.addSubmenu(m, `标记这 ${n} 页`, 'circle', evt, (sub) => this.markChoices(sub, selected));
+      this.addSubmenu(m, `标记这 ${n} 页`, 'flag', evt, (sub) => this.markChoices(sub, selected));
       m.addSeparator();
       m.addItem((i) => i.setTitle(`隐藏这 ${n} 页`).setIcon('eye-off').onClick(() => this.hideItems('page', selected)));
       m.addItem((i) => {
@@ -6589,7 +6586,7 @@ class PagesView extends ItemView {
     this.pages = pages;
     this.sec = sec;
     // 分区、每个文件夹、页（名字和顺序）、排序方式、缩进、收起和上次画的一样吗？一样 → 只更新选中的那一页；不一样 → 整个重画
-    const sig = (sec ? sec.path : '') + '|' + groups.map((g) => `${g.folder.path}:${g.title}:${p.sortOf(g.folder)}`).join(',') + '|' + pages.map((f) => `${f.path}:${levels.get(f.path)}:${p.settings.pageFold[f.path] ? 1 : 0}:${p.settings.pageMark[f.path] ?? ''}:${p.displayName(f)}`).join(',') + '|' +
+    const sig = (sec ? sec.path : '') + '|' + groups.map((g) => `${g.folder.path}:${g.title}:${p.sortOf(g.folder)}`).join(',') + '|' + pages.map((f) => `${f.path}:${levels.get(f.path)}:${p.settings.pageFold[f.path] ? 1 : 0}:${p.settings.pageMark[f.path] || ''}:${p.displayName(f)}`).join(',') + '|' +
       pages.map((f) => { const b = p.bookInfo(f); return b ? `${b.start}-${b.end}` : ''; }).join(',');
     if (sig !== this.sig) {
       // 换了分区 → 页列表淡入一次、清空多选；同一个地方改名、拖动 → 不做淡入，多选里去掉已经不在的页
@@ -6702,12 +6699,18 @@ class PagesView extends ItemView {
         setIcon(chev, 'chevron-down');
         chev.onclick = (e) => { e.stopPropagation(); p.togglePageFold(page); };
       }
+      // 右键"标记"过的页：名字左边挂一个红旗或黄星（照 Things），放在名字左边本来就空着的地方，名字的位置不动
+      //   这一页有折叠箭头（左边那块空地被箭头占了）→ 标记排在箭头和名字之间，名字往右让出一个标记的位置（is-marked）
+      const mk = PAGE_MARKS[p.settings.pageMark[page.path]];
+      if (mk) {
+        const ic = row.createSpan({ cls: 'onl-page-mark onl-mark-icon' + (mk.fill ? ' is-filled' : ''), attr: { 'aria-label': mk.name } });
+        setIcon(ic, mk.icon);
+        ic.style.color = mk.color;
+        row.addClass('is-marked');
+      }
       // PDF 页：名字前面加一个小小的 PDF 图标，和笔记区分开
       if (page.extension === 'pdf') setIcon(row.createSpan('onl-page-pdf'), 'file-text');
       row.createSpan({ cls: 'onl-page-name', text: p.displayName(page) });
-      // 右键"标记"过的页：名字后面一个那个颜色的圆点（照 Mac 访达的标签）
-      const mk = PAGE_MARKS[p.settings.pageMark[page.path]];
-      if (mk) row.createSpan({ cls: 'onl-page-mark', attr: { 'aria-label': mk.name } }).style.background = mk.color;
       // 导入的书里的小节页：后面淡淡地写上它对应 PDF 的页码，比如"4–8"
       //   单页模式的书页列在章节、小节下面时，写这个章节、小节自己的页码（outlineEntry），不写整本书的
       //   例：选中"2 方法"（onl-outline.json 里是 6–18）→ 书页后面写"6–18"，不是"1–30"
