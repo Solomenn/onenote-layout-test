@@ -4364,6 +4364,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 先换一页开着；没有别的页能换 → blank 是删完要显示空白页的那个文件夹
     const blank = wasOpen ? await this.nextAfterRemove(items, active) : blankGone ? await this.nextAfterRemove(items, eh) : null;
     for (const it of items) await this.app.fileManager.trashFile(it);
+    // 放进系统废纸篓时，Obsidian 要过一会儿才发现文件没了 → 等到库里找不到这些文件（最多 3 秒），再刷新、盖空白页
+    //   不等：右栏还列着刚删的页，删掉子文件夹里最后一页时也不会盖上空白页
+    for (let i = 0; i < 30 && items.some((it) => this.app.vault.getAbstractFileByPath(it.path)); i++) await new Promise((r) => setTimeout(r, 100));
     this.refresh();
     // 删的是正开着的、又没有别的页能换 → 正文是空白页
     if (blank) await this.openHolder(blank);

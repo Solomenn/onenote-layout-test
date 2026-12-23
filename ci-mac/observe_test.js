@@ -73,7 +73,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await run(`${P} await p.remove(app.vault.getAbstractFileByPath('${SEC}/甲'), '小节'); return 1`);
   await sleep(2000);
   s = await look(); shot('3-删开着的小节');
-  check('3. 删掉正开着的小节：换到旁边的小节"乙"', /乙\/乙的页\.md$/.test(s.开着) && JSON.stringify(s.标签) === '["乙(选中)"]', s);
+  check('3. 删掉正开着的小节：换到旁边的小节"乙"', /乙\/乙的页\.md$/.test(s.开着) && JSON.stringify(s.右栏) === '["乙的页"]', s);
   // 5. 开着"乙的页"（乙里只有这一页），删掉它 → 正文是空白页"「乙」里还没有页"，不是 Obsidian 的空标签页
   await run(`${P} await p.openPage(app.vault.getAbstractFileByPath('${SEC}/乙/乙的页.md')); return 1`);
   await sleep(1500);
@@ -95,7 +95,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(1200);
   const m7 = { 提示: await notices(), 改名框还在: await run(`const i = document.querySelector('.modal .onl-input'); return i ? i.value : null`), 分区里: await kids(SEC) };
   shot('7-改名重名');
-  check('7. 改名成已有的名字：提示、改名框留着', m7.提示.some((x) => x.includes('这里已经有叫"乙"的小节了')) && m7.改名框还在 === '乙' && JSON.stringify(m7.分区里) === '["乙","甲"]', m7);
+  check('7. 改名成已有的名字：提示、改名框留着', m7.提示.some((x) => x.includes('这里已经有叫"乙"的分组了')) && m7.改名框还在 === '乙' && JSON.stringify(m7.分区里) === '["乙","甲"]', m7);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');
   fs.writeFileSync(`${out}/删除-结果.txt`, lines.join('\n') + '\n');

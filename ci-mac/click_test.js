@@ -72,12 +72,12 @@ const log = (s) => { lines.push(s); console.log(s); };
   await press(await at(`${nbName('测试笔记本')}.querySelector('.onl-name')`), 1);
   let c1 = await cur(), col1 = await collapsed(NB);
   check('1. 单击收着的笔记本名字：展开，打开上次看的分区"第二章"', !col1 && /测试笔记本\/第二章\//.test(c1), { 收着: col1, 开着: c1 });
-  // 2. 再单击名字 → 不收起
+  // 2. 再单击名字（它是现在选中的笔记本）→ 收起，正文不换
   await press(await at(`${nbName('测试笔记本')}.querySelector('.onl-name')`), 1);
-  check('2. 再单击名字：不会收起', !(await collapsed(NB)), await collapsed(NB));
-  // 3. 单击箭头 → 收起，正文不换
+  check('2. 再单击名字（现在选中的笔记本）：收起，正文不换', (await collapsed(NB)) && /测试笔记本\/第二章\//.test(await cur()), { 收着: await collapsed(NB), 开着: await cur() });
+  // 3. 单击箭头 → 展开，正文不换
   await press(await at(`${nbName('测试笔记本')}.querySelector('.onl-chev')`), 1);
-  check('3. 单击箭头：收起，正文不换', (await collapsed(NB)) && /测试笔记本\/第二章\//.test(await cur()), { 收着: await collapsed(NB), 开着: await cur() });
+  check('3. 单击箭头：展开，正文不换', !(await collapsed(NB)) && /测试笔记本\/第二章\//.test(await cur()), { 收着: await collapsed(NB), 开着: await cur() });
   // 4. 双击"乙本"名字 → 折叠或展开（不改名）；单击选中再按回车 → 改名框
   const c4a = await collapsed('笔记本/乙本');
   await press(await at(`${nbName('乙本')}.querySelector('.onl-name')`), 2);
