@@ -117,6 +117,9 @@ const log = (s) => { lines.push(s); console.log(s); };
   check('停用插件后插入代码块 → 不写 python', !s.全文.includes('python') && s.全文.includes('```'), s.全文);
   await run(`await app.plugins.enablePlugin('onenote-layout'); return 1`);
   await sleep(3000);
+  // 插件重新启用时会换掉笔记窗口，重新打开这篇笔记
+  await run(`await app.workspace.getLeaf().openFile(app.vault.getAbstractFileByPath('笔记本/测试笔记本/代码/代码.md')); return 1`);
+  await sleep(2000);
   await setDoc('');
   await run(`app.commands.executeCommandById('editor:insert-codeblock'); return 1`);
   await sleep(500);
