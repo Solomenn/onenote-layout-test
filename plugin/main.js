@@ -397,6 +397,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     });
     // 代码块：Obsidian 自带的"插入代码块"插进去的是 python 代码块（takeOverCodeblock）；在代码块里打字时补全这个代码块前面写过的名字（CodeVarSuggest）
     this.takeOverCodeblock();
+    // 导出 PDF 以后不用预览打开 PDF，改成在访达里打开 PDF 所在的文件夹、选中它（pdfShowInFinder）
+    this.pdfShowInFinder();
     this.registerEditorSuggest(new CodeVarSuggest(this.app));
     // 代码块的颜色照 claude.ai 渲染的代码页（pyTokens）：编辑模式 pyColorExtension、阅读模式 pyColorPost
     this.registerEditorExtension(pyColorExtension());
@@ -1639,6 +1641,32 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.settings.outlinePinned = pinned;
     this.save();
     for (const o of this.outlines.values()) { o.setOpen(pinned); o.applyState(); }
+  }
+
+  // 导出 PDF（Obsidian 自带的"导出为 PDF"，插件菜单里的"导出为 PDF…"也是它）以后：不用预览打开 PDF，改成在访达里打开 PDF 所在的文件夹、选中这个 PDF
+  //   Obsidian 导出时，界面给后台发一条消息 print-to-pdf，带着 filepath（PDF 存到哪）和 open（存完要不要用默认程序打开）；
+  //   后台把 PDF 写好 → open 是真的就用默认程序（Mac 上是预览）打开 → 回一条 print-to-pdf
+  //   这里在消息发出去之前，把 open 改成假，记下 filepath；等后台回话，这个路径指向的文件在 → 让访达打开它所在的文件夹、选中它
+  //   open 本来就是假（Obsidian 不打算打开）→ 照常发，什么也不做
+  //   只在 Mac 上这样做；插件停用时换回 Obsidian 原来的发法
+  // 例：导出到 ~/Desktop/代码.pdf → 不弹预览，弹出访达窗口，显示桌面，代码.pdf 被选中
+  pdfShowInFinder() {
+    const ipc = window.electron && window.electron.ipcRenderer;
+    if (!ipc || !Platform.isMacOS) return;
+    const send = ipc.send;
+    ipc.send = function (channel, ...args) {
+      const opt = args[0];
+      if (channel === 'print-to-pdf' && opt && opt.filepath && opt.open) {
+        const file = opt.filepath;
+        args[0] = Object.assign({}, opt, { open: false });
+        ipc.once('print-to-pdf', () => {
+          try { if (require('fs').existsSync(file)) require('electron').shell.showItemInFolder(file); }
+          catch (e) { new Notice('打不开访达：' + e.message); }
+        });
+      }
+      return send.call(this, channel, ...args);
+    };
+    this.register(() => { ipc.send = send; });
   }
 
   // 接管 Obsidian 自带的命令"插入代码块"（editor:insert-codeblock）：插进去的代码块第一行是 ```python
