@@ -51,7 +51,7 @@ const sh = (c) => { try { return execSync(c, { encoding: 'utf8' }).trim(); } cat
   sh(`osascript -e 'tell application "System Events" to keystroke return'`);
   await sleep(8000);
   execSync(`screencapture -x "${out}/导出-0-真实导出.png"`);
-  const f0 = sh('ls ~/Desktop/代码.pdf ~/Documents/代码.pdf 2>/dev/null').split('\n')[0];
+  const f0 = sh('ls ~/Desktop/代码.pdf ~/Documents/代码.pdf 2>/dev/null; true').split('\n')[0];
   check('真实导出：PDF 存好了', !!f0 && fs.existsSync(f0), f0);
   check('真实导出：没有打开预览', sh('pgrep -x Preview') === '', sh('pgrep -x Preview'));
   const s0 = finder();
