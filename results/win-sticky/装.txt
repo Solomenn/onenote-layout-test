@@ -1,0 +1,112 @@
+系统：Microsoft Windows Server 2025 Datacenter
+屏幕：{X=0,Y=0,Width=1024,Height=768}
+
+   - 
+   \ 
+                                                                                                                        
+The `msstore` source requires that you view the following agreements before using.
+Terms of Transaction: https://aka.ms/microsoft-store-terms-of-transaction
+The source requires the current machine's 2-letter geographic region to be sent to the backend service to function properly (ex. "US").
+
+
+   - 
+   \ 
+                                                                                                                        
+Found Microsoft Sticky Notes [9NBLGGH4QGHW] Version Unknown
+This package is provided through Microsoft Store. winget may need to acquire the package from Microsoft Store on behalf of the current user.
+Agreements for Microsoft Sticky Notes [9NBLGGH4QGHW] Version Unknown
+Version: Unknown
+Publisher: Microsoft Corporation
+Publisher Url: http://windows.microsoft.com
+Publisher Support Url: http://windows.microsoft.com
+License: ms-windows-store://pdp/?ProductId=9NBLGGH4QGHW
+Privacy Url: http://go.microsoft.com/fwlink/?LinkID=521839
+Copyright: (c) Microsoft Corporation.  All rights reserved.
+Agreements:
+  Category: Utilities & tools
+  Pricing: Free
+  Free Trial: No
+  Terms of Transaction: https://aka.ms/microsoft-store-terms-of-transaction
+  Seizure Warning: https://aka.ms/microsoft-store-seizure-warning
+  Store License Terms: https://aka.ms/microsoft-store-license
+
+Starting package install...
+
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+   \ 
+   | 
+   / 
+   - 
+                                                                                                                        
+
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ███████████████████████████▒▒▒  90%
+  ██████████████████████████████  100%
+Successfully installed
+装上了没有：True  版本：6.1.4.0
