@@ -1,0 +1,8 @@
+2026-12-23 14:33:16 Loaded updated app /Users/runner/Library/Application Support/obsidian/obsidian-1.16.2.asar
+
+DevTools listening on ws://127.0.0.1:9222/devtools/browser/bb05187b-719a-45f9-ba24-76b9b0600e7a
+Ignored: Error: ENOENT: no such file or directory, open '/Users/runner/Library/Application Support/obsidian/0123456789abcdef.json'
+2026-12-23 14:33:16 Checking for update using Github
+2026-12-23 14:33:16 Success.
+2026-12-23 14:33:16 Latest version is 1.16.2
+2026-12-23 14:33:16 App is up to date.
