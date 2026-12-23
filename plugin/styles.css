@@ -1571,8 +1571,6 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 .onl-blank-other > .onl-tabs { display: none; }
 .fo-root.onl-blank-hide { display: none !important; }
 
-/* 删除后右上角提示里的"撤销"按钮 */
-.notice .onl-undo { margin-left: 6px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
 
 /* ---------- 荧光笔（==字== 黄、=={浅红}字==、=={深红}字==、=={暗红}字==）：照用户给的微信读书截图做的马克笔划线 ----------
  * 划线是三张图拼的（都是从那张截图里按像素抠出来的）：

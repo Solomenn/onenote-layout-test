@@ -504,6 +504,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         if (holder) {
           if (!this.isBookPdf(file)) this.settings.lastPage[holder.path] = file.path;
           this.setCurrent(holder);
+          this.revealInNav(holder);
         }
       }
       this.refresh();
@@ -2454,6 +2455,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 文件夹 h 里一共能看到哪些页：h 是分区 → 它的全部页（子文件夹里的也算），和右栏的顺序一样；h 是子文件夹 → 它自己的页
   pagesUnder(h) { return this.isSection(h) ? this.pageFolders(h).flatMap((f) => this.shownPages(f)) : this.shownPages(h); }
 
+  // 让左栏看得见 holder（分区文件夹或者子文件夹）所在的分区：它的笔记本收着 → 展开笔记本；笔记本放在收着的书架上 → 展开这个书架和它上面的书架
+  //   放进"收起的笔记本"里的笔记本不动（那是你自己收起来的）
+  // 例：左栏展开着"手写代码"，"面经"收着；点标签页换到"面经/算法"里的页 → "面经"展开，"算法"标成选中
+  revealInNav(holder) {
+    const sec = this.isSub(holder) ? holder.parent : holder;
+    const nb = this.notebookOf(sec);
+    if (!nb) return;
+    let changed = false;
+    if (this.settings.collapsed[nb.path] !== false) { this.settings.collapsed[nb.path] = false; changed = true; }
+    for (let sh = this.shelfOfNb(nb); sh; sh = this.shelfParent(sh)) {
+      if (this.settings.shelfCollapsed[sh.id] !== false) { this.settings.shelfCollapsed[sh.id] = false; changed = true; }
+    }
+    if (changed) this.save();
+  }
+
   // 把 holder（分区文件夹或者子文件夹）记成当前选中的：左栏选中它所在的分区
   setCurrent(holder) {
     const sec = this.isSub(holder) ? holder.parent : holder;
@@ -3589,7 +3605,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     await this.syncBookPane(leaf, file);
     this._openedLeaf = leaf; // openAt 用：在打开这一页的那个窗口里滚到那一行
     // 这一页所在的分区（或子文件夹）不是现在选中的 → 选中它：左栏、右栏都换过去
-    //   例：右栏列着分区"乙"，从搜索结果（或者撤销删除）打开分区"甲"里的页 → 选中"甲"，右栏列"甲"的页
+    //   例：右栏列着分区"乙"，从搜索结果打开分区"甲"里的页 → 选中"甲"，右栏列"甲"的页
     //   从右栏点同一个文件夹里的页 → 什么都不改
     const holder = this.holderOf(file);
     if (holder && !this.isBookPage(file)) {
@@ -4323,89 +4339,35 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     }).open();
   }
 
-  // 删除页、子文件夹、分区、笔记本：不问，右上角提示一句，提示里有"撤销"按钮（照 OneNote：删了不问，删错了按撤销）
+  // 删除页、子文件夹、分区、笔记本：不问，右上角提示一句"已删除"名字""，2 秒后消失
   //   item 是笔记本文件夹、what 是"分区"（右键笔记本文件夹自己那个分区 → 删除分区）→ 删的是笔记本文件夹里直接放着的页（nbLoose），不删笔记本
   //   删之前：删的东西里有你正开着的那一页 → 先换一页开着（nextAfterRemove），正文不会变成 Obsidian 的空标签页
-  //   删的时候：先放进笔记库的 .trash 文件夹；10 秒里点"撤销" → 搬回原来的路径，置顶、阅读位置、便笺颜色和大小也放回去，原来开着的那一页重新打开
-  //   10 秒到了没撤销 → 照 Obsidian 设置里的"删除文件"处理：系统废纸篓 → 从 .trash 挪进系统废纸篓；永久删除 → 从 .trash 删掉；.trash 文件夹 → 留着
-  // 例：正开着子文件夹"甲"里的"第二页"，右键它删除 → 正文换成"第三页"，右上角"已删除页"第二页" 撤销"；点撤销 → "第二页"回到"甲"里并重新打开
+  //   删的时候：照 Obsidian 设置里的"删除文件"处理（系统废纸篓 / 笔记库的 .trash 文件夹 / 永久删除）
+  // 例：正开着子文件夹"甲"里的"第二页"，右键它删除 → 正文换成"第三页"，右上角"已删除"第二页""
   async remove(item, what) {
     const items = this.isNotebookItself(item) && what === '分区' ? this.nbLoose(item) : [item];
     if (!items.length) return;
     const name = items.length === 1 ? items[0].name.replace(/\.md$/, '') : `${items.length} 页`;
-    await this.trashWithUndo(items, `已删除${items.length === 1 ? what : ''}"${name}"`);
+    await this.trashItems(items, `已删除"${name}"`);
   }
 
-  // 把 items（文件或文件夹，都在笔记库里）删掉，带撤销：remove 和多选删除页都走这里；msg 是右上角那句话
-  async trashWithUndo(items, msg) {
-    const adapter = this.app.vault.adapter;
-    const st = this.settings;
+  // 把 items（文件或文件夹，都在笔记库里）删掉：remove 和多选删除页都走这里；msg 是右上角那句话
+  //   照 Obsidian 设置里的"删除文件"处理（fileManager.trashFile）：系统废纸篓 → 放进系统废纸篓；.trash 文件夹 → 放进笔记库的 .trash；永久删除 → 删掉
+  async trashItems(items, msg) {
     const active = this.app.workspace.getActiveFile();
-    const wasOpen = active && items.some((it) => active === it || active.path.startsWith(it.path + '/')) ? active.path : null;
+    const wasOpen = active && items.some((it) => active === it || active.path.startsWith(it.path + '/'));
     // 正文盖着空白页（emptyHolder：点进了一页都没有的子文件夹或分区），要删的就是它（或者它所在的分区）→ 也算"正开着"
     //   为什么：空白页底下开着的那一页可能在别的笔记本（比如刚把这个子文件夹里最后一页移走），
     //   以前只看底下那一页 → 不换；删完空白页拿掉，露出那一页 → 看着像跳到了别的笔记本
     const eh = this.emptyHolder;
     const blankGone = !wasOpen && eh && items.some((it) => eh === it || eh.path.startsWith(it.path + '/'));
-    // 置顶、阅读位置、便笺颜色和大小：删除时会被清掉（vault 的 delete 事件），先记下来，撤销时放回去
-    const under = (p) => items.some((it) => p === it.path || p.startsWith(it.path + '/'));
-    const keep = { pinned: st.pinned.filter((x) => under(x.path)), readPos: {}, stickyColors: {}, stickySizes: {}, stickyTops: {}, stickyDock: {}, stashed: {}, order: {}, pageOrder: {} };
-    for (const k of ['readPos', 'stickyColors', 'stickySizes', 'stickyTops', 'stickyDock', 'stashed']) for (const [pth, v] of Object.entries(st[k] || {})) if (under(pth)) keep[k][pth] = v;
-    // 它所在文件夹里的排列顺序（子文件夹、分区的顺序记在 order，页的顺序记在 pageOrder）：删掉以后它会从顺序里去掉，撤销回来会被排到最后，所以也先记下
-    for (const it of items) for (const k of ['order', 'pageOrder']) {
-      const list = st[k][it.parent.path];
-      if (Array.isArray(list)) keep[k][it.parent.path] = list.slice();
-    }
     // 先换一页开着；没有别的页能换 → blank 是删完要显示空白页的那个文件夹
     const blank = wasOpen ? await this.nextAfterRemove(items, active) : blankGone ? await this.nextAfterRemove(items, eh) : null;
-    // 放进 .trash：Obsidian 会自己起名（重名时加编号），所以删之前、删之后各列一次 .trash，多出来的就是刚放进去的
-    const list = async () => ((await adapter.exists('.trash')) ? (await adapter.list('.trash')) : { files: [], folders: [] });
-    const moved = [];
-    for (const it of items) {
-      const from = it.path;
-      const before = await list();
-      const had = new Set(before.files.concat(before.folders));
-      await this.app.vault.trash(it, false);
-      const after = await list();
-      const to = after.files.concat(after.folders).find((x) => !had.has(x));
-      moved.push({ from, to });
-    }
+    for (const it of items) await this.app.fileManager.trashFile(it);
     this.refresh();
     // 删的是正开着的、又没有别的页能换 → 正文是空白页
     if (blank) await this.openHolder(blank);
-    let undone = false;
-    const frag = createFragment((f) => {
-      f.appendText(msg + '  ');
-      const b = f.createEl('button', { text: '撤销', cls: 'onl-undo' });
-      b.onclick = async () => {
-        if (undone) return;
-        undone = true;
-        notice.hide();
-        for (const m of moved) if (m.to && !(await adapter.exists(m.from))) await adapter.rename(m.to, m.from);
-        st.pinned = st.pinned.concat(keep.pinned.filter((x) => !st.pinned.some((y) => y.path === x.path)));
-        for (const k of ['readPos', 'stickyColors', 'stickySizes', 'stickyTops', 'stickyDock', 'stashed', 'order', 'pageOrder']) st[k] = Object.assign(st[k] || {}, keep[k]);
-        await this.save();
-        // 等 Obsidian 看到搬回来的文件（最多 3 秒），再打开原来那一页
-        for (let i = 0; i < 30 && wasOpen && !this.app.vault.getAbstractFileByPath(wasOpen); i++) await new Promise((r) => setTimeout(r, 100));
-        const back = wasOpen && this.app.vault.getAbstractFileByPath(wasOpen);
-        if (back instanceof TFile) await this.openPage(back);
-        this.refresh();
-        new Notice('已撤销删除');
-      };
-    });
-    const notice = new Notice(frag, 10000);
-    window.setTimeout(async () => {
-      if (undone) return;
-      undone = true;
-      const opt = this.app.vault.getConfig('trashOption');
-      for (const m of moved) {
-        if (!m.to || !(await adapter.exists(m.to))) continue;
-        try {
-          if (opt === 'system' && adapter.trashSystem) await adapter.trashSystem(m.to);
-          else if (opt === 'none') { if ((await adapter.stat(m.to)).type === 'folder') await adapter.rmdir(m.to, true); else await adapter.remove(m.to); }
-        } catch (e) { console.warn('OneNote 布局：清理 .trash 失败', m.to, e); }
-      }
-    }, 10000);
+    new Notice(msg, 2000);
   }
 
   // 把 items（子文件夹、分区文件夹）移走或合并走之前调用：run 是真正移动的那一步
@@ -4426,7 +4388,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return r;
   }
 
-  // 删掉的东西里有你正开着的那一页（active）时，先换一页开着；在 trashWithUndo 里、真正删之前调用
+  // 删掉的东西里有你正开着的那一页（active）时，先换一页开着；在 trashItems 里、真正删之前调用
   //   删的是页 → 右栏里它下面那一页（下面没有就上面那一页）；这个文件夹里不剩页了 → 返回这个文件夹，删完显示空白页
   //   删的是分区里的子文件夹 → 旁边有页的那个（后面没有就前面）；分区里一页都不剩 → 返回分区，删完显示空白页
   //   删的是分区 → 同一个笔记本里旁边的分区；一个都不剩 → 不换
@@ -5555,7 +5517,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       m.addSeparator();
       m.addItem((i) => i.setTitle(`隐藏这 ${n} 页`).setIcon('eye-off').onClick(() => this.hideItems('page', selected)));
       m.addItem((i) => {
-        i.setTitle(`删除这 ${n} 页`).setIcon('trash').onClick(() => this.trashWithUndo(selected, `已删除 ${n} 页`));
+        i.setTitle(`删除这 ${n} 页`).setIcon('trash').onClick(() => this.trashItems(selected, `已删除 ${n} 页`));
         if (i.setWarning) i.setWarning(true);
       });
       m.showAtMouseEvent(evt);
@@ -6411,15 +6373,19 @@ class NavView extends ItemView {
     //   点的是前面的箭头 → 只展开或收起，不打开
     //   导入的论文（笔记本里有 PDF）、收着、PDF 还没开 → 第一下只开 PDF（快速阅览），不展开
     //   一个分区都没有 → 展开，在它下面出现"新建分区"的输入框（按 Esc 取消）
+    //   展开着、而且是现在选中的笔记本（正在看的分区在它里面）→ 收起，正文不换
     //   别的情况 → 展开，打开这个笔记本里上次看的分区（lastSection；没记过 → 第一个分区）；已经开着这个分区 → 不动
-    //   收起只靠箭头：点名字不会收起（以前点名字收起，双击就收起再展开，闪一下）
-    // 例：左栏"面试"收着，上次看的是"八股" → 点"面试" → 展开，正文换成"八股"上次看的那一页
+    //   离上一下不到 0.45 秒（双击的第二下）→ 不管：双击和单击一样，不会收起又展开、闪一下
+    // 例：左栏"面试"收着，上次看的是"八股" → 点"面试" → 展开，正文换成"八股"上次看的那一页；再点一下"面试" → 收起
     row.onclick = async (e) => {
-      // 记下这一下点之前收没收着（双击时按它来折叠或展开，见下面 ondblclick）；记成选中的（按回车改名，见 pickForRename）
-      if (Date.now() - (row._t || 0) > 450) row._pre = p.nbCollapsed(nb);
-      row._t = Date.now();
+      // 记成选中的（按回车改名，见 pickForRename）
       p.pickForRename(nb, this.contentEl);
       if (e.target instanceof Element && e.target.closest('.onl-chev')) { setOpen(p.nbCollapsed(nb)); return; }
+      const quick = Date.now() - (row._t || 0) < 450;
+      row._t = Date.now();
+      if (quick) return;
+      const cur = p.currentSection();
+      if (!p.nbCollapsed(nb) && cur && p.notebookOf(cur) === nb) { setOpen(false); return; }
       if (p.nbCollapsed(nb) && !p.pdfLeafOfNotebook(nb)) {
         const opened = await p.openNotebookPdf(nb);
         if (opened) { p.sound.play('coverOpen', { vol: 0.6 }); return; }
@@ -6431,9 +6397,7 @@ class NavView extends ItemView {
       if (p.currentSection() !== sec) await p.openSection(sec);
       p.keepFocus(this.contentEl);
     };
-    // 双击笔记本这一行 → 折叠或展开它的分区：双击之前收着 → 展开；开着 → 收起（双击前面的箭头不算，箭头单击就是折叠）
-    //   改名：单击选中，再按回车（和 Mac 访达一样，见 pickForRename）
-    row.ondblclick = (e) => { if (!(e.target instanceof Element && e.target.closest('.onl-chev'))) setOpen(!!row._pre); };
+    // 改名：单击选中，再按回车（和 Mac 访达一样，见 pickForRename）
     row.oncontextmenu = (e) => p.notebookMenu(e, nb);
     p.makeDraggable(row, 'notebook', nb);
     p.makeDropTarget(row, false, (drag, side) => p.dropOnNotebook(nb, drag, side));
