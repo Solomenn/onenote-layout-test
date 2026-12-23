@@ -32,10 +32,36 @@ $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.W
 $lines = @()
 foreach ($w in $wins) { $lines += ("顶层窗口：" + $w.Current.Name + "  " + $w.Current.ClassName + "  " + $w.Current.BoundingRectangle) }
 $lines | Out-File "$out/窗口.txt"
-# 4. 新建一张便笺、写几行字（Ctrl+N 新建，再打字）
-$wsh = New-Object -ComObject WScript.Shell
-$wsh.SendKeys('^n'); Start-Sleep 4
-$wsh.SendKeys('ACM{ENTER}a,b=map(int,input().split()){ENTER}while True:{ENTER}    line=input()'); Start-Sleep 3
+# 4. 用鼠标点进便笺的写字区（Note Editor），打几行字：最后一行长到会折行，用来量右边留多少
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class M { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); } }
+'@
+$editor = $null
+foreach ($w in $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+  if ($w.Current.Name -notmatch 'Sticky') { continue }
+  $e = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Note Editor')))
+  if ($e -and $e.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit) { $editor = $e }
+}
+if ($editor) {
+  $r = $editor.Current.BoundingRectangle
+  [M]::Click([int]($r.Left + $r.Width / 2), [int]($r.Top + 60)); Start-Sleep 2
+  $wsh = New-Object -ComObject WScript.Shell
+  $wsh.SendKeys('ACM{ENTER}a,b=map(int,input().split()){ENTER}aaaaaaaaaa bbbbbbbbbb cccccccccc dddddddddd eeeeeeeeee ffffffffff gggggggggg'); Start-Sleep 3
+  # 每一行字的左右边界（TextPattern 给出的每一段可见文字的方框）
+  $tp = $editor.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+  $rects = $tp.DocumentRange.GetBoundingRectangles()
+  $lines2 = @("写字区：$r")
+  foreach ($x in $rects) { $lines2 += ("一行字：左={0} 右={1} 上={2} 高={3}  离写字区左={4} 右={5}" -f $x.Left, $x.Right, $x.Top, $x.Height, ($x.Left - $r.Left), ($r.Right - $x.Right)) }
+  $lines2 | Out-File "$out/字的边界.txt"
+  # 只截便笺这一块（1:1）
+  $bmp = New-Object System.Drawing.Bitmap ([int]$r.Width + 20), ([int]$r.Height + 60)
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.CopyFromScreen([int]$r.Left - 10, [int]$r.Top - 40, 0, 0, $bmp.Size)
+  $bmp.Save((Join-Path $out '便笺-1比1.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+} else { 'no editor' | Out-File "$out/字的边界.txt" }
 Shot '2-写了字'
 # 5. 量：每个带 Sticky 的顶层窗口里，找可以写字的区域（Edit / Document），记下它和窗口的位置
 $res = @()
