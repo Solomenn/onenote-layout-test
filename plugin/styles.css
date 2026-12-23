@@ -1770,7 +1770,8 @@ body.onl-recite .workspace-split.mod-root .workspace-leaf-content[data-type="mar
 /* ---------- 图标平时藏着，鼠标移到那一块才显示（复习时少一点干扰） ----------
  * 藏起来 = 完全透明，位置还在，鼠标移到那一块就显示出来，照样点得到
  * 照常显示的：笔记本、分区、页、正文上方的标签页、页名左边的红旗黄星、表示层级的展开收起小箭头
- * 状态栏（右下角）整个藏起来，连它的框也不留 */
+ * 状态栏（右下角）整个藏起来，连它的框也不留
+ * 代码块里的复制按钮：Obsidian 自带的、别的插件加的（class 名里带 copy）都算，鼠标移到按钮或它所在的那一行 / 那个代码块上才显示 */
 .mod-left-split .workspace-tab-header-container > *,
 .mod-right-split .workspace-tab-header-container > *,
 .mod-root .workspace-tab-header-new-tab,
@@ -1786,6 +1787,8 @@ body.onl-recite .workspace-split.mod-root .workspace-leaf-content[data-type="mar
 .fo-root:not(.is-open) .fo-strip,
 .copy-code-button,
 .markdown-source-view.mod-cm6 .code-block-flair,
+.HyperMD-codeblock [class*="copy"],
+.markdown-rendered pre [class*="copy"],
 .status-bar {
   opacity: 0;
   transition: opacity 0.15s ease;
@@ -1806,6 +1809,9 @@ body.onl-recite .workspace-split.mod-root .workspace-leaf-content[data-type="mar
 .fo-root:hover .fo-strip,
 pre:hover .copy-code-button,
 .copy-code-button:hover,
+.HyperMD-codeblock:hover [class*="copy"],
+[class*="copy"]:hover,
+.markdown-rendered pre:hover [class*="copy"],
 .HyperMD-codeblock:hover .code-block-flair,
 .status-bar:hover {
   opacity: 1;
