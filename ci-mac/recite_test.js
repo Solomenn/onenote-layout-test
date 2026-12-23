@@ -34,7 +34,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await run(`${P} await p.openOutlineSide('md'); return 1`);
   await sleep(2500);
   // 现在：正文看不看得见、左栏收没收、右栏目录里看得见的标题
-  const look = () => run(`const vc = document.querySelector('.workspace-split.mod-root .workspace-leaf.mod-active .workspace-leaf-content[data-type="markdown"] > .view-content');
+  const look = () => run(`const leaf = app.workspace.getMostRecentLeaf(app.workspace.rootSplit); const vc = leaf && leaf.view && leaf.view.contentEl;
     const btn = [...document.querySelectorAll('.fo-recite')].find((b) => b.offsetParent);
     const items = [...document.querySelectorAll('.fo-item')].filter((x) => x.offsetParent && getComputedStyle(x).visibility !== 'hidden').map((x) => x.textContent.trim());
     return { 正文看得见: !!vc && getComputedStyle(vc).visibility !== 'hidden', 左栏收着: app.workspace.leftSplit.collapsed, 目录里的标题: items, 专注按钮: !!btn, 按钮亮着: !!btn && btn.hasClass('is-on') }`);
