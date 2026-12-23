@@ -71,10 +71,11 @@ const log = (s) => { lines.push(s); console.log(s); };
   }
   // 代码块：鼠标移到代码块上 → 复制按钮（或编辑模式里代码块右上角的语言名、复制按钮）显示
   const codeBefore = await shown('.markdown-source-view.mod-cm6 .code-block-flair');
-  const cc = await center(`[...document.querySelectorAll('.workspace-split.mod-root .HyperMD-codeblock')].find((x) => x.textContent.includes('split'))`);
+  // 编辑模式里复制按钮在代码块第一行（```python 那一行）的右边：鼠标移到那一行
+  const cc = await center(`[...document.querySelectorAll('.workspace-split.mod-root .HyperMD-codeblock-begin')][0]`);
   if (cc) await move(cc);
   const codeAfter = await shown('.markdown-source-view.mod-cm6 .code-block-flair');
-  check('2. 代码块右上角的复制按钮：平时藏着，鼠标移到代码块上显示', codeBefore === 0 && codeAfter === 1, { 平时: codeBefore, 鼠标在代码块上: codeAfter });
+  check('2. 代码块右上角的复制按钮：平时藏着，鼠标移到代码块第一行（按钮在的那一行）显示', codeBefore === 0 && codeAfter === 1, { 平时: codeBefore, 鼠标在代码块第一行: codeAfter });
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);
