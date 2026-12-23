@@ -77,7 +77,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   // 2. 右键右栏里第一页：没有新建、没有"设为子页""提升一级"（子页靠拖动设），"置顶"后面紧跟"标红旗""标黄星"，"导出为 PDF…"在主菜单上（不在"更多"里）
   menu = await rclick(`document.querySelector('.onl-page-item')`);
   shot('2-右键第一页');
-  check('2. 右键页：没有新建、设为子页、提升一级；置顶后面紧跟标红旗、标黄星；导出为 PDF… 在主菜单上', menu && menu[0] === '置顶' && menu[1] === '标红旗' && menu[2] === '标黄星' && !menu.some((x) => x.startsWith('新建') || x.startsWith('设为子页') || x.startsWith('提升一级')) && menu.includes('导出为 PDF…'), menu);
+  check('2. 右键页：没有新建、设为子页、提升一级；置顶后面紧跟标红旗、标黄星；导出为 PDF…、创建副本在主菜单上', menu && menu[0] === '置顶' && menu[1] === '标红旗' && menu[2] === '标黄星' && !menu.some((x) => x.startsWith('新建') || x.startsWith('设为子页') || x.startsWith('提升一级')) && menu.includes('导出为 PDF…') && menu.includes('创建副本'), menu);
   await esc();
   // 3. 隐藏"第二章的页"，右键右栏空白处 → 新建页、显示隐藏的页（1）→ 点它显示回来
   await run(`${P} p.setHidden('page', app.vault.getAbstractFileByPath('${NB}/第二章/第二章的页.md'), true); return 1`);

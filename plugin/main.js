@@ -5340,7 +5340,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   //   1. 置顶；页还有标红旗、标黄星
   //   2. 打开（只有页有）
   //   3. 重命名、颜色、移动到…、创建副本、合并到…、自动编号
-  //   4. 导出
+  //   4. 导出为 PDF（页）
   //   5. 在文件列表中显示、在访达中显示（Windows 上是资源管理器）、隐藏
   //   6. 删除
   // 没有"新建页""新建分区""新建笔记本"：右栏的"添加页"、左栏的"+"已经能建；没有"设为子页""提升一级"：子页靠拖动设
@@ -5422,7 +5422,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     else if (kind === 'sub') add('移动到…', 'folder-input', () => pick(this.allSections().filter((t) => this.isSection(t.folder) && !this.isNotebookItself(t.folder) && t.folder !== item.parent), `把分组"${item.name}"移动到哪个分区？`, (t) => this.moveSubTo(item, t.folder)));
     else add('移动到…', 'folder-input', () => pick(this.allSections(true).filter((t) => t.folder !== item.parent), `把"${item.basename}"移动到哪个分区？`, (t) => this.moveMany([item], t)));
     if (kind === 'page') toMore('移动到新分区…', 'folder-plus', () => this.moveToNewSection([item]));
-    if (!own) toMore('创建副本', 'copy', () => (kind === 'page' ? this.duplicatePage(item) : this.duplicateFolder(item)));
+    if (!own) add('创建副本', 'copy', () => (kind === 'page' ? this.duplicatePage(item) : this.duplicateFolder(item))); // 常用，放在主菜单上，不进"更多"
     if (kind === 'section') add('合并到另一个分区…', 'merge', () => pick(this.allSections().filter((t) => t.folder !== item && !this.isSub(t.folder)), `把分区"${item.name}"里的页全部移到哪个分区？`, (t) => this.mergeSection(item, t)));
     else if (kind === 'sub') add('合并到…', 'merge', () => pick(this.allSections(true).filter((t) => t.folder !== item), `把分组"${item.name}"里的页全部移到哪里？`, (t) => this.mergeSub(item, t)));
     else add('合并到…', 'merge', null, `${word}不能合并，只有分区、分组能`);
