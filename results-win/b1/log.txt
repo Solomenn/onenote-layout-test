@@ -1,0 +1,126 @@
+便笺窗口 (682, 50, 1002, 370) 录的范围 (682, 40, 1002, 380)
+录像 01-不是当前窗口时鼠标移进来：共抓 94 帧，画面有变化的 1 帧，时刻 [-81]
+录像 02-不是当前窗口时鼠标移到最上面：共抓 92 帧，画面有变化的 1 帧，时刻 [-78]
+录像 03-点一下写字区：共抓 89 帧，画面有变化的 7 帧，时刻 [-83, 173, 205, 237, 269, 301, 333]
+===== 是当前窗口时
+WindowControl|Sticky Notes|ApplicationFrameWindow|682,50 320x320|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|690,51 304x311|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|690,51 304x311|off=False
+      GroupControl|Yellow note window. |NamedContainerAutomationPeer|690,51 304x311|off=False
+        ButtonControl|New note|Button|690,51 32x32|off=False
+          TextControl||TextBlock|698,59 15x15|off=False
+        ButtonControl|Menu|Button|930,51 32x32|off=False
+          TextControl||TextBlock|938,59 16x16|off=False
+        ButtonControl|Close note|Button|962,51 32x32|off=False
+          TextControl||TextBlock|970,59 16x16|off=False
+        GroupControl|Note Editor|NamedContainerAutomationPeer|690,83 304x240|off=False
+          EditControl|Note Editor|RichEditBox|690,83 304x240|off=False
+            EditControl|Note Editor||690,83 304x240|off=False
+            PaneControl||ScrollViewer|690,83 304x240|off=False
+            TextControl|Take a note...|TextBlock|702,94 80x19|off=False
+        PaneControl||InkCanvas|690,83 304x240|off=False
+        ButtonControl|Bold|ToggleButton|694,328 30x30|off=False
+          TextControl||TextBlock|702,336 15x15|off=False
+        ButtonControl|Italic|ToggleButton|736,328 30x30|off=False
+          TextControl||TextBlock|744,336 15x15|off=False
+        ButtonControl|Underline|ToggleButton|778,328 30x30|off=False
+          TextControl||TextBlock|786,336 15x15|off=False
+        ButtonControl|Strikethrough|ToggleButton|820,328 30x30|off=False
+          ImageControl||Image|826,334 18x18|off=False
+        ButtonControl|Toggle Bullets|ToggleButton|862,328 30x30|off=False
+          TextControl||TextBlock|868,334 18x18|off=False
+        ButtonControl|Add Image|Button|904,328 30x30|off=False
+          TextControl||TextBlock|910,334 18x18|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|690,83 304x279|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|352,50 336x620|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|360,51 320x611|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|360,51 320x611|off=False
+      GroupControl|Notes List Page|NamedContainerAutomationPeer|360,51 320x611|off=False
+        ButtonControl|New note|Button|360,51 40x40|off=False
+          TextControl||TextBlock|372,63 15x15|off=False
+        TextControl||TextBlock|406,60 194x21|off=False
+        ButtonControl|Settings|Button|600,51 40x40|off=False
+          TextControl||TextBlock|612,63 16x16|off=False
+        ButtonControl|Close window|Button|640,51 40x40|off=False
+          TextControl||TextBlock|652,63 16x16|off=False
+        GroupControl|Notes List Page|NamedContainerAutomationPeer|360,91 320x571|off=False
+          ListControl|Notes|ListView|360,91 320x571|off=False
+            TextControl|Sticky Notes|TextBlock|372,91 117x27|off=False
+            GroupControl|Start typing and hit enter to search|AutoSuggestBox|372,129 296x32|off=False
+              EditControl|Start typing and hit enter to search|TextBox|372,129 296x32|off=False
+                EditControl|Start typing and hit enter to search||372,129 296x32|off=False
+                PaneControl||ScrollViewer|374,131 258x28|off=False
+                TextControl|Search…|TextBlock|384,134 52x19|off=False
+                ButtonControl|Search|Button|634,129 34x32|off=False
+                  TextControl||TextBlock|645,138 14x14|off=False
+            ListItemControl|Yellow note, last modified at 1:39 PM, opened on desktop. |ListViewItem|372,173 296x57|off=False
+              GroupControl|Yellow note, last modified at 1:39 PM, opened on desktop. |NamedContainerAutomationPeer|372,173 296x57|off=False
+                TextControl|Take a note...|TextBlock|387,196 80x19|off=False
+                TextControl|1:39 PM|TextBlock|624,179 40x17|off=False
+              TextControl|Xg|TextBlock|372,173 296x57|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|360,83 320x579|off=False
+录像 04-切到别的窗口：共抓 97 帧，画面有变化的 2 帧，时刻 [-80, 144]
+录像 05-鼠标移到加号：共抓 149 帧，画面有变化的 5 帧，时刻 [-97, 542, 1055, 1567, 2080]
+录像 06-鼠标移到更多：共抓 151 帧，画面有变化的 5 帧，时刻 [-79, -48, 465, 1010, 1523]
+录像 07-鼠标移到关闭：共抓 153 帧，画面有变化的 1 帧，时刻 [-76]
+录像 08-按住更多：共抓 81 帧，画面有变化的 3 帧，时刻 [-81, 351, 368]
+录像 09-点更多开菜单：共抓 87 帧，画面有变化的 16 帧，时刻 [-82, 110, 142, 174, 206, 238, 270, 302, 334, 366, 414, 446, 478, 510, 542, 574]
+===== 菜单开着
+WindowControl|Sticky Notes|ApplicationFrameWindow|682,50 320x320|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|690,51 304x311|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|690,51 304x311|off=False
+      GroupControl|Gray note window. |NamedContainerAutomationPeer|690,51 304x311|off=False
+        ButtonControl|New note|Button|690,51 32x32|off=False
+          TextControl||TextBlock|698,59 15x15|off=False
+        ButtonControl|Menu|Button|930,51 32x32|off=False
+          TextControl||TextBlock|938,59 16x16|off=False
+        ButtonControl|Close note|Button|962,51 32x32|off=False
+          TextControl||TextBlock|970,59 16x16|off=False
+        GroupControl|Note Editor|NamedContainerAutomationPeer|690,83 304x240|off=False
+          EditControl|Note Editor|RichEditBox|690,83 304x240|off=False
+            EditControl|Note Editor||690,83 304x240|off=False
+            PaneControl||ScrollViewer|690,83 304x240|off=False
+            TextControl|Take a note...|TextBlock|702,94 80x19|off=False
+        PaneControl||InkCanvas|690,83 304x240|off=False
+        ButtonControl|Bold|ToggleButton|694,328 30x30|off=False
+          TextControl||TextBlock|702,336 15x15|off=False
+        ButtonControl|Italic|ToggleButton|736,328 30x30|off=False
+          TextControl||TextBlock|744,336 15x15|off=False
+        ButtonControl|Underline|ToggleButton|778,328 30x30|off=False
+          TextControl||TextBlock|786,336 15x15|off=False
+        ButtonControl|Strikethrough|ToggleButton|820,328 30x30|off=False
+          ImageControl||Image|826,334 18x18|off=False
+        ButtonControl|Toggle Bullets|ToggleButton|862,328 30x30|off=False
+          TextControl||TextBlock|868,334 18x18|off=False
+        ButtonControl|Add Image|Button|904,328 30x30|off=False
+          TextControl||TextBlock|910,334 18x18|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|690,83 304x279|off=False
+WindowControl|Sticky Notes|ApplicationFrameWindow|352,50 336x620|off=False
+  PaneControl|Title|Windows.UI.Core.AppWindow|360,51 320x611|off=False
+    PaneControl||Windows.UI.Input.InputSite.WindowClass|360,51 320x611|off=False
+      GroupControl|Notes List Page|NamedContainerAutomationPeer|360,51 320x611|off=False
+        ButtonControl|New note|Button|360,51 40x40|off=False
+          TextControl||TextBlock|372,63 15x15|off=False
+        TextControl||TextBlock|406,60 194x21|off=False
+        ButtonControl|Settings|Button|600,51 40x40|off=False
+          TextControl||TextBlock|612,63 16x16|off=False
+        ButtonControl|Close window|Button|640,51 40x40|off=False
+          TextControl||TextBlock|652,63 16x16|off=False
+        GroupControl|Notes List Page|NamedContainerAutomationPeer|360,91 320x571|off=False
+          ListControl|Notes|ListView|360,91 320x571|off=False
+            TextControl|Sticky Notes|TextBlock|372,91 117x27|off=False
+            GroupControl|Start typing and hit enter to search|AutoSuggestBox|372,129 296x32|off=False
+              EditControl|Start typing and hit enter to search|TextBox|372,129 296x32|off=False
+                EditControl|Start typing and hit enter to search||372,129 296x32|off=False
+                PaneControl||ScrollViewer|374,131 258x28|off=False
+                TextControl|Search…|TextBlock|384,134 52x19|off=False
+                ButtonControl|Search|Button|634,129 34x32|off=False
+                  TextControl||TextBlock|645,138 14x14|off=False
+            ListItemControl|Gray note, last modified at 1:39 PM, opened on desktop. |ListViewItem|372,173 296x57|off=False
+              GroupControl|Gray note, last modified at 1:39 PM, opened on desktop. |NamedContainerAutomationPeer|372,173 296x57|off=False
+                TextControl|Take a note...|TextBlock|387,196 80x19|off=False
+                TextControl|1:39 PM|TextBlock|624,179 40x17|off=False
+              TextControl|Xg|TextBlock|372,173 296x57|off=False
+  PaneControl||ApplicationFrameInputSinkWindow|360,83 320x579|off=False
+录像 11-点菜单外面：共抓 97 帧，画面有变化的 3 帧，时刻 [-80, 82, 98]
+录像 12-菜单按Esc：共抓 87 帧，画面有变化的 7 帧，时刻 [-81, 47, 95, 127, 159, 191, 223]
