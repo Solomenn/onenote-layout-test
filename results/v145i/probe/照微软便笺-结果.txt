@@ -1,0 +1,15 @@
+Obsidian 1.16.2，插件 1.45.0
+对  1. 没调过大小的便笺开出来是 304×311：[{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":true}]
+点主窗口 ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 点的地方：[{"x":0,"y":31,"width":310,"height":677},[{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":true}]]
+点主窗口 事件：["3984主mousedown","4107主mouseup","4107主click"]
+慢慢点主窗口 ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 | ACM输入输出 2 点的地方：[{"x":0,"y":31,"width":310,"height":677},[{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":true}]]
+慢慢点 事件：["10473主mousedown","10531主mouseup","10531主click"]
+程序里切到主窗口 New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 点的地方：[{"x":0,"y":31,"width":310,"height":677},[{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":false}]]
+程序切 事件：["12021便笺blur","12021主focus"]
+点便笺 New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 点的地方：[{"x":0,"y":31,"width":310,"height":677},[{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":false}]]
+点便笺 事件：["16775主mousedown","16775便笺mousedown","16841主mouseup","16841便笺mouseup","16841主click","16841便笺click"]
+再点主窗口 New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 | New tab 1 点的地方：[{"x":0,"y":31,"width":310,"height":677},[{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":false}]]
+再点主窗口 事件：["22727主mousedown","22842主mouseup","22842主click"]
+对  没有报错：[]
+
+2/2 项对
