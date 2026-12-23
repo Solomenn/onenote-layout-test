@@ -7694,7 +7694,9 @@ class StickyListView extends ItemView {
       const more = card.createDiv('onl-slist-more'); setIcon(more, 'more-horizontal');
       const text = card.createDiv('onl-slist-text');
       if (title) fill(text.createDiv('onl-slist-name'), title);
-      if (body) fill(text.createDiv(), body.split('\n').slice(0, 5).join('\n'));
+      // 搜到的字在第 5 行以后 → 从有它的那一行开始显示，看得见涂黄的字
+      const rows = body.split('\n'), hit = q ? rows.findIndex((t) => t.toLowerCase().includes(q)) : -1;
+      if (body) fill(text.createDiv(), rows.slice(hit >= 4 ? hit : 0).slice(0, 5).join('\n'));
       else if (!title) text.createDiv({ cls: 'onl-slist-none', text: '记笔记...' });
       const menu = (e) => { e.preventDefault(); e.stopPropagation(); this.cardMenu(file, more); };
       more.onclick = menu; card.oncontextmenu = menu;
