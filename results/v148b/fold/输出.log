@@ -1,0 +1,26 @@
+
+[notice] A new release of pip is available: 26.3 -> 26.3.1
+[notice] To update, run: /Users/runner/work/_temp/cdp-fold/py/bin/python3.15 -m pip install --upgrade pip
+Obsidian 1.16.2，插件 1.48.0
+对  1. 选中一行里的几个字，右键"折叠"：收成一个小符号，两边的字还在：{"菜单":{"at":[401,437.0234375]},"k":[false],"第三行":"第一问 前面<!--折叠-->藏起来<!--/折叠-->后面"}
+对  2. 选中标题到代码块好几行：都收成一个小符号，记号另起一行：{"k":[false,false]}
+对  3. 点小符号展开：标题、图片、代码照常显示，不露出记号：{"k":[false,true],"标题":true,"图":true,"代码":true,"露出记号":false}
+对  4. 展开着照常能改字，改的时候不会自己收起：[false,true]
+对  5. 再点一下收起：[false,false]
+对  6. 光标被放进收着的折叠里：自己展开：[false,true]
+对  7. 折叠列表里的一项：上下两项还在：["","- 甲","<!--折叠-->","- 乙 ANSWERLIST","<!--/折叠-->","- 丙","","| a | b |","|---|---|","| 1 | ANSWERCELL |","","最后一段 LASTLINE"]
+对  11. 光标紧挨着小符号按退格：展开，不删看不见的字：[true,false,false]
+对  12. 展开以后再按退格：取消折叠，字都在："第一问 前面藏起来后面"
+对  8b. 阅读模式：折掉中间一项以后，列表上下两项挨着：1
+对  8. 阅读模式：折叠的都不显示，也没有小符号，别的都在："\n折叠\n2026年12月24日\n09:22\n复习\n第一问 前面后面\n\n\n\n\n\n\n甲\n丙\na\tb\n1\tANSWERCELL\n最后一段 LASTLINE\n"
+对  9. 导出为 Markdown：没有折叠的字，也没有记号、没有折叠里的图片："# 复习\n\n第一问 前面后面\n\n\n- 甲\n- 丙\n\n| a | b |\n|---|---|\n| 1 | ANSWERCELL |\n\n最后一段 LASTLINE"
+对  10. 导出为 PDF：存好了（里面的字由 fold_test.sh 接着查）："/Users/runner/work/onenote-layout-test/onenote-layout-test/results/v148b/fold/折叠.pdf"
+对  10b. 导出 PDF 以后，笔记原文没被改：1
+对  13. 全部取消折叠：原文和折叠之前一字不差（除了刚打的 ZZ）：1
+对  14. 只选了代码块里的一行：整个代码块一起折：1
+对  15. 从表格中间选到下面一段：整个表格一起折：1
+对  16. 撤销：回到折叠之前：1
+对  没有报错：[]
+
+19/19 项对
+对  PDF 里没有折叠的字，别的字都在
