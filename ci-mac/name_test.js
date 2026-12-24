@@ -52,7 +52,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const kids = (path) => run(`const f = app.vault.getAbstractFileByPath(${JSON.stringify(path)}); return f ? f.children.map((c) => c.name).sort() : null`);
   const F = (x) => `app.vault.getAbstractFileByPath(${JSON.stringify(x)})`;
   const notices = () => run(`return [...document.querySelectorAll('.notice')].map((n) => n.textContent)`);
-  const inputState = () => run(`const i = document.querySelector('.onl-inline-input'); if (!i) return null; const row = i.parentElement; return { 值: i.value, 提示文字: i.placeholder, 撞名变红: i.classList.contains('is-taken'), 所在: row.parentElement.className, 前一个: row.previousElementSibling && row.previousElementSibling.textContent.trim().slice(0, 20), 后一个: row.nextElementSibling && row.nextElementSibling.textContent.trim().slice(0, 20) }`);
+  const inputState = () => run(`const i = document.querySelector('.onl-inline-input'); if (!i) return null; const row = i.parentElement; return { 值: i.value, 提示文字: i.getAttribute("aria-label"), 撞名变红: i.classList.contains('is-taken'), 所在: row.parentElement.className, 前一个: row.previousElementSibling && row.previousElementSibling.textContent.trim().slice(0, 20), 后一个: row.nextElementSibling && row.nextElementSibling.textContent.trim().slice(0, 20) }`);
   const type = async (text) => { await run(`const i = document.querySelector('.onl-inline-input'); i.focus(); i.select(); return 1`); await send('Input.insertText', { text }); await key('Enter', 'Enter', 13); await sleep(1200); };
   await run(`app.workspace.leftSplit.expand(); app.workspace.rightSplit.expand(); return 1`);
   await sleep(800);

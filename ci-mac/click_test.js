@@ -92,7 +92,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await key('Escape', 'Escape', 27); await sleep(500);
   // 5. 单击空笔记本"空本" → 它下面出现"新建分区"的输入框
   await press(await at(`${nbName('空本')}.querySelector('.onl-name')`), 1);
-  const ph5 = await run(`const i = document.querySelector('.onl-inline-input'); return i ? i.placeholder : null`); shot('5-点空笔记本');
+  const ph5 = await run(`const i = document.querySelector('.onl-inline-input'); return i ? i.getAttribute("aria-label") : null`); shot('5-点空笔记本');
   check('5. 单击空笔记本：下面出现新建分区的输入框', /分区名字/.test(ph5 || ''), ph5);
   await key('Escape', 'Escape', 27); await sleep(600);
   // 6. 单击右栏里的"第二章的页"，按回车 → 改名框；双击不改名
