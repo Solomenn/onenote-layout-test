@@ -1,0 +1,19 @@
+Obsidian 1.16.2，插件 1.46.3
+一张-点×
+  别的软件在前面：Obsidian 330,80 304x311 | Calculator 62,354 230x408 | Finder 52,92 920x436 | Obsidian 0,40 700x660 ‖ 当前软件 Calculator
+  点了便笺：Obsidian 330,80 304x311 | Calculator 62,354 230x408 | Finder 52,92 920x436 | Obsidian 0,40 700x660 ‖ 当前软件 Obsidian
+  关了便笺：Obsidian 0,40 700x660 | Calculator 62,354 230x408 | Finder 52,92 920x436 ‖ 当前软件 Obsidian
+  主窗口：["主窗口变成当前窗口"]
+一张-⌘W
+  别的软件在前面：Obsidian 330,80 304x311 | Finder 52,92 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 ‖ 当前软件 Finder
+  点了便笺：Obsidian 330,80 304x311 | Finder 52,92 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 ‖ 当前软件 Obsidian
+  关了便笺：Obsidian 0,40 700x660 | Finder 52,92 920x436 | Calculator 62,354 230x408 ‖ 当前软件 Obsidian
+  主窗口：["主窗口变成当前窗口"]
+两张-点×
+  别的软件在前面：Obsidian 660,80 304x311 | Obsidian 330,80 304x311 | Finder 52,92 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 ‖ 当前软件 Finder
+  点了便笺：Obsidian 330,80 304x311 | Obsidian 660,80 304x311 | Finder 52,92 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 ‖ 当前软件 Obsidian
+  关了便笺：Obsidian 660,80 304x311 | Finder 52,92 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 ‖ 当前软件 Obsidian
+  主窗口：[]
+对  没有报错：[]
+
+1/1 项对
