@@ -60,8 +60,6 @@ const STICKY_COLORS = [
 const STICKY_SIZE = { width: 304, height: 311 };
 // 便笺列表那个小窗口多大：照真的 Windows 便笺的列表（320×611）
 const STICKY_LIST_SIZE = { width: 320, height: 611 };
-// 还没起名字的便笺：文件名是"未命名"或"未命名 2"这种（newStickyNote 新建的）→ 关掉时用第一行字起名（stickyClosed）
-const STICKY_UNNAMED = /^未命名( \d+)?$/;
 
 const DEFAULT_SETTINGS = {
   soundOn: true,       // 音效（按键、翻页、展开、拖卡片…，见 DeskSound）开着吗
@@ -116,7 +114,6 @@ const DEFAULT_SETTINGS = {
   pageMark: {},        // 右栏页名左边的标记（照 Things）：页的路径 → 'flag'（红旗，急）或 'star'（黄星，重要）；没记的页不画；右键页"标红旗""标黄星"改
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
   stickyNotes: {},     // 便笺列表里列哪些笔记：笔记路径 → true；一篇笔记开成过桌面便笺就记进来，笔记删了就去掉
-  stickyNew: {},       // 点便笺的 + 新建、还没关过的便笺：笔记路径 → true；关掉时还是空的 → 删掉（见 stickyClosed），写了字 → 用第一行字起名
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
   frameTries: 0,       // 为了隐藏系统标题栏已经自动重启过几次（applyFrameStyle 改）：标题栏消失后清零
@@ -290,7 +287,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.setupFocusMode();
     // 新开桌面小窗口时 Obsidian 发 window-open，第二个参数是这个小窗口的 window
     this.registerEvent(this.app.workspace.on('window-open', (_, win) => this.watchTopBar(win)));
-    this.registerEvent(this.app.workspace.on('window-close', (_, win) => this.stickyClosed(win)));
+    this.registerEvent(this.app.workspace.on('window-close', () => this.refreshStickyList()));
     // 便笺里的字变了 → 底部按钮的开关、"记笔记..."跟着变；笔记的内容变了、多了、少了 → 便笺列表跟着变
     this.registerEvent(this.app.workspace.on('editor-change', (editor, info) => {
       const win = info && info.containerEl && info.containerEl.win;
@@ -303,7 +300,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-open', () => this.updateStickyBars()));
     // 笔记改名、搬走 → 便笺的颜色、大小、置顶、停靠跟着新路径走；停靠着的便笺口上的名字也马上换
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes]) {
         if (map[oldPath] === undefined) continue;
         map[file.path] = map[oldPath];
         delete map[oldPath];
@@ -314,7 +311,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 笔记删了 → 忘掉它的便笺颜色、大小、置顶、停靠、右栏的标记；显示这篇笔记的便笺（它只有这一个标签页）一起关掉
     // 这时 leaf 上的文件可能已经清空，所以看窗口 body 上 updateStickyBars 记下的路径
     this.registerEvent(this.app.vault.on('delete', (file) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes]) {
         if (map[file.path] !== undefined) { delete map[file.path]; this.save(); }
       }
       (this._barWins || new Set()).forEach((win) => {
@@ -952,7 +949,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       waiting = false;
       if (win.closed || !doc.body.hasClass('onl-sticky')) return;
       const ed = this.stickyEditor(win);
-      win.onlText = ed ? ed.getValue() : win.onlText;
       if (ed && !ed.getValue()) doc.body.dataset.onlEmpty = '1'; else delete doc.body.dataset.onlEmpty;
       const st = ed ? this.stickyFormatState(ed) : {};
       for (const k of Object.keys(buttons)) buttons[k].toggleClass('is-on', !!st[k]);
@@ -1116,35 +1112,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (inMain) { await this.remove(file, '笔记'); return; }
     await this.app.fileManager.trashFile(file);
     this.refresh();
-  }
-
-  // 一张便笺关掉了（window-close）：它是点 + 新建的、第一次关吗？
-  //   不是 → 什么都不做
-  //   是，一个字都没写 → 把这篇空笔记删掉（真的 Windows 便笺也这样）
-  //   是，写了字、名字还是"未命名" → 用第一行字给它起名，在右栏和便笺列表里认得出来；例：第一行写"周末买菜" → 周末买菜.md
-  // 等 0.8 秒再看：窗口关掉时 Obsidian 才把没存的字写进文件
-  stickyClosed(win) {
-    this.refreshStickyList();
-    const path = win && win.onlStickyPath;
-    if (!path || !this.settings.stickyNew[path]) return;
-    win.onlStickyPath = ''; // 同一个窗口的 window-close 来两次 → 第二次在上面就返回，不会把同一个文件删两遍
-    window.setTimeout(async () => {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) return;
-      let open = false;
-      this.app.workspace.iterateAllLeaves((l) => { if (l.view && l.view.file === file) open = true; });
-      if (open) return;
-      const text = await this.app.vault.read(file);
-      if (!text.trim() && !(win.onlText || '').trim()) { await this.app.vault.delete(file); this.refresh(); return; }
-      delete this.settings.stickyNew[path];
-      this.save();
-      if (!STICKY_UNNAMED.test(file.basename)) return;
-      const first = this.stickyPlain(text).split('\n').map((t) => t.replace(/[\\/:*?"<>|#^[\]]/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+/, '').trim()).find((t) => t);
-      if (!first) return;
-      const dir = file.parent.path === '/' ? '' : file.parent.path + '/';
-      const name = this.freeName(file.parent.path, first.slice(0, 30).trim(), '.md');
-      await this.app.fileManager.renameFile(file, normalizePath(`${dir}${name}.md`));
-    }, 800);
   }
 
   // 笔记的原文 → 便笺列表里看的字：去掉最前面的属性（--- 夹着的几行）和 #、**、~~、<u>、[[ ]] 这些符号；图片去掉；"- "换成"• "
@@ -1332,7 +1299,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 点 +、按 ⌘N 时调用：照 Windows 便笺，马上新建一篇空白笔记，不问标题，光标直接在写字的地方
-  // 笔记放在 win 这张便笺的笔记所在的文件夹里（从便笺列表新建 → 放在最近改过的那张便笺的文件夹里），名字先叫"未命名"（重名的后面加编号："未命名 2"），关掉时用第一行字起名（stickyClosed）
+  // 笔记放在 win 这张便笺的笔记所在的文件夹里（从便笺列表新建 → 放在最近改过的那张便笺的文件夹里），名字先叫"未命名"（重名的后面加编号："未命名 2"）；关掉时不删、不改名，要改名用 ⋯ 菜单的"重命名"
   // 新便笺和 win 这张一样大、一样的颜色，开在它右边（besideSticky）
   async newStickyNote(win) {
     if (this._newingSticky) return;
@@ -1346,7 +1313,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const size = this.stickyPath(win) && !this.settings.stickyDock[from] ? { width: b.width, height: b.height } : STICKY_SIZE;
     const at = this.besideSticky(win, size);
     if (this.settings.stickyColors[from]) this.settings.stickyColors[path] = this.settings.stickyColors[from];
-    this.settings.stickyNew[path] = true;
     const file = await this.app.vault.create(path, '');
     const leaf = await this.openDesktopCard(file, at.x, at.y, size);
     // 光标放进写字的地方：窗口刚开出来时编辑器可能还没好，隔一会儿再放一次
@@ -1486,9 +1452,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const full = `${name}.${file.extension}`;
       if (file.parent.children.some((c) => c !== file && c.name.toLowerCase() === full.toLowerCase())) { new Notice(`这里已经有叫"${name}"的页了，换个名字`); return false; }
       done = true;
-      // 自己起了名字 → 不再当作没起名的新便笺：空着关掉也不删，关掉时也不用第一行字起名
-      delete this.settings.stickyNew[file.path];
-      this.save();
       this.app.fileManager.renameFile(file, normalizePath((file.parent.path === '/' ? '' : file.parent.path + '/') + full));
       return true;
     };
@@ -1543,7 +1506,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (!on) return;
       const path = this.stickyPath(win);
       body.dataset.onlStickyPath = path;
-      win.onlStickyPath = path;
       this.hookStickyKeys(leaves[0].view);
       if (path && !this.settings.stickyNotes[path]) { this.settings.stickyNotes[path] = true; this.save(); }
       this.paintStickyActive(win, win.document.hasFocus());

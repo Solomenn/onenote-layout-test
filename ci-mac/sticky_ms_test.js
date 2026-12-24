@@ -122,11 +122,13 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   const N2 = h.find((x) => x.path.includes('未命名 2')); check('15. ⌘N 又新建一张，不和别的叠在一起，在屏幕里', N2 && N2.x + N2.w <= scr.width && !h.some((x) => x !== N2 && x.x === N2.x && x.y === N2.y), { 屏幕: scr, 窗口: h }); shot('15-又新建');
   hid('key', 'w', 'cmd'); await sleep(2500);
   m = await run(`return { 文件: !!app.vault.getAbstractFileByPath('${DIR}未命名 2.md'), 窗口: HERE().map((x) => x.path) }`);
-  check('16. 空便笺 ⌘W 关掉：窗口没了，空笔记也删了', !m.文件 && !m.窗口.some((x) => x.includes('未命名 2')), m);
-  // 写了字的关掉 → 用第一行起名
+  check('16. 空便笺 ⌘W 关掉：窗口没了，空笔记还在', m.文件 && !m.窗口.some((x) => x.includes('未命名 2')), m);
+  await run(`await app.vault.delete(app.vault.getAbstractFileByPath('${DIR}未命名 2.md')); return 1`); // 后面的卡片张数按两张算
+  // 写了字的关掉 → 笔记还在，名字不变；再在便笺外面改成"周末 买菜"给后面用
   await click(U, '.cm-content'); hid('key', 'w', 'cmd'); await sleep(2800);
-  m = await run(`return { 旧名: !!app.vault.getAbstractFileByPath('${U}'), 新名: !!app.vault.getAbstractFileByPath('${DIR}周末 买菜.md'), 色: P.settings.stickyColors['${DIR}周末 买菜.md'], 窗口: HERE().map((x) => x.path) }`);
-  check('17. 写了字的 ⌘W 关掉：窗口没了，笔记还在，用第一行起了名', !m.旧名 && m.新名 && m.色 === 1 && m.窗口.length === 1, m);
+  m = await run(`return { 在: !!app.vault.getAbstractFileByPath('${U}'), 窗口: HERE().map((x) => x.path) }`);
+  check('17. 写了字的 ⌘W 关掉：窗口没了，笔记还在，名字不变', m.在 && m.窗口.length === 1, m);
+  await run(`await app.fileManager.renameFile(app.vault.getAbstractFileByPath('${U}'), '${DIR}周末 买菜.md'); return 1`); await sleep(500);
   // 便笺列表
   await click(A, '.cm-content'); await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await click(A, '.onl-sticky-item', 0); await sleep(2500);
   m = await run(`const w = LIST(); if (!w) return null; const b = w.electronWindow.getBounds(); return { 大小: [b.width, b.height], 位置: [b.x, b.y], 卡片: [...w.document.querySelectorAll('.onl-slist-card')].map((c) => [c.querySelector('.onl-slist-text').innerText.slice(0, 20), c.classList.contains('is-open'), c.offsetHeight]) }`);
