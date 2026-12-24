@@ -14158,23 +14158,173 @@ function foldMarkEl(view, open, at, block = false) {
   if (block) el.addEventListener('pointerdown', (e) => e.stopPropagation()); // 不让表格把这一下当成"点进格子"
   el.addEventListener('mousedown', (e) => {
     if (e.button || e.ctrlKey) { foldRight = { view, at: at(), time: Date.now() }; return; }
-    e.preventDefault(); e.stopPropagation();
+    e.preventDefault(); e.stopPropagation(); // 光标不跟着动
+  });
+  // 松开鼠标时才展开、收起，不是一按下就做：鼠标按着时 Obsidian 不把新露出来的行画成格式，看到的会是 ###、** 这些原始符号
+  el.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.button || e.ctrlKey) return;
     const p = at(), f = view.state.field(foldField).folds.find((x) => x.from === p);
     if (!f) return;
-    if (open) foldClose(view, [f]); else view.dispatch({ effects: foldToggle.of({ at: p, open: true }) });
+    if (open) foldClose(view, [f]); else foldOpen(view, f);
   });
   el.addEventListener('contextmenu', (e) => {
     const p = at();
     foldRight = { view, at: p, time: Date.now() };
     if (block) Menu.forEvent(e).addItem((i) => i.setTitle('取消折叠').setIcon('unfold-vertical').setSection('edit').onClick(() => foldCancel(view, view.state.field(foldField).folds.filter((x) => x.from === p))));
   });
-  el.addEventListener('click', (e) => e.stopPropagation());
   return el;
 }
 // 收起 folds 这几个展开着的折叠；光标在里面 → 移到折叠后面（不然接着打的字会打进看不见的地方）
 function foldClose(view, folds) {
   const head = view.state.selection.main, f = folds.find((x) => head.to > x.from && head.from < x.to);
-  view.dispatch({ effects: [...folds.map((x) => foldToggle.of({ at: x.from, open: false })), EditorView.scrollIntoView(folds[0].from)], selection: f ? { anchor: f.to } : undefined });
+  foldMotion(view, folds[0], true, () => { view.dispatch({ effects: [...folds.map((x) => foldToggle.of({ at: x.from, open: false })), EditorView.scrollIntoView(folds[0].from)], selection: f ? { anchor: f.to } : undefined }); return folds[0]; });
+}
+// 展开 f 这个收着的折叠
+function foldOpen(view, f) {
+  foldMotion(view, f, false, () => { view.dispatch({ effects: foldToggle.of({ at: f.from, open: true }) }); return f; });
+}
+
+// ── 折叠的动画：时长和曲线与左栏、目录的收起展开一致（先快后慢） ──
+//   展开 → 后面的字从原来的位置平滑移到新位置；露出来的答案从上往下一行接一行由虚变实；左边的竖线从上往下长出来；"···"换成箭头时转一下
+//   收起 → 反过来：答案的影子从下往上合拢、变淡，后面的字平滑移上来
+//   只折了一行里的几个字 → 后面的字左右平滑挪开、合拢
+//   系统开着"减弱动态效果" → 没有动画，直接变
+//   连着点（上一次还没放完）→ 上一次的立刻停掉，从现在的样子重新开始
+const FOLD_MS = 240, FOLD_EASE = 'cubic-bezier(.2, .8, .2, 1)';
+const foldStill = (win) => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function foldPlay(view, el, frames, opt = {}) {
+  const a = el.animate(frames, { duration: FOLD_MS, easing: FOLD_EASE, fill: 'backwards', ...opt });
+  (view._onlFoldPlay = view._onlFoldPlay || []).push(a);
+  return a;
+}
+function foldPlayStop(view) {
+  for (const a of view._onlFoldPlay || []) a.cancel();
+  view._onlFoldPlay = [];
+  if (view._onlFoldGhost) { view._onlFoldGhost.remove(); view._onlFoldGhost = null; }
+}
+// 小符号刚换上：箭头 → 从朝下转到朝上；"···" → 从中间散开
+function foldPlayMark(view, el, open) {
+  const svg = el.querySelector('svg');
+  if (svg) foldPlay(view, svg, open ? [{ transform: 'rotate(180deg)', opacity: 0.2 }, { transform: 'none', opacity: 1 }] : [{ transform: 'scaleX(.3)', opacity: 0 }, { transform: 'none', opacity: 1 }]);
+}
+// 一行里的几个字：展开 → 后面的字往右让开，露出来的字 text 跟着这条边从左往右现出来；收起 → 反过来，影子 ghost 从右往左合拢
+//   width：那几个字有多宽；0（折了行，左右挪会乱）→ 只由虚变实
+function foldPlayInline(view, mark, text, width, open, ghost) {
+  if (!open) {
+    if (!width || !mark) return;
+    foldPlay(view, mark, [{ marginRight: width + 'px' }, { marginRight: '0px' }]);
+    if (ghost) {
+      const x = ghost._onlLeft, all = view.scrollDOM.clientWidth;
+      foldGhostPlay(view, ghost, [{ clipPath: `inset(0 ${all - x - width}px 0 ${x}px)`, opacity: 0.8 }, { clipPath: `inset(0 ${all - x}px 0 ${x}px)`, opacity: 0 }]);
+    }
+    return;
+  }
+  const left = text.length ? text[0].getBoundingClientRect().left : 0, at = (x) => Math.max(0, Math.min(1, (x - left) / width));
+  const spot = text.map((el) => { const r = el.getBoundingClientRect(); return [at(r.left), at(r.right)]; });
+  text.forEach((el, i) => {
+    foldPlay(view, el, [{ opacity: 0.1, filter: 'blur(2px)' }, { opacity: 1, filter: 'blur(0)' }]);
+    if (!width) return;
+    const [a, b] = spot[i], hide = 'inset(0 100% 0 0)', show = 'inset(0 0 0 0)';
+    foldPlay(view, el, [{ clipPath: hide, offset: 0 }, { clipPath: hide, offset: a }, { clipPath: show, offset: Math.max(a, b) }, { clipPath: show, offset: 1 }]);
+    if (i === text.length - 1) foldPlay(view, el, [{ marginRight: -width + 'px' }, { marginRight: '0px' }]);
+  });
+}
+// 收起时的影子：把 els 照原样复制一份（字体、颜色也照抄），放进 view 的滚动区里，盖在原来的位置；放完动画就去掉
+function foldGhost(view, els, top, height) {
+  const ghost = view.dom.ownerDocument.createElement('div'), box = view.scrollDOM.getBoundingClientRect();
+  ghost.className = view.contentDOM.className + ' onl-fold-ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  for (const el of els) {
+    const c = el.cloneNode(true), r = el.getBoundingClientRect(), css = view.dom.ownerDocument.defaultView.getComputedStyle(el);
+    Object.assign(c.style, { position: 'absolute', margin: '0', boxSizing: 'border-box', top: r.top - top + 'px', left: r.left - box.left + 'px', width: r.width + 'px', height: r.height + 'px', font: css.font, color: css.color });
+    if (css.display === 'inline') Object.assign(c.style, { lineHeight: r.height + 'px', whiteSpace: 'pre' });
+    ghost.appendChild(c);
+  }
+  ghost._onlAt = { top, height };
+  return ghost;
+}
+// 把影子放上去、放动画；min：影子最高只到屏幕上的哪里（上面已经是别的正文了，不能盖住）
+function foldGhostPlay(view, ghost, frames, min = -Infinity) {
+  if (!ghost.children.length) return;
+  const box = view.scrollDOM.getBoundingClientRect(), { top, height } = ghost._onlAt, over = Math.max(0, min - top);
+  if (height - over <= 0) return;
+  for (const c of ghost.children) c.style.top = parseFloat(c.style.top) - over + 'px';
+  Object.assign(ghost.style, { top: top + over - box.top + view.scrollDOM.scrollTop + 'px', left: view.scrollDOM.scrollLeft + 'px', width: view.scrollDOM.clientWidth + 'px', height: height - over + 'px' });
+  view.scrollDOM.appendChild(ghost);
+  view._onlFoldGhost = ghost;
+  foldPlay(view, ghost, frames, { fill: 'both' }).onfinish = () => { ghost.remove(); if (view._onlFoldGhost === ghost) view._onlFoldGhost = null; };
+}
+// 一行里那几个字的影子：影子的左右边就是这几个字的左右边，这样才能从右往左合拢
+function foldGhostInline(view, els) {
+  const r = els.map((el) => el.getBoundingClientRect()), left = Math.min(...r.map((x) => x.left)), box = view.scrollDOM.getBoundingClientRect();
+  const ghost = foldGhost(view, els, Math.min(...r.map((x) => x.top)), Math.max(...r.map((x) => x.height)));
+  ghost._onlLeft = left - box.left;
+  return ghost;
+}
+// 这几个字占了多宽；不在同一行里 → 0
+function foldWidth(els) {
+  const r = els.flatMap((el) => [...el.getClientRects()]).filter((x) => x.width);
+  if (!r.length || r.some((x) => Math.abs(x.bottom - r[0].bottom) > 4)) return 0;
+  return Math.max(...r.map((x) => x.right)) - Math.min(...r.map((x) => x.left));
+}
+// 在 view 里做 run（真正展开、收起、折叠、取消折叠的那一下），并把变化前后的样子用动画连起来
+//   f：变之前那段字从哪到哪 { from, to }；closing：true → 那段字要藏起来，false → 要露出来
+//   run() 返回变之后的位置 { from, to }
+function foldMotion(view, f, closing, run) {
+  const win = view.dom.ownerDocument.defaultView;
+  if (foldStill(win) || !view.dom.isConnected) { run(); return; }
+  foldPlayStop(view);
+  const box = view.scrollDOM.getBoundingClientRect(), many = view.state.doc.sliceString(f.from, f.to).includes('\n');
+  // r 这段字所在的几行，在屏幕上从哪到哪：量真的画出来的行（编辑器自己估的行高，刚展开时还没更新）
+  //   它后面的第一行太靠下、没画出来 → 用编辑器估的
+  const edge = (r) => {
+    let top = null, bottom = null;
+    for (const el of view.contentDOM.children) {
+      const p = view.posAtDOM(el);
+      if (p <= r.from) top = el.getBoundingClientRect().top;
+      else if (p > r.to) { bottom = el.getBoundingClientRect().top; break; }
+    }
+    return { top: top == null ? view.documentTop + view.lineBlockAt(r.from).top : top, bottom: bottom == null ? view.documentTop + view.lineBlockAt(r.to).bottom : bottom };
+  };
+  const kids = () => [...view.contentDOM.children].map((el) => ({ el, r: el.getBoundingClientRect() })).filter((x) => x.r.height && x.r.bottom > box.top - 200 && x.r.top < box.bottom + 200);
+  const inText = (r) => [...view.contentDOM.querySelectorAll('.onl-fold-in')].filter((el) => { const p = view.posAtDOM(el); return p >= r.from && p <= r.to; });
+  const old = edge(f);
+  let ghost = null, width = 0;
+  if (closing && many) {
+    // 要藏起来的那几行（只要屏幕上看得见的）照原样复制一份，盖在原来的位置上
+    const els = kids().filter(({ el, r }) => r.top >= old.top - 1 && r.bottom <= old.bottom + 1 && r.bottom > box.top && r.top < box.bottom && !el.querySelector('.onl-fold.is-open')).map((x) => x.el);
+    for (const el of view.scrollDOM.querySelectorAll('.onl-fold-bar')) { const r = el.getBoundingClientRect(); if (r.top >= old.top - 1 && r.bottom <= old.bottom + 1) els.push(el); }
+    const top = Math.max(old.top, box.top);
+    ghost = foldGhost(view, els, top, Math.min(old.bottom, box.bottom) - top);
+  } else if (closing) {
+    const els = inText(f);
+    width = foldWidth(els);
+    if (width) ghost = foldGhostInline(view, els);
+  }
+  const now = run();
+  if (view.measure) view.measure(); // 马上按新的内容排好，不等下一帧
+  const lines = kids(), bars = [...view.scrollDOM.querySelectorAll('.onl-fold-bar')].map((el) => ({ el, r: el.getBoundingClientRect() })); // 先全部量好，再放动画（动画会让量到的位置变）
+  const fresh = edge(now), max = box.height * 0.7;
+  const shift = Math.max(-max, Math.min(max, old.bottom - fresh.bottom));
+  const mark = [...view.contentDOM.querySelectorAll('.onl-fold')].find((el) => view.posAtDOM(el) === now.from);
+  if (mark) foldPlayMark(view, mark, !closing);
+  if (Math.abs(shift) > 1) {
+    const move = [{ transform: `translateY(${shift}px)` }, { transform: 'none' }];
+    for (const { el, r } of [...lines, ...bars]) if (r.top >= fresh.bottom - 2) foldPlay(view, el, move);
+  }
+  if (!many) { const text = inText(now); foldPlayInline(view, mark, text, closing ? width : foldWidth(text), !closing, ghost); return; }
+  if (closing) {
+    const h = ghost._onlAt.height - Math.max(0, fresh.top - ghost._onlAt.top);
+    foldGhostPlay(view, ghost, [{ height: h + 'px', opacity: 0.9 }, { opacity: 0, offset: 0.8 }, { height: Math.max(0, h - Math.abs(shift)) + 'px', opacity: 0 }], fresh.top);
+    return;
+  }
+  // 露出来的那几行：越靠下的越晚一点开始，最晚的晚 90 毫秒
+  const seen = lines.filter((x) => x.r.top >= old.bottom - 2 && x.r.bottom <= fresh.bottom + 2), h = Math.min(fresh.bottom, box.bottom) - old.bottom;
+  for (const { el, r } of seen) foldPlay(view, el, [{ opacity: 0, transform: 'translateY(-6px)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { delay: Math.max(0, Math.min(1, (r.top - old.bottom) / Math.max(1, h))) * 90 });
+  for (const { el, r } of bars) {
+    if (r.top >= fresh.top - 2 && r.bottom <= fresh.bottom + 2) foldPlay(view, el, [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: FOLD_MS + 60 });
+  }
 }
 let foldRight = null; // 最近一次右键点到的小符号：{ view 哪个编辑器, at 折叠从哪开始, time 什么时候 }
 // 正在弹出的右键菜单是在 cm 里的小符号上点出来的 → 那个折叠；不是 → null
@@ -14186,7 +14336,7 @@ class FoldMark extends WidgetType {
   constructor(open) { super(); this.open = open; }
   eq(other) { return other.open === this.open; }
   toDOM(view) { const el = foldMarkEl(view, this.open, () => view.posAtDOM(el)); return el; }
-  ignoreEvent(e) { return e.type === 'mousedown' && !e.button && !e.ctrlKey; }
+  ignoreEvent(e) { return (e.type === 'mousedown' || e.type === 'click') && !e.button && !e.ctrlKey; }
 }
 
 // 展开或收起从 at 开始的那个折叠；open 是 true 展开、false 收起
@@ -14251,7 +14401,7 @@ function foldDelete(back) {
     const p = sel.head, f = v.folds.find((x) => (back ? p === x.to || p === x.openTo : p === x.from || p === x.closeFrom));
     if (!f) return false;
     if (v.open.has(f.from)) view.dispatch({ changes: foldRemove(view.state.doc, [f]) });
-    else view.dispatch({ effects: foldToggle.of({ at: f.from, open: true }) });
+    else foldOpen(view, f);
     return true;
   };
 }
@@ -14331,13 +14481,14 @@ async function foldRepaint(view, plugin, inner, from, to, inside, cell) {
   let md = '', at = from;
   hit.forEach((f, i) => {
     const o = open.has(f.from);
-    md += doc.sliceString(at, f.from) + `<span class="onl-fold-slot" data-i="${i}" data-open="${o ? 1 : ''}"></span>` + (o ? doc.sliceString(f.openTo, f.closeFrom) : '');
+    md += doc.sliceString(at, f.from) + `<span class="onl-fold-slot" data-i="${i}" data-open="${o ? 1 : ''}"></span>` + (o ? doc.sliceString(f.openTo, f.closeFrom) + '<span class="onl-fold-end"></span>' : '');
     at = f.to;
   });
   md += doc.sliceString(at, to);
   if (inner._onlFold === md) return;
   inner._onlFold = md;
-  inner.style.visibility = 'hidden'; // 重新画好之前不露出答案
+  // 重新画好之前不露出答案；上次就是我们画的（答案该藏的已经藏好了）→ 不用藏，免得闪一下
+  if (!inner._onlOpen) inner.style.visibility = 'hidden';
   if (inner._onlChild) inner._onlChild.unload();
   const child = inner._onlChild = new MarkdownRenderChild(inner), box = createDiv();
   child.load();
@@ -14345,13 +14496,38 @@ async function foldRepaint(view, plugin, inner, from, to, inside, cell) {
   // 格子里的字放进一个一格的表格里画：和 Obsidian 画格子的办法一样，"- "开头的字不会变成列表
   await MarkdownRenderer.render(plugin.app, cell ? `| ${md.trim()} |\n| - |` : md, box, file && file.file ? file.file.path : '', child);
   if (inner._onlFold !== md) return; // 画的时候又变了 → 用后来那次的
+  const marks = [];
   box.querySelectorAll('.onl-fold-slot').forEach((slot) => {
-    const i = +slot.dataset.i;
-    slot.replaceWith(foldMarkEl(view, !!slot.dataset.open, () => { const f = inside()[i]; return f ? f.from : -1; }, true));
+    const i = +slot.dataset.i, mark = marks[i] = foldMarkEl(view, !!slot.dataset.open, () => { const f = inside()[i]; return f ? f.from : -1; }, true);
+    slot.replaceWith(mark);
+    // 展开着、只折了一行里的几个字 → 这几个字包起来，字下面有浅浅的点线，和正文里一样
+    const end = slot.dataset.open && [...mark.parentElement.children].find((x) => x.className === 'onl-fold-end' && mark.compareDocumentPosition(x) & 4);
+    if (!end) return;
+    const text = createSpan({ cls: 'onl-fold-in' });
+    while (mark.nextSibling !== end) text.appendChild(mark.nextSibling);
+    end.replaceWith(text);
   });
+  box.querySelectorAll('.onl-fold-end').forEach((x) => x.remove());
+  // 只有"哪些展开着"变了（你点了小符号）→ 放动画；第一次画、改了字 → 直接换上
+  const was = inner._onlOpen, is = hit.map((f) => open.has(f.from)), n = was && was.length === is.length ? is.findIndex((x, i) => x !== was[i]) : -1;
+  inner._onlOpen = is;
+  const host = [...view.contentDOM.children].find((x) => x.contains(inner)), play = n >= 0 && host && inner.offsetHeight && !foldStill(view.dom.ownerDocument.defaultView);
+  const near = (m) => (m && m.nextElementSibling && m.nextElementSibling.classList.contains('onl-fold-in') ? [m.nextElementSibling] : []);
+  if (play) foldPlayStop(view);
+  const bottom = play && host.getBoundingClientRect().bottom, prev = play && was[n] ? near(inner.querySelectorAll('.onl-fold')[n]) : [];
+  // 格子里的字本来就折成了几行 → 不左右挪
+  const flat = !cell || inner.offsetHeight < 1.8 * parseFloat(getComputedStyle(inner).lineHeight);
+  const width = flat ? foldWidth(prev) : 0, ghost = width ? foldGhostInline(view, prev) : null;
   const made = cell ? box.querySelector('th') : box;
   if (made) inner.replaceChildren(...made.childNodes);
   inner.style.visibility = '';
+  if (!play) return;
+  const text = near(marks[n]), shift = bottom - host.getBoundingClientRect().bottom;
+  foldPlayMark(view, marks[n], is[n]);
+  const one = !cell || inner.offsetHeight < 1.8 * parseFloat(getComputedStyle(inner).lineHeight), wide = is[n] ? (one ? foldWidth(text) : 0) : width;
+  if (cell && wide) foldPlay(view, inner, [{ whiteSpace: 'nowrap' }, { whiteSpace: 'nowrap' }]); // 格子慢慢变宽时，字不要先掉到第二行
+  foldPlayInline(view, marks[n], text, wide, is[n], ghost);
+  if (Math.abs(shift) > 1) for (let el = host.nextElementSibling; el; el = el.nextElementSibling) foldPlay(view, el, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }]);
 }
 // 光标在表格的一个格子里时，这个格子是一个小编辑器 view，有它自己的一份"哪些展开着"
 //   push 是 false（刚点进格子）→ 照整篇笔记那一份；是 true（在格子里展开、收起了）→ 整篇笔记那一份照格子的
@@ -14458,7 +14634,10 @@ function foldWanted(cm, at) {
 }
 
 // 取消 folds 这几个折叠：记号去掉，字留着
-function foldCancel(cm, folds) { cm.dispatch({ changes: foldRemove(cm.state.doc, folds) }); }
+function foldCancel(cm, folds) {
+  const v = cm.state.field(foldField), set = cm.state.changes(foldRemove(cm.state.doc, folds)), run = () => { cm.dispatch({ changes: set }); return { from: set.mapPos(folds[0].from), to: set.mapPos(folds[0].to) }; };
+  if (folds.length === 1 && !v.open.has(folds[0].from)) foldMotion(cm, folds[0], false, run); else run();
+}
 
 // 折叠 cm 里选中的字
 //   选中一行里的几个字 → 只折这几个字
@@ -14498,7 +14677,10 @@ function foldSelection(cm) {
   const many = lb.number > la.number, whole = from === la.from && to === lb.to, own = !cell && !inQuote && (many || whole);
   const own1 = own && from === la.from, own2 = own && to === lb.to;
   const set = cm.state.changes([...foldRemove(doc, old), { from, insert: FOLD_OPEN + (own1 ? '\n' : '') }, { from: to, insert: (own2 ? '\n' : '') + FOLD_CLOSE }]);
-  cm.dispatch({ changes: set, selection: { anchor: set.mapPos(to, 1) }, effects: foldToggle.of({ at: set.mapPos(from, -1), open: false }) });
+  foldMotion(cm, { from, to }, true, () => {
+    cm.dispatch({ changes: set, selection: { anchor: set.mapPos(to, 1) }, effects: foldToggle.of({ at: set.mapPos(from, -1), open: false }) });
+    return { from: set.mapPos(from, -1), to: set.mapPos(to, 1) };
+  });
 }
 
 // 阅读模式：Obsidian 每画好笔记里的一块（一段、一个列表、一个代码块……）就调一次；el 是这一块，ctx.getSectionInfo(el) 说它是原文的哪几行
@@ -14510,7 +14692,7 @@ function foldReadPost(plugin) {
     // 编辑模式里刚画好的引用框、表格格子：等它放进编辑器（微任务），再看里面有没有折叠
     const block = ctx.containerEl && ctx.containerEl.classList && (ctx.containerEl.classList.contains('cm-callout') || ctx.containerEl.classList.contains('cm-table-widget')) ? ctx.containerEl : null;
     if (block) {
-      el._onlFold = undefined; // 里面是 Obsidian 重新画的，不是上次 foldRepaint 画的了
+      el._onlFold = el._onlOpen = undefined; // 里面是 Obsidian 重新画的，不是上次 foldRepaint 画的了
       const go = () => { const host = block.isConnected && block.closest('.cm-editor'), view = host && EditorView.findFromDOM(host); if (view) foldBlocks(view, plugin); return !!view; };
       queueMicrotask(() => { if (!go()) setTimeout(go, 0); });
       return undefined;

@@ -1904,11 +1904,15 @@ pre:hover .copy-code-button,
 
 /* ---------- 折叠选中的一段字（main.js 的 foldField） ---------- */
 /* 编辑模式里浅浅的小符号：收着是"···"，展开着是向上的箭头；鼠标移上去深一点 */
-.onl-fold { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; height: 1.1em; padding: 0 3px; border-radius: 4px; color: var(--text-normal); opacity: .28; cursor: pointer; }
+.onl-fold { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; height: 1.1em; padding: 0 3px; border-radius: 4px; color: var(--text-normal); opacity: .28; cursor: pointer; transition: opacity .14s ease, background .14s ease, transform .2s cubic-bezier(.2, .8, .2, 1); }
+.onl-fold:active { transform: scale(.86); }
 .onl-fold svg { width: 1em; height: 1em; stroke-width: 1.8; }
 .onl-fold:hover { opacity: .7; background: rgba(128, 128, 128, .15); }
 /* 展开着的：好几行的左边一条浅浅的竖线，一行里的字下面一条浅浅的点线 */
 .onl-fold-bar { background: rgba(128, 128, 128, .28); border-radius: 1px; }
 .onl-fold-in { border-bottom: 1px dotted rgba(128, 128, 128, .7); }
+/* 收起时盖在原来位置上的那份影子（main.js 的 foldMotion） */
+.onl-fold-ghost.onl-fold-ghost { position: absolute; z-index: 1; margin: 0; padding: 0; min-height: 0; max-width: none; overflow: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .onl-fold { transition: none; } .onl-fold:active { transform: none; } }
 /* 阅读模式里整个在折叠里的那一块 */
 .onl-fold-hidden { display: none; }
