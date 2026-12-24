@@ -57,11 +57,9 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   const M = `第一题\n\n${O}\n### 思路\n\n答案第一段，**重点**在这里\n\n- 要点一\n- 要点二\n\n![[图甲.png|200]]\n\n答案最后一段\n${C}\n\n后面的字\n\n第二题 ${O}一行里的答案${C} 接着的字\n\n末尾`;
   await open(M);
 
-  for (let n = 1; n <= 6; n++) {
-    await run(`window.SAW = 0; window.EV = []; if (!window.HOOK) { window.HOOK = 1; for (const t of ['mousedown', 'mouseup', 'click']) document.addEventListener(t, (e) => EV.push(t + ':' + (e.target.closest && e.target.closest('.onl-fold') ? '符号' : e.target.className)), true); } const ob = setInterval(() => { window.SAW = Math.max(window.SAW, PLAY().length); }, 10); setTimeout(() => clearInterval(ob), 2500); return 1`);
-    const f = await run(`return document.hasFocus()`); await mark(0); console.log('★ 真鼠标第 ' + n + ' 次：', JSON.stringify({ 点之前是当前窗口: f, 动画: await run(`return SAW`), 展开: (await marks())[0], 事件: await run(`return EV`) })); await sleep(600);
-    if (n === 1) shot('真鼠标');
-  }
+
+  await run(`window.LOG = []; document.addEventListener('click', () => { const t = [], c = [], t0 = performance.now(), f = (x) => { t.push(x); c.push(PLAY().length); if (performance.now() - t0 < 450) requestAnimationFrame(f); else { const d = t.slice(1).map((y, k) => Math.round(y - t[k])); LOG.push({ 同时在放的动画: Math.max(...c), 帧数: d.length, 每帧毫秒: d.join(' '), 减弱动态效果: matchMedia('(prefers-reduced-motion: reduce)').matches }); } }; requestAnimationFrame(f); }, true); return 1`);
+  for (let n = 1; n <= 6; n++) { await mark(0); await sleep(1200); console.log('★ 真鼠标第 ' + n + ' 次：', JSON.stringify([await run(`return LOG[LOG.length - 1]`), (await marks())[0]])); }
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);
