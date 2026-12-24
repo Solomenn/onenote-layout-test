@@ -446,6 +446,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       // 折叠、取消折叠：
       //   右键点在"···"或小箭头上 → 只有"取消折叠"，取消点到的这一个
       //   光标或选中的字碰到折叠 → 有"取消折叠"，取消碰到的那几个
+      //   碰到的折叠是展开着的 → 还有"收起"：长答案看到一半，不用滚回开头点小箭头
       //   选中了字，而且不全在折叠里面 → 有"折叠"；里面已经有折叠 → 合成一个大的
       //   Mac 上没选字时右键会自动选中鼠标底下那个词（_ctxEmptySel 是 true）→ 不是你选的，不显示"折叠"
       if (editor.cm) {
@@ -453,6 +454,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         const auto = cm.dom.ownerDocument === document && this._ctxEmptySel;
         const item = (key, icon, fn) => menu.addItem((i) => { i._onlKey = key; i.setTitle(key).setIcon(icon).onClick(fn); });
         if (!hit && !auto && foldWanted(cm, at)) item('折叠', 'fold-vertical', () => foldSelection(cm));
+        const opened = at.filter((f) => cm.state.field(foldField).open.has(f.from));
+        if (opened.length) item('收起', 'chevrons-down-up', () => foldClose(cm, opened));
         if (at.length) item('取消折叠', 'unfold-vertical', () => foldCancel(cm, at));
       }
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
@@ -8881,8 +8884,8 @@ class SearchModal extends Modal {
     const hit = (text) => { const t = text.toLowerCase(); return terms.every((w) => t.includes(w)); };
     // 原文里搜得到，或者变成屏幕上看到的字以后搜得到，都算
     const hitAny = (text) => hit(noEmbeds(text)) || hit(plainText(text));
-    // 去掉一行里的图片、附件链接：例 "见图 ![[重要性采样示意图.png]]" → "见图 "
-    const noEmbeds = (text) => text.replace(/!\[\[[^\]]*\]\]/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+    // 去掉一行里的图片、附件链接，还有折叠的记号（<!--折叠-->，屏幕上看不到）：例 "见图 ![[重要性采样示意图.png]]" → "见图 "
+    const noEmbeds = (text) => text.replace(/<!--\/?折叠-->/g, '').replace(/!\[\[[^\]]*\]\]/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '');
     const where = (...parts) => parts.filter(Boolean).join(' › ');
     const secName = (sec, nb) => (sec === nb ? '' : sec.name);
     // 一页后面写它在哪：笔记本 › 分区；不在笔记本里的（sec 是 null）→ "不在笔记本里"，有文件夹的再写上文件夹
@@ -8952,7 +8955,7 @@ class SearchModal extends Modal {
             // 只在原文里找得到（例：搜的字是链接指向的页名，屏幕上显示的是别名）→ 和以前一样，选中原文里这个词；跳过图片链接里的
             shown = noEmbeds(line); at = shown.toLowerCase().indexOf(terms[0]);
             col = line.toLowerCase().indexOf(terms[0]);
-            while (col >= 0 && /!\[\[[^\]]*$/.test(line.slice(0, col))) col = line.toLowerCase().indexOf(terms[0], col + 1);
+            while (col >= 0 && /(!\[\[[^\]]*|<!--\/?折?)$/.test(line.slice(0, col))) col = line.toLowerCase().indexOf(terms[0], col + 1);
             if (col < 0) col = 0;
             end = col + len;
           }
@@ -9082,7 +9085,7 @@ function plainOf(line) {
   let text = '', i = 0;
   const map = [];
   const keep = (from, to) => { for (let k = from; k < to; k++) { text += line[k]; map.push(k); } };
-  const re = /!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)|\[\[([^\]|]*)(?:\|([^\]]*))?\]\]|\[([^\]]*)\]\([^)]*\)|\*\*|~~|==|[*`$]/g;
+  const re = /<!--\/?折叠-->|!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)|\[\[([^\]|]*)(?:\|([^\]]*))?\]\]|\[([^\]]*)\]\([^)]*\)|\*\*|~~|==|[*`$]/g;
   let m;
   while ((m = re.exec(line))) {
     keep(i, m.index);
@@ -9099,7 +9102,7 @@ function plainOf(line) {
 
 // 和 plainOf 一样变成屏幕上看到的字，只是不记位置；整页先筛一遍、判断一行搜不搜得到时用（快）
 function plainText(text) {
-  return text
+  return text.replace(/<!--\/?折叠-->/g, '')
     .replace(/!\[\[[^\]]*\]\]/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, '$2').replace(/\[\[([^\]]*)\]\]/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -9169,7 +9172,7 @@ function parseHeadings(lines) {
 //   items 里越靠后的图越在上层
 // 第二行是一张普通的图片：插件每次你改完画板就把所有图按位置拼成这一张，所以 Typora、GitHub 里看到的就是你排好的样子
 // 在 Obsidian 的编辑模式里，这三行被换成一块可以拖动的画板（BoardEditor）；阅读模式里照常显示那张整图
-const { StateField, StateEffect: OnlStateEffect, Prec } = require('@codemirror/state');
+const { StateField, StateEffect: OnlStateEffect, Prec, EditorState, Transaction } = require('@codemirror/state');
 const { EditorView, Decoration, WidgetType, keymap, layer: OnlLayer, RectangleMarker } = require('@codemirror/view');
 
 const BOARD_START = /^<!-- onl-board (\{.*\}) -->\s*$/;
@@ -14119,6 +14122,7 @@ function findFolds(text) {
   for (let i = text.indexOf(FOLD_OPEN); i >= 0;) {
     const j = text.indexOf(FOLD_CLOSE, i + FOLD_OPEN.length);
     if (j < 0) break;
+    i = text.lastIndexOf(FOLD_OPEN, j); // 开头记号后面又是一个开头记号 → 前一个没有结尾，不算；不能一直连到下一个折叠的结尾
     out.push({ from: i, openTo: i + FOLD_OPEN.length, closeFrom: j, to: j + FOLD_CLOSE.length, many: text.slice(i, j).includes('\n') });
     i = text.indexOf(FOLD_OPEN, j + FOLD_CLOSE.length);
   }
@@ -14146,18 +14150,31 @@ function cutFolds(text, folds = findFolds(text)) {
 
 // 编辑模式里的小符号：open 是 false → "···"（点了展开）；true → 向上的箭头（点了收起）
 //   at()：这个符号对应的折叠从哪开始；右键点它 → 记进 foldRight，右键菜单据此知道点的是哪个折叠（foldClicked）
-function foldMarkEl(view, open, at) {
+//   block：这个符号画在引用框、表格格子里（foldBlocks 画的）→ 右键菜单是 Obsidian 给引用框、表格弹的那个，在里面加一项"取消折叠"
+function foldMarkEl(view, open, at, block = false) {
   const el = view.dom.ownerDocument.createElement('span');
   el.className = 'onl-fold' + (open ? ' is-open' : '');
   setIcon(el, open ? 'chevron-up' : 'ellipsis');
+  if (block) el.addEventListener('pointerdown', (e) => e.stopPropagation()); // 不让表格把这一下当成"点进格子"
   el.addEventListener('mousedown', (e) => {
     if (e.button || e.ctrlKey) { foldRight = { view, at: at(), time: Date.now() }; return; }
     e.preventDefault(); e.stopPropagation();
-    view.dispatch({ effects: foldToggle.of({ at: at(), open: !open }) });
+    const p = at(), f = view.state.field(foldField).folds.find((x) => x.from === p);
+    if (!f) return;
+    if (open) foldClose(view, [f]); else view.dispatch({ effects: foldToggle.of({ at: p, open: true }) });
   });
-  el.addEventListener('contextmenu', () => { foldRight = { view, at: at(), time: Date.now() }; });
+  el.addEventListener('contextmenu', (e) => {
+    const p = at();
+    foldRight = { view, at: p, time: Date.now() };
+    if (block) Menu.forEvent(e).addItem((i) => i.setTitle('取消折叠').setIcon('unfold-vertical').setSection('edit').onClick(() => foldCancel(view, view.state.field(foldField).folds.filter((x) => x.from === p))));
+  });
   el.addEventListener('click', (e) => e.stopPropagation());
   return el;
+}
+// 收起 folds 这几个展开着的折叠；光标在里面 → 移到折叠后面（不然接着打的字会打进看不见的地方）
+function foldClose(view, folds) {
+  const head = view.state.selection.main, f = folds.find((x) => head.to > x.from && head.from < x.to);
+  view.dispatch({ effects: [...folds.map((x) => foldToggle.of({ at: x.from, open: false })), EditorView.scrollIntoView(folds[0].from)], selection: f ? { anchor: f.to } : undefined });
 }
 let foldRight = null; // 最近一次右键点到的小符号：{ view 哪个编辑器, at 折叠从哪开始, time 什么时候 }
 // 正在弹出的右键菜单是在 cm 里的小符号上点出来的 → 那个折叠；不是 → null
@@ -14183,8 +14200,10 @@ const foldField = StateField.define({
   update(value, tr) {
     let { folds, open } = value, changed = false;
     if (tr.docChanged) {
-      open = new Set([...open].map((p) => tr.changes.mapPos(p, 1)));
       folds = findFolds(tr.newDoc.toString());
+      // 折叠的个数没变 → 第几个展开着，改完还是第几个（点进表格时 Obsidian 会把整个表格的原文重写一遍，按位置找会找不到）
+      if (folds.length === value.folds.length) open = new Set(folds.filter((f, i) => value.open.has(value.folds[i].from)).map((f) => f.from));
+      else open = new Set([...open].map((p) => tr.changes.mapPos(p, 1)));
       open = new Set([...open].filter((p) => folds.some((f) => f.from === p))); // 已经没有的折叠不再记着
       changed = folds.length > 0 || value.folds.length > 0;
     }
@@ -14204,20 +14223,21 @@ const foldField = StateField.define({
   provide: (f) => [
     Prec.highest(EditorView.decorations.from(f, (v) => v.deco)),
     // 光标不停在记号中间、收起的字中间，一步跨过去
-    EditorView.atomicRanges.of((view) => view.state.field(f).deco),
+    EditorView.atomicRanges.of((view) => view.state.field(f).skip),
   ],
 });
 function foldValue(text, open, folds = findFolds(text)) {
-  const decos = [];
+  const decos = [], under = [];
   for (const f of folds) {
     if (open.has(f.from)) {
       decos.push(Decoration.replace({ widget: new FoldMark(true) }).range(f.from, f.openTo));
       // 在一行里的 → 字下面一条浅浅的点线，看得出从哪到哪；好几行的 → 左边一条竖线（foldBars）
-      if (!f.many && f.closeFrom > f.openTo) decos.push(Decoration.mark({ class: 'onl-fold-in' }).range(f.openTo, f.closeFrom));
+      if (!f.many && f.closeFrom > f.openTo) under.push(Decoration.mark({ class: 'onl-fold-in' }).range(f.openTo, f.closeFrom));
       decos.push(Decoration.replace({}).range(f.closeFrom, f.to));
     } else decos.push(Decoration.replace({ widget: new FoldMark(false) }).range(f.from, f.to));
   }
-  return { folds, open, deco: Decoration.set(decos, true) };
+  // skip：光标一步跨过去的地方，只有记号和收起的字；不含点线，不然展开着的答案会被当成一整个，按一下退格全删掉
+  return { folds, open, deco: Decoration.set([...decos, ...under], true), skip: Decoration.set(decos, true) };
 }
 
 // 光标紧挨着折叠时按退格、Delete（back 是 true → 退格）：
@@ -14269,10 +14289,11 @@ const foldBars = OnlLayer({
   },
 });
 
-// 编辑模式里，Obsidian 把 > [!note] 这种引用框整个画成一块（.cm-callout），注释记号在里面看不见，折叠的字却照样显示
-//   → 引用框里有折叠：把这一块重新画一遍，收着的折叠换成"···"，展开着的前面放小箭头
+// 编辑模式里，Obsidian 把 > [!note] 引用框（.cm-callout）、表格里光标不在的格子（.cm-table-widget 的 td、th）自己画成一块
+//   注释记号在里面看不见，折叠的字却照样显示
+//   → 里面有折叠：把引用框、那个格子重新画一遍，收着的折叠换成"···"，展开着的前面放小箭头
 //   没有折叠、或者和上次画的一样 → 不动
-async function foldCallouts(view, plugin) {
+function foldBlocks(view, plugin) {
   const v = view.state.field(foldField, false);
   if (!v) return;
   for (const block of view.contentDOM.querySelectorAll('.cm-callout')) {
@@ -14281,42 +14302,83 @@ async function foldCallouts(view, plugin) {
     const doc = view.state.doc, first = doc.lineAt(view.posAtDOM(block));
     let last = first;
     while (last.number < doc.lines && /^\s*>/.test(doc.line(last.number + 1).text)) last = doc.line(last.number + 1);
-    const hit = v.folds.filter((f) => f.from >= first.from && f.to <= last.to);
-    if (!hit.length && !block._onlFold) continue;
-    let md = '', at = first.from;
-    hit.forEach((f, i) => {
-      md += doc.sliceString(at, f.from) + `<span class="onl-fold-slot" data-i="${i}"></span>`;
-      at = v.open.has(f.from) ? f.openTo : f.to;
-      if (v.open.has(f.from)) { md += doc.sliceString(at, f.closeFrom); at = f.to; }
-    });
-    md += doc.sliceString(at, last.to);
-    if (block._onlFold === md) continue;
-    block._onlFold = md;
-    inner.style.visibility = 'hidden'; // 重新画好之前不露出答案
-    if (inner._onlChild) inner._onlChild.unload();
-    const child = inner._onlChild = new MarkdownRenderChild(inner), box = createDiv();
-    child.load();
-    const file = [...plugin.outlines.keys()].find((x) => x.editor && x.editor.cm === view);
-    await MarkdownRenderer.render(plugin.app, md, box, file && file.file ? file.file.path : '', child);
-    if (block._onlFold !== md) continue; // 画的时候又变了 → 用后来那次的
-    box.querySelectorAll('.onl-fold-slot').forEach((slot) => {
-      const f = hit[+slot.dataset.i], off = f.from - first.from;
-      slot.replaceWith(foldMarkEl(view, v.open.has(f.from), () => view.posAtDOM(block) + off));
-    });
-    inner.replaceChildren(...box.childNodes);
-    inner.style.visibility = '';
+    const inside = () => { const a = view.posAtDOM(block); return view.state.field(foldField).folds.filter((f) => f.from >= a && f.to <= a + last.to - first.from); };
+    foldRepaint(view, plugin, inner, first.from, last.to, inside, false);
+  }
+  for (const block of view.contentDOM.querySelectorAll('.cm-table-widget')) {
+    block.querySelectorAll('tr').forEach((tr, row) => [...tr.children].forEach((td, col) => {
+      const inner = [...td.children].find((x) => x.classList.contains('table-cell-wrapper') && !x.querySelector('.cm-editor'));
+      const c = inner && foldCell(view, block, row, col);
+      if (c) foldRepaint(view, plugin, inner, c.from, c.to, () => { const n = foldCell(view, block, row, col); return n ? n.folds : []; }, true);
+    }));
   }
 }
+// 表格 block 的第 row 行（0 是表头）、第 col 格，在 view 的原文里从哪到哪、里面有哪些折叠；对不上 → null
+function foldCell(view, block, row, col) {
+  const doc = view.state.doc, n = doc.lineAt(view.posAtDOM(block)).number + row + (row ? 1 : 0); // 表头下面那行 |---| 不算一行
+  if (n > doc.lines) return null;
+  const line = doc.line(n), cuts = [];
+  for (let i = 0; i < line.text.length; i++) { if (line.text[i] === '\\') i++; else if (line.text[i] === '|') cuts.push(i); }
+  if (!/^\s*\|/.test(line.text)) cuts.unshift(-1);
+  if (cuts[col] === undefined) return null;
+  const from = line.from + cuts[col] + 1, to = line.from + (cuts[col + 1] === undefined ? line.text.length : cuts[col + 1]);
+  return { from, to, folds: view.state.field(foldField).folds.filter((f) => f.from >= from && f.to <= to) };
+}
+// 把原文 from 到 to 这一段重新画进 inner；inside()：这一段里现在有哪些折叠（点小符号时原文可能已经变了，要重新数）
+async function foldRepaint(view, plugin, inner, from, to, inside, cell) {
+  const doc = view.state.doc, open = view.state.field(foldField).open, hit = inside();
+  if (!hit.length && !inner._onlFold) return;
+  let md = '', at = from;
+  hit.forEach((f, i) => {
+    const o = open.has(f.from);
+    md += doc.sliceString(at, f.from) + `<span class="onl-fold-slot" data-i="${i}" data-open="${o ? 1 : ''}"></span>` + (o ? doc.sliceString(f.openTo, f.closeFrom) : '');
+    at = f.to;
+  });
+  md += doc.sliceString(at, to);
+  if (inner._onlFold === md) return;
+  inner._onlFold = md;
+  inner.style.visibility = 'hidden'; // 重新画好之前不露出答案
+  if (inner._onlChild) inner._onlChild.unload();
+  const child = inner._onlChild = new MarkdownRenderChild(inner), box = createDiv();
+  child.load();
+  const file = [...plugin.outlines.keys()].find((x) => x.editor && x.editor.cm === view);
+  // 格子里的字放进一个一格的表格里画：和 Obsidian 画格子的办法一样，"- "开头的字不会变成列表
+  await MarkdownRenderer.render(plugin.app, cell ? `| ${md.trim()} |\n| - |` : md, box, file && file.file ? file.file.path : '', child);
+  if (inner._onlFold !== md) return; // 画的时候又变了 → 用后来那次的
+  box.querySelectorAll('.onl-fold-slot').forEach((slot) => {
+    const i = +slot.dataset.i;
+    slot.replaceWith(foldMarkEl(view, !!slot.dataset.open, () => { const f = inside()[i]; return f ? f.from : -1; }, true));
+  });
+  const made = cell ? box.querySelector('th') : box;
+  if (made) inner.replaceChildren(...made.childNodes);
+  inner.style.visibility = '';
+}
+// 光标在表格的一个格子里时，这个格子是一个小编辑器 view，有它自己的一份"哪些展开着"
+//   push 是 false（刚点进格子）→ 照整篇笔记那一份；是 true（在格子里展开、收起了）→ 整篇笔记那一份照格子的
+function foldCellSync(view, push) {
+  const td = view.dom.closest('td, th'), block = td && td.closest('.cm-table-widget'), host = block && block.closest('.cm-editor');
+  const outer = host && EditorView.findFromDOM(host);
+  if (!outer || outer === view) return;
+  const row = [...block.querySelectorAll('tr')].indexOf(td.parentElement), c = foldCell(outer, block, row, [...td.parentElement.children].indexOf(td));
+  const mine = view.state.field(foldField, false);
+  if (!c || !mine || mine.folds.length !== c.folds.length) return;
+  const theirs = outer.state.field(foldField).open, effects = [];
+  mine.folds.forEach((f, i) => {
+    const a = mine.open.has(f.from), b = theirs.has(c.folds[i].from);
+    if (a !== b) effects.push(foldToggle.of(push ? { at: c.folds[i].from, open: a } : { at: f.from, open: b }));
+  });
+  if (effects.length) (push ? outer : view).dispatch({ effects });
+}
 
-// 折叠变了（折了、取消了、展开、收起、换了一篇笔记）→ 引用框重新画；0.1 秒后目录跟着重画：收着的折叠里的标题，目录里不列（FloatingOutline 的 headingsFor）
+// 折叠变了（折了、取消了、展开、收起、换了一篇笔记）→ 引用框、表格格子重新画；0.1 秒后目录跟着重画：收着的折叠里的标题，目录里不列（FloatingOutline 的 headingsFor）
 //   为什么等 0.1 秒：打字时每个字都会让折叠的位置变，连着变只重画一次
 function foldWatch(plugin) {
   return OnlViewPlugin.fromClass(class {
-    constructor(view) { this.view = view; if ((view.state.field(foldField, false) || { folds: [] }).folds.length) this.outline(); }
+    constructor(view) { this.view = view; queueMicrotask(() => foldCellSync(view, false)); if ((view.state.field(foldField, false) || { folds: [] }).folds.length) this.outline(); }
     update(u) {
       const b = u.state.field(foldField, false);
       if (!b || u.startState.field(foldField, false) === b) return;
-      queueMicrotask(() => foldCallouts(this.view, plugin));
+      queueMicrotask(() => { foldBlocks(this.view, plugin); foldCellSync(this.view, true); });
       this.outline();
     }
     outline() {
@@ -14327,8 +14389,57 @@ function foldWatch(plugin) {
   });
 }
 
+// 你在编辑器里删字、打字换掉选中的字、粘贴、拖动时，管好折叠两头的记号（记号你看不见，不知道自己删到了它）：
+//   只删到了一头的记号（从答案中间选到折叠外面，删掉）→ 这个记号留着，其余照删；不然折叠会一直连到后面去
+//   两头都删到了（整个折叠都选中了）→ 照删
+//   删完里面一个字都不剩 → 两头的记号也去掉，不留空的小箭头
+//   粘贴进来的字里只有一头的记号（复制了半个折叠）→ 这个记号不粘
+//   撤销、重做、插件自己改原文 → 不管
+const foldGuard = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !['delete', 'input', 'move'].some((e) => tr.isUserEvent(e)) || tr.startState.selection.ranges.length > 1) return tr;
+  const v = tr.startState.field(foldField, false), doc = tr.startState.doc, list = [], paste = tr.isUserEvent('input.paste') || tr.isUserEvent('input.drop') || tr.isUserEvent('move');
+  let changed = false;
+  tr.changes.iterChanges((from, to, a, b, text) => {
+    let insert = text;
+    if (paste && text.length) {
+      const str = text.toString(), whole = findFolds(str);
+      const clean = str.replace(/<!--\/?折叠-->/g, (m, i) => (whole.some((f) => i === f.from || i === f.closeFrom) ? m : ''));
+      if (clean !== str) { insert = clean; changed = true; }
+    }
+    list.push({ from, to, insert, size: insert.length });
+  });
+  const cut = (a, b) => list.some((c) => c.from < b && c.to > a), keep = [];
+  for (const f of (v ? v.folds : [])) {
+    const head = cut(f.from, f.openTo), tail = cut(f.closeFrom, f.to);
+    if (head === tail) continue;
+    let [a, b] = head ? [f.from, f.openTo] : [f.closeFrom, f.to];
+    const line = doc.lineAt(a);
+    if (line.from === a && line.to === b) { a = Math.max(0, a - 1); b = Math.min(doc.length, b + 1); } // 记号自己占一行 → 前后的换行也留着
+    keep.push([a, b]); changed = true;
+  }
+  if (!changed && !(v && v.folds.length && list.some((c) => c.to > c.from))) return tr;
+  let set = tr.changes, first = tr;
+  if (changed) {
+    const out = [];
+    for (const c of list) {
+      let p = c.from, insert = c.insert;
+      for (const [a, b] of keep) {
+        if (b <= p || a >= c.to) continue;
+        out.push({ from: p, to: Math.max(p, a), insert }); insert = '';
+        p = b;
+      }
+      if (p < c.to || insert) out.push({ from: Math.min(p, c.to), to: c.to, insert });
+    }
+    set = tr.startState.changes(out);
+    first = { changes: set, selection: { anchor: set.mapPos(list[0].from, -1) + list[0].size }, annotations: Transaction.userEvent.of(tr.annotation(Transaction.userEvent)), scrollIntoView: true };
+  }
+  const now = set.apply(doc), str = now.toString(), old = v ? v.folds.filter((f) => doc.sliceString(f.openTo, f.closeFrom).trim()).map((f) => set.mapPos(f.from, 1)) : [];
+  const empty = findFolds(str).filter((f) => old.includes(f.from) && !str.slice(f.openTo, f.closeFrom).trim());
+  return empty.length ? [first, { changes: foldRemove(now, empty), sequential: true }] : first;
+});
+
 function foldExtension(plugin) {
-  return [foldField, foldBars, foldWatch(plugin), Prec.highest(keymap.of([{ key: 'Backspace', run: foldDelete(true) }, { key: 'Delete', run: foldDelete(false) }]))];
+  return [foldField, foldGuard, foldBars, foldWatch(plugin), Prec.highest(keymap.of([{ key: 'Backspace', run: foldDelete(true) }, { key: 'Delete', run: foldDelete(false) }]))];
 }
 
 // 光标、选中的字碰到了哪些折叠（挨着也算）→ 有就是"取消折叠"；没有 → 空
@@ -14396,10 +14507,11 @@ function foldSelection(cm) {
 //   和折叠不挨着 → 不动
 function foldReadPost(plugin) {
   return (el, ctx) => {
-    // 编辑模式里刚画好的引用框：等它放进编辑器（微任务），再看里面有没有折叠
-    const block = ctx.containerEl && ctx.containerEl.classList && ctx.containerEl.classList.contains('cm-callout') ? ctx.containerEl : null;
+    // 编辑模式里刚画好的引用框、表格格子：等它放进编辑器（微任务），再看里面有没有折叠
+    const block = ctx.containerEl && ctx.containerEl.classList && (ctx.containerEl.classList.contains('cm-callout') || ctx.containerEl.classList.contains('cm-table-widget')) ? ctx.containerEl : null;
     if (block) {
-      const go = () => { const view = block.isConnected && EditorView.findFromDOM(block); if (view) foldCallouts(view, plugin); return !!view; };
+      el._onlFold = undefined; // 里面是 Obsidian 重新画的，不是上次 foldRepaint 画的了
+      const go = () => { const host = block.isConnected && block.closest('.cm-editor'), view = host && EditorView.findFromDOM(host); if (view) foldBlocks(view, plugin); return !!view; };
       queueMicrotask(() => { if (!go()) setTimeout(go, 0); });
       return undefined;
     }
