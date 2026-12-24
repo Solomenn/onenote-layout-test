@@ -55,7 +55,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const areas = [
     ['右栏最上面那一排', '.mod-right-split .workspace-tab-header-container', '.mod-right-split .workspace-tab-header-container .workspace-tab-header'],
     ['标签页那一行的 +', '.mod-root .workspace-tab-header-container', '.mod-root .workspace-tab-header-new-tab'],
-    ['右栏页列表的 + 添加页', '.onl-pages', '.onl-page-add'],
+    ['右栏页列表的 + 添加页', '.onl-page-add', '.onl-page-add'],
     ['目录顶上的 1 2 3 4、专注按钮', '.fo-panel', '.fo-recite'],
     ['左栏最底下库名那一行', '.workspace-sidedock-vault-profile', '.workspace-sidedock-vault-profile > *'],
     ['状态栏', '.status-bar', '.status-bar > *'],
@@ -69,6 +69,12 @@ const log = (s) => { lines.push(s); console.log(s); };
     if (name.startsWith('目录')) execSync(`screencapture -x "${out}/安静-2-鼠标在目录上.png"`);
     await move(text || [500, 400]);
   }
+  // 鼠标在右栏某一页上 → "+ 添加页"还是藏着
+  await move(await center(`[...document.querySelectorAll('.onl-pages .onl-page-item')].find((x) => x.getBoundingClientRect().width > 0)`));
+  const onPage = await shown('.onl-page-add');
+  execSync(`screencapture -x "${out}/安静-3-鼠标在某一页上.png"`);
+  check('2. 鼠标在右栏某一页上："+ 添加页"还是藏着', onPage === 0, { 透明度: onPage });
+  await move(text || [500, 400]);
   // 代码块：鼠标移到代码块上 → 复制按钮（或编辑模式里代码块右上角的语言名、复制按钮）显示
   const codeBefore = await shown('.markdown-source-view.mod-cm6 .code-block-flair');
   // 编辑模式里复制按钮在代码块第一行（```python 那一行）的右边：鼠标移到那一行

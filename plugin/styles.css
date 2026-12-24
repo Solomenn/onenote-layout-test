@@ -1840,6 +1840,7 @@ body.onl-recite:not(.is-popout-window) .workspace-split.mod-root .workspace-leaf
 
 /* ---------- 图标平时藏着，鼠标移到那一块才显示（复习时少一点干扰） ----------
  * 藏起来 = 完全透明，位置还在，鼠标移到那一块就显示出来，照样点得到
+ * 右栏页列表下面的"+ 添加页"：只有鼠标移到这一行上才显示；鼠标在上面的页上时还是藏着
  * 照常显示的：笔记本、分区、页、正文上方的标签页、页名左边的红旗黄星、表示层级的展开收起小箭头
  * 状态栏（右下角）整个藏起来，连它的框也不留
  * 代码块里的复制按钮：Obsidian 自带的、别的插件加的（class 名里带 copy）都算，鼠标移到按钮或它所在的那一行 / 那个代码块上才显示 */
@@ -1875,7 +1876,7 @@ body.onl-recite:not(.is-popout-window) .workspace-split.mod-root .workspace-leaf
 .onl-nav-head:hover .onl-nav-add,
 .onl-stash-head:hover,
 .workspace-sidedock-vault-profile:hover > *,
-.onl-pages:hover .onl-page-add,
+.onl-page-add:hover,
 .fo-panel:hover .fo-head > *,
 .fo-root:hover .fo-strip,
 pre:hover .copy-code-button,
