@@ -1,0 +1,11 @@
+2026-12-24 13:29:30 Loaded updated app /Users/runner/Library/Application Support/obsidian/obsidian-1.16.2.asar
+
+DevTools listening on ws://127.0.0.1:9222/devtools/browser/61e4cf91-3e40-453c-bd7d-3a1939555322
+2026-12-24 13:29:30 Checking for update using Github
+(node:3474) [DEP0180] DeprecationWarning: fs.Stats constructor is deprecated.
+(Use `Obsidian --trace-deprecation ...` to show where the warning was created)
+2026-12-24 13:29:31 Success.
+2026-12-24 13:29:31 Latest version is 1.16.2
+2026-12-24 13:29:31 App is up to date.
+Saving PDF...
+Done.
