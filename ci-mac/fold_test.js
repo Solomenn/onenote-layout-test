@@ -95,7 +95,8 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   const at = (e) => run(`const e = ${e}; if (!e) return null; const r = e.getBoundingClientRect(), b = electron.remote.getCurrentWindow().getContentBounds(); return [b.x + r.left + r.width / 2, b.y + r.top + r.height / 2]`);
   const items = () => run(`return [...document.querySelectorAll('.menu .menu-item-title')].map((x) => x.textContent).filter((x) => /^(折叠|取消折叠)$/.test(x))`);
   const away = async () => { await run(`ED().setCursor({ line: 0, ch: 0 }); return 1`); await sleep(900); };
-  await run(`electron.remote.getCurrentWindow().focus(); app.workspace.rightSplit.expand(); if (!P.outlineWinHost('md')) await P.openOutlineSide('md'); return 1`); await sleep(1000);
+  // 前面导出 PDF 弹出了访达，盖在 Obsidian 上 → 先把 Obsidian 调回最前面
+  await run(`electron.remote.app.focus({ steal: true }); electron.remote.getCurrentWindow().moveTop(); electron.remote.getCurrentWindow().focus(); app.workspace.rightSplit.expand(); if (!P.outlineWinHost('md')) await P.openOutlineSide('md'); return 1`); await sleep(1000);
   // 引用框
   const Q = '开头\n\n> [!note] 提示\n> 框里第一行\n> 框里答案**粗**\n> 框里第三行\n\n末尾';
   await open(Q); await cmd('框里答案**粗**', '框里答案**粗**'); await away();
