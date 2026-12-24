@@ -1,0 +1,27 @@
+
+[notice] A new release of pip is available: 26.3 -> 26.3.1
+[notice] To update, run: /Users/runner/work/_temp/cdp-stickyms/py/bin/python3.15 -m pip install --upgrade pip
+Obsidian 1.16.2，插件 1.46.4
+命令面板里带"便笺"的命令：[]
+右键页的菜单：[]
+改名成了吗：true
+列表刚打开：{"搜索框":"","卡片":["08:02 / 一面"],"焦点":"theme-light mod-macos is-frameless is-hidden-frameless obsidian-app show-inline-title is-floating-nav auto-full-screen show-ribbon show-view-header onl-hide-props onl-bodyw is-popout-window is-focused"}
+在列表里搜新名字 myname：{"搜索框":"myname","卡片":[],"焦点":"INPUT"}
+搜索框里按 Esc：{"搜索框":"myname","卡片":[],"焦点":"INPUT"}
+单击卡片以后：["笔记本/面经/算法/myname.md","列表"]
+按下方向键、回车以后：["笔记本/面经/算法/myname.md","列表"]
+点"删除便笺"以后，这篇笔记还在吗：false
+屏幕上有什么提示：["已删除\"myname\""]
+按 ⌘Z 以后，这篇笔记还在吗：false
+列表一张都没有时：{"搜索框":"","卡片":[],"焦点":"theme-light mod-macos is-frameless is-hidden-frameless obsidian-app show-inline-title is-floating-nav auto-full-screen show-ribbon show-view-header onl-hide-props onl-bodyw is-popout-window is-focused"}
+便笺里按 ⌘D 以后，dd 还在吗：false
+再按 ⌘Z，dd 还在吗：false
+便笺高 220 时菜单里看得全的行：[["便笺列表",true],["重命名",true],["取消始终置顶",true],["停靠在屏幕上方",true],["导出为 Markdown（带图片）…",true],["导出为 PDF…",false],["在访达中显示",false],["删除笔记",false]]
+阅读模式：底部按钮看得见吗：true
+阅读模式点加粗，字变了吗：false
+关之前：[{"path":"列表","x":0,"y":60,"w":320,"h":611,"on":false},{"path":"笔记本/面经/算法/ACM输入输出.md","x":500,"y":300,"w":304,"h":311,"on":false}]
+从列表再打开：[{"path":"列表","x":0,"y":60,"w":320,"h":611,"on":false},{"path":"笔记本/面经/算法/ACM输入输出.md","x":330,"y":60,"w":304,"h":311,"on":true}]
+都关掉以后，Obsidian 哪个窗口是当前窗口："没有"
+对  没有报错：[]
+
+1/1 项对
