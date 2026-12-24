@@ -14710,8 +14710,30 @@ const foldGuard = EditorState.transactionFilter.of((tr) => {
   return empty.length ? [first, { changes: foldRemove(now, empty), sequential: true }] : first;
 });
 
+// 选中一大段按 ⌘B 加粗（或者高亮、删除线、斜体）→ Obsidian 给每一行分别包上符号，折叠的记号那一行也被包了："**<!--折叠-->**"
+//   → 这一行两边的符号去掉，只留记号；不然阅读模式里折叠的字去掉以后，会剩下光秃秃的 **
+const foldBare = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || tr.isUserEvent('undo') || tr.isUserEvent('redo')) return tr;
+  let wrapped = false;
+  tr.changes.iterChanges((a, b, c, d, text) => { if (text.length && /[*=~`<]/.test(text.toString())) wrapped = true; });
+  if (!wrapped) return tr;
+  const changes = [];
+  for (const m of tr.newDoc.toString().matchAll(/^(\*\*\*|\*\*|\*|~~|==(?:\{[^}\n]*\})?|`|<u>)(<!--\/?折叠-->)(\*\*\*|\*\*|\*|~~|==|`|<\/u>)$/gm)) changes.push({ from: m.index, to: m.index + m[1].length }, { from: m.index + m[1].length + m[2].length, to: m.index + m[0].length });
+  if (!changes.length) return tr;
+  // 去掉以后和按之前一模一样 → 说明别的行本来就都加粗了，只有记号那几行没有，Obsidian 才去包它们
+  //   你再按一次 ⌘B 是想取消加粗 → 把选中的这些行的粗体去掉
+  const doc = tr.startState.doc, now = tr.newDoc, clean = tr.startState.changes([]).constructor.of(changes, now.length).apply(now);
+  if (!clean.eq(doc)) return [tr, { changes, sequential: true }];
+  const sel = tr.startState.selection.main, open = now.sliceString(changes[0].from, changes[0].to), off = [];
+  for (let n = doc.lineAt(sel.from).number; n <= doc.lineAt(sel.to).number; n++) {
+    const l = doc.line(n);
+    for (const p of foldSpans(l.text, l.from)) if (p.open === open && p.from < sel.to && p.to > sel.from) off.push({ from: p.from, to: p.a }, { from: p.b, to: p.to });
+  }
+  return off.length ? { changes: off, scrollIntoView: true } : [tr, { changes, sequential: true }];
+});
+
 function foldExtension(plugin) {
-  return [foldField, foldGuard, foldBars, foldWatch(plugin), Prec.highest(keymap.of([{ key: 'Backspace', run: foldDelete(true) }, { key: 'Delete', run: foldDelete(false) }]))];
+  return [foldField, foldGuard, foldBare, foldBars, foldWatch(plugin), Prec.highest(keymap.of([{ key: 'Backspace', run: foldDelete(true) }, { key: 'Delete', run: foldDelete(false) }]))];
 }
 
 // 光标、选中的字碰到了哪些折叠（挨着也算）→ 有就是"取消折叠"；没有 → 空

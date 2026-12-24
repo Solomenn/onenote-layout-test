@@ -169,6 +169,10 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
     check(name + '；取消折叠以后和原来一样', v === src.replace(text, want) && !ed[0] && ed[1] === 1 && r[0] === '首行/' + seen && r[1] === bold && back === src, { v, ed, r, back });
   }
   await open(`首行\n\n前面\n\n${O}\n答案一\n\n答案二\n${C}\n\n后面`); await run(`SEL('前面', '后面'); P.setMarkColor(ED(), '黄'); return 1`); await sleep(400); v = await val(); m = await readAll(); check('29. 选中的一段里有折叠，标颜色：记号不标，阅读模式没有多出来的 ==', v === `首行\n\n==前面==\n\n${O}\n==答案一==\n\n==答案二==\n${C}\n\n==后面==` && m[0] === '首行/前面/后面', { v, m });
+  for (const [c, x] of [['toggle-bold', '**'], ['toggle-highlight', '=='], ['toggle-strikethrough', '~~']]) {
+    const src = `首行\n\n前面\n\n${O}\n答案一\n\n答案二\n${C}\n\n后面`; await open(src); await run(`SEL('前面', '后面'); app.commands.executeCommandById('editor:${c}'); return 1`); await sleep(400); v = await val(); m = await readAll(); await run(`SEL('${x}前面', '后面${x}'); app.commands.executeCommandById('editor:${c}'); return 1`); await sleep(400); const back = await val();
+    check('29b. 选中一大段用 ' + c + '：记号不包，再按一次回到原来', v === `首行\n\n${x}前面${x}\n\n${O}\n${x}答案一${x}\n\n${x}答案二${x}\n${C}\n\n${x}后面${x}` && m[0] === '首行/前面/后面' && back === src, { v, m, back });
+  }
   await open(`首行\n\n> [!note] 提示\n> 字${O}答案\n> 答案第二行${C}后 [[没有的页]] [[题]]\n> - [ ] 第一件事\n> - [ ] 第二件事\n\n末尾`); m = [await run(`return [...CM().contentDOM.querySelectorAll('.cm-callout a.internal-link')].map((x) => x.classList.contains('is-unresolved'))`)]; hid('click', ...await at(`CM().contentDOM.querySelectorAll('.cm-callout .task-list-item-checkbox')[1]`)); await sleep(900); v = await val(); m.push(await run(`return [...CM().contentDOM.querySelectorAll('.cm-callout .task-list-item-checkbox')].map((x) => x.checked)`));
   check('30. 引用框里有折叠时打勾：写进笔记，勾的是点的那一个；没有的页还是淡的', v.includes('> - [ ] 第一件事\n> - [x] 第二件事') && JSON.stringify(m) === '[[true,false],[false,true]]' && (await run(`return CM().contentDOM.querySelectorAll('.cm-callout .onl-fold').length`)) === 1, { v, m });
   const pad = (n, t) => Array.from({ length: n }, (_, i) => t + (i + 1)).join('\n\n'), low = async (body, name) => {
