@@ -135,6 +135,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   check('18. 便笺列表 320×611，列着两张，最近改过的在前，只显示正文，开着的有折角', m && m.卡片[0][0].trim() === '周末 买菜' && m.大小[0] === 320 && m.卡片.length === 2 && m.卡片[0][0].startsWith('周末') && !m.卡片[0][1] && m.卡片[1][1], m); shot('18-列表');
   await click('列表', '.onl-slist-card', 0, 'dbl'); await sleep(2500);
   h = await run(`return HERE().map((x) => x.path)`); check('19. 双击卡片打开那张便笺', h.includes(DIR + '周末 买菜.md'), h);
+  await run(`const w = W('${DIR}周末 买菜.md'); if (w) w.electronWindow.setPosition(320, 100); return 1`); await sleep(300); // 两边都有便笺时它开在列表上面，挪开才点得到列表
   await click('列表', '.onl-slist-search input'); await click('列表', '.onl-slist-search input'); hid('type', 'map('); await sleep(700);
   m = await run(`const d = LIST().document; return { 卡片: d.querySelectorAll('.onl-slist-card').length, 黄: [...d.querySelectorAll('mark')].map((x) => x.textContent) }`);
   check('20. 搜 map( 只剩一张，搜到的字涂黄', m.卡片 === 1 && m.黄[0] === 'map(', m); shot('20-搜索');
