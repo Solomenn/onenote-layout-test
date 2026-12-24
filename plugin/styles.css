@@ -1901,3 +1901,11 @@ pre:hover .copy-code-button,
 .status-bar:hover {
   opacity: 1;
 }
+
+/* ---------- 折叠选中的一段字（main.js 的 foldField） ---------- */
+/* 编辑模式里浅浅的小符号：收着是"···"，展开着是向上的箭头；鼠标移上去深一点 */
+.onl-fold { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; height: 1.1em; padding: 0 3px; border-radius: 4px; color: var(--text-normal); opacity: .28; cursor: pointer; }
+.onl-fold svg { width: 1em; height: 1em; stroke-width: 1.8; }
+.onl-fold:hover { opacity: .7; background: rgba(128, 128, 128, .15); }
+/* 阅读模式里整个在折叠里的那一块 */
+.onl-fold-hidden { display: none; }

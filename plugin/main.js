@@ -17,7 +17,7 @@
 const {
   Plugin, ItemView, FileView, Menu, Modal, FuzzySuggestModal, EditorSuggest, Notice, Setting, PluginSettingTab,
   TFolder, TFile, MarkdownView, Platform, setIcon, moment, normalizePath, requestUrl,
-  loadPdfJs, setTooltip, Scope,
+  loadPdfJs, setTooltip, Scope, MarkdownRenderer, MarkdownRenderChild,
 } = require('obsidian');
 
 const NAV_VIEW = 'onenote-nav';
@@ -434,9 +434,21 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 代码块的颜色照 claude.ai 渲染的代码页（pyTokens）：编辑模式 pyColorExtension、阅读模式 pyColorPost
     this.registerEditorExtension(pyColorExtension());
     this.registerMarkdownPostProcessor(pyColorPost);
+    // 折叠选中的一段字（说明见 FOLD_OPEN 那一节）
+    this.registerEditorExtension(foldExtension());
+    this.registerMarkdownPostProcessor(foldReadPost(this), 100);
+    const foldPdfBack = foldPdfPatch();
+    if (foldPdfBack) this.register(foldPdfBack);
+    this.addCommand({ id: 'fold-selection', name: '折叠选中的部分 / 取消折叠', editorCallback: (editor) => foldSelection(editor.cm) });
     this.watchMdPos();   // 记住每篇笔记看到哪里，下次打开翻回去（PDF 的在 PdfiumView 里记）
     this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, view) => {
       menu._onlEditor = true;
+      // 折叠：选中了字 → "折叠"；光标或选中的字碰到折叠（点在"···"上右键也算）→ "取消折叠"；都不是 → 没有这一项
+      //   Mac 上没选字时右键会自动选中鼠标底下那个词（_ctxEmptySel 是 true）→ 不是你选的，不显示"折叠"
+      if (editor.cm) {
+        const inFold = foldsAtSelection(editor.cm).length > 0, auto = editor.cm.dom.ownerDocument === document && this._ctxEmptySel;
+        if (inFold || (editor.somethingSelected() && !auto)) menu.addItem((i) => { i._onlKey = '折叠'; i.setTitle(inFold ? '取消折叠' : '折叠').setIcon(inFold ? 'unfold-vertical' : 'fold-vertical').onClick(() => foldSelection(editor.cm)); });
+      }
       menu.addItem((i) => i.setTitle('插入画板').setIcon('layout-dashboard').onClick(() => this.insertBoard(editor, view)));
       // 标记颜色：右键菜单里这一行直接是一排色块（黄、浅红、深红、暗红）和一块橡皮（去掉标记），点哪个标哪个（setMarkColor）
       //   Mac 上右键菜单默认是系统菜单，只能放文字 → 正文的右键菜单改用 Obsidian 自己画的菜单（setUseNativeMenu(false)），色块才放得进去
@@ -1146,7 +1158,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 笔记的原文 → 便笺列表里看的字：去掉最前面的属性（--- 夹着的几行）和 #、**、~~、<u>、[[ ]] 这些符号；图片去掉；"- "换成"• "
   stickyPlain(text) {
-    return text.replace(/^---\n[\s\S]*?\n---\n?/, '').replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    return cutFolds(text).replace(/^---\n[\s\S]*?\n---\n?/, '').replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/^```.*$/gm, '').replace(/^\s*#{1,6}\s+/gm, '').replace(/^(\s*)[-*+]\s+/gm, '$1• ').replace(/\*\*|~~|==|<\/?u>|`/g, '').replace(/\*([^*\n]+)\*/g, '$1').trim();
   }
 
@@ -8313,7 +8325,7 @@ class FloatingOutline {
       const text = row.createDiv('fo-text');
       //   标题里的图片链接（![[paste-….png]]、![说明](图.png)）在目录里不显示，只在正文里
       //   例："84_完全平方数 ![[paste-c6427ef….png]]" → 目录里是"84_完全平方数"
-      if (this.isPdf) text.setText(node.h.heading); else headingInto(text, node.h.heading.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim());
+      if (this.isPdf) text.setText(node.h.heading); else headingInto(text, cutFolds(node.h.heading).replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim());
       row.onclick = () => this.jump(node);
       if (!this.isPdf) this.hoverPics(row, node);
       node.rowEl = row;
@@ -9144,8 +9156,8 @@ function parseHeadings(lines) {
 //   items 里越靠后的图越在上层
 // 第二行是一张普通的图片：插件每次你改完画板就把所有图按位置拼成这一张，所以 Typora、GitHub 里看到的就是你排好的样子
 // 在 Obsidian 的编辑模式里，这三行被换成一块可以拖动的画板（BoardEditor）；阅读模式里照常显示那张整图
-const { StateField } = require('@codemirror/state');
-const { EditorView, Decoration, WidgetType } = require('@codemirror/view');
+const { StateField, StateEffect: OnlStateEffect, Prec } = require('@codemirror/state');
+const { EditorView, Decoration, WidgetType, keymap } = require('@codemirror/view');
 
 const BOARD_START = /^<!-- onl-board (\{.*\}) -->\s*$/;
 const BOARD_END = /^<!-- \/onl-board -->\s*$/;
@@ -10167,7 +10179,7 @@ Object.assign(module.exports.prototype, {
         n++;
         continue;
       }
-      let text = await this.app.vault.read(file);
+      let text = cutFolds(await this.app.vault.read(file)); // 折叠的部分不导出
       // 改好的链接先换成占位符 \u0000编号\u0000，三种写法都处理完再填回去：免得改出来的 ![](<附件/a.png>) 被下一种写法再处理一遍
       const done = [];
       const keep = (s) => { done.push(s); return `\u0000${done.length - 1}\u0000`; };
@@ -14074,4 +14086,231 @@ function pdfSendPatch(ipc) {
   };
   ipc._onlPdfSend = true;
   return () => { ipc.send = send; delete ipc._onlPdfSend; };
+}
+
+// ---------- 折叠选中的一段字 ----------
+// 选中一段字 → 右键"折叠"（或命令"折叠选中的部分 / 取消折叠"）→ 这段字两头各加一个记号，存在笔记里：<!--折叠-->这段字<!--/折叠-->
+//   编辑模式：这段字收成一个浅浅的"···"；点一下展开，照常能改，开头留一个浅浅的向上箭头，再点收起（foldField）
+//     展开还是收起不存进笔记，重新打开笔记时都是收起的
+//   阅读模式：不显示这段字，也没有"···"（foldReadPost）
+//   导出为 PDF：Obsidian 渲染之前先把这段字从原文里拿掉（foldPdfPatch）
+//   插件的"导出为 Markdown"：导出的文件里没有这段字和记号（exportMarkdown 里调 cutFolds）
+// 例："问题\n<!--折叠-->\n答案第一行\n答案第二行\n<!--/折叠-->\n下一题" → 编辑模式显示"问题"、"···"、"下一题"
+const FOLD_OPEN = '<!--折叠-->', FOLD_CLOSE = '<!--/折叠-->';
+
+// 一篇笔记的原文 text 里所有折叠：[{ from, openTo, closeFrom, to }]，都是从 0 数的字的位置
+//   from 是开头记号的第一个字，openTo 是开头记号后面；closeFrom 是结尾记号的第一个字，to 是结尾记号后面
+//   只有开头记号、没有结尾记号 → 不算折叠
+function findFolds(text) {
+  const out = [];
+  for (let i = text.indexOf(FOLD_OPEN); i >= 0;) {
+    const j = text.indexOf(FOLD_CLOSE, i + FOLD_OPEN.length);
+    if (j < 0) break;
+    out.push({ from: i, openTo: i + FOLD_OPEN.length, closeFrom: j, to: j + FOLD_CLOSE.length });
+    i = text.indexOf(FOLD_OPEN, j + FOLD_CLOSE.length);
+  }
+  return out;
+}
+
+// text 去掉所有折叠的部分（连同记号）
+//   折叠独占几行 → 这几行整个去掉；上下两行都有字、又不都是列表 → 中间留一个空行，两段字不会连成一段
+// 例："甲\n<!--折叠-->\n乙\n<!--/折叠-->\n丙" → "甲\n\n丙"；"甲<!--折叠-->乙<!--/折叠-->丙" → "甲丙"
+function cutFolds(text, folds = findFolds(text)) {
+  if (!folds.length) return text;
+  const li = /^\s*(?:[-*+]|\d+[.)])\s/;
+  let out = '', at = 0;
+  for (const f of folds) {
+    out += text.slice(at, f.from);
+    at = f.to;
+    const own = (!out || out.endsWith('\n')) && (at >= text.length || text[at] === '\n');
+    if (!own) continue;
+    if (text[at] === '\n') at++;
+    const above = out.slice(0, -1).split('\n').pop(), end = text.indexOf('\n', at), below = text.slice(at, end < 0 ? text.length : end);
+    if (above.trim() && below.trim() && !(li.test(above) && li.test(below))) out += '\n';
+  }
+  return out + text.slice(at);
+}
+
+// 编辑模式里的小符号：open 是 false → "···"（点了展开）；true → 向上的箭头（点了收起）
+class FoldMark extends WidgetType {
+  constructor(open) { super(); this.open = open; }
+  eq(other) { return other.open === this.open; }
+  toDOM(view) {
+    const el = view.dom.ownerDocument.createElement('span');
+    el.className = 'onl-fold' + (this.open ? ' is-open' : '');
+    setIcon(el, this.open ? 'chevron-up' : 'ellipsis');
+    el.addEventListener('mousedown', (e) => {
+      if (e.button) return;
+      e.preventDefault();
+      view.dispatch({ effects: foldToggle.of({ at: view.posAtDOM(el), open: !this.open }) });
+    });
+    return el;
+  }
+  ignoreEvent(e) { return e.type === 'mousedown' && !e.button; }
+}
+
+// 展开或收起从 at 开始的那个折叠；open 是 true 展开、false 收起
+const foldToggle = OnlStateEffect.define({ map: (v, m) => ({ at: m.mapPos(v.at, 1), open: v.open }) });
+
+// 编辑模式里的折叠：记着这篇笔记有哪些折叠（folds）、哪几个展开着（open：开头记号的位置）、画什么（deco）
+//   笔记改了 → 重新找一遍；展开着的跟着字一起挪位置
+//   光标被别的东西放进收起的折叠里（点目录、搜索跳过去、查找）→ 展开，看得见光标在哪
+const foldField = StateField.define({
+  create: (state) => foldValue(state.doc.toString(), new Set()),
+  update(value, tr) {
+    let { folds, open } = value, changed = false;
+    if (tr.docChanged) {
+      open = new Set([...open].map((p) => tr.changes.mapPos(p, 1)));
+      folds = findFolds(tr.newDoc.toString());
+      changed = folds.length > 0 || value.folds.length > 0;
+    }
+    if (!folds.length && !value.folds.length) return value;
+    for (const e of tr.effects) if (e.is(foldToggle)) {
+      open = new Set(open);
+      if (e.value.open) open.add(e.value.at); else open.delete(e.value.at);
+      changed = true;
+    }
+    if (tr.selection && !tr.effects.some((e) => e.is(foldToggle))) {
+      const head = tr.newSelection.main.head;
+      const f = folds.find((x) => head > x.from && head < x.to && !open.has(x.from));
+      if (f) { open = new Set(open).add(f.from); changed = true; }
+    }
+    return changed ? foldValue(null, open, folds) : value;
+  },
+  provide: (f) => [
+    Prec.highest(EditorView.decorations.from(f, (v) => v.deco)),
+    // 光标不停在记号中间、收起的字中间，一步跨过去
+    EditorView.atomicRanges.of((view) => view.state.field(f).deco),
+  ],
+});
+function foldValue(text, open, folds = findFolds(text)) {
+  const decos = [];
+  for (const f of folds) {
+    if (open.has(f.from)) {
+      decos.push(Decoration.replace({ widget: new FoldMark(true) }).range(f.from, f.openTo));
+      decos.push(Decoration.replace({}).range(f.closeFrom, f.to));
+    } else decos.push(Decoration.replace({ widget: new FoldMark(false) }).range(f.from, f.to));
+  }
+  return { folds, open, deco: Decoration.set(decos, true) };
+}
+
+// 光标紧挨着折叠时按退格、Delete（back 是 true → 退格）：
+//   折叠收着 → 先展开，不会把看不见的字一下删掉
+//   展开着、紧挨着其中一个记号 → 取消这个折叠（两个记号都去掉，字留着）
+//   没挨着折叠、选中着字 → 照常删
+function foldDelete(back) {
+  return (view) => {
+    const v = view.state.field(foldField, false), sel = view.state.selection.main;
+    if (!v || !sel.empty || view.state.selection.ranges.length > 1) return false;
+    const p = sel.head, f = v.folds.find((x) => (back ? p === x.to || p === x.openTo : p === x.from || p === x.closeFrom));
+    if (!f) return false;
+    if (v.open.has(f.from)) view.dispatch({ changes: foldRemove(view.state.doc, [f]) });
+    else view.dispatch({ effects: foldToggle.of({ at: f.from, open: true }) });
+    return true;
+  };
+}
+
+// 去掉 folds 这几个折叠的记号要做的改动：记号独占一行 → 连那一行的换行一起去掉
+function foldRemove(doc, folds) {
+  const out = [], str = (a, b) => doc.sliceString(Math.max(0, a), Math.min(doc.length, b));
+  for (const f of folds) {
+    const lone = (a, b) => (a === 0 || str(a - 1, a) === '\n') && str(b, b + 1) === '\n';
+    out.push({ from: f.from, to: f.openTo + (lone(f.from, f.openTo) ? 1 : 0) });
+    const last = (f.closeFrom === 0 || str(f.closeFrom - 1, f.closeFrom) === '\n') && (f.to === doc.length || str(f.to, f.to + 1) === '\n');
+    out.push({ from: last && f.closeFrom - 1 >= f.openTo + 1 ? f.closeFrom - 1 : f.closeFrom, to: f.to });
+  }
+  return out;
+}
+
+function foldExtension() {
+  return [foldField, Prec.highest(keymap.of([{ key: 'Backspace', run: foldDelete(true) }, { key: 'Delete', run: foldDelete(false) }]))];
+}
+
+// 光标、选中的字碰到了哪些折叠（挨着也算）→ 有就是"取消折叠"；没有 → 空
+function foldsAtSelection(cm) {
+  const v = cm.state.field(foldField, false), s = cm.state.selection.main;
+  return v ? v.folds.filter((f) => s.from <= f.to && s.to >= f.from) : [];
+}
+
+// 折叠 cm 里选中的字；已经碰到折叠 → 取消那几个折叠
+//   选中一行里的几个字 → 只折这几个字
+//   选中整行、好几行 → 从行首、到行末的那一头，记号另起一行（标题、列表、代码块才不会被记号弄坏）
+//   选中的一头在代码块或 $$ 公式块里 → 把整个代码块、公式块一起折：记号写在它们里面不起作用
+//   一头在表格里、又选了好几行 → 把整个表格一起折，同样的原因
+function foldSelection(cm) {
+  const doc = cm.state.doc, s = cm.state.selection.main;
+  const at = foldsAtSelection(cm);
+  if (at.length) { cm.dispatch({ changes: foldRemove(doc, at) }); return; }
+  let { from, to } = s;
+  if (to > from && doc.lineAt(to).from === to) to--; // 选到了下一行的行首 → 不算选中下一行
+  if (from >= to || !doc.sliceString(from, to).trim()) { new Notice('先选中要折叠的字'); return; }
+  const a = doc.lineAt(from).number, b = doc.lineAt(to).number;
+  let fence = null, table = null;
+  const grow = (x, y) => { if ((from > doc.line(x).from && from <= doc.line(y).to) || (to >= doc.line(x).from && to < doc.line(y).to)) { from = Math.min(from, doc.line(x).from); to = Math.max(to, doc.line(y).to); } };
+  for (let n = 1; n <= doc.lines; n++) {
+    const t = doc.line(n).text;
+    const isRow = !fence && /^\s*\|/.test(t);
+    if (isRow && !table) table = n;
+    if (table && (!isRow || n === doc.lines)) { if (b > a) grow(table, isRow ? n : n - 1); table = null; }
+    const c = codeFence(t), m = /^\s*\$\$\s*$/.test(t);
+    if (!fence) { if (c) fence = { n, mark: c.mark, len: c.len }; else if (m) fence = { n, mark: '$$' }; }
+    else if (fence.mark === '$$' ? m : c && c.mark === fence.mark && c.len >= fence.len && !c.info) { grow(fence.n, n); fence = null; }
+  }
+  const la = doc.lineAt(from), lb = doc.lineAt(to), many = lb.number > la.number, whole = from === la.from && to === lb.to;
+  const own1 = from === la.from && (many || whole), own2 = to === lb.to && (many || whole);
+  if (la.number === 1 && la.text === '---') { new Notice('最上面的笔记属性不能折叠'); return; }
+  cm.dispatch({
+    changes: [{ from, insert: FOLD_OPEN + (own1 ? '\n' : '') }, { from: to, insert: (own2 ? '\n' : '') + FOLD_CLOSE }],
+    selection: { anchor: to + FOLD_OPEN.length + (own1 ? 1 : 0) + (own2 ? 1 : 0) + FOLD_CLOSE.length },
+    effects: foldToggle.of({ at: from, open: false }),
+  });
+}
+
+// 阅读模式：Obsidian 每画好笔记里的一块（一段、一个列表、一个代码块……）就调一次；el 是这一块，ctx.getSectionInfo(el) 说它是原文的哪几行
+//   这一块整个在折叠里 → 藏起来
+//   只有一部分在折叠里 → 去掉折叠的部分，把剩下的重新画一遍
+//   和折叠不挨着 → 不动
+function foldReadPost(plugin) {
+  return (el, ctx) => {
+    const info = ctx.getSectionInfo(el);
+    if (!info || !info.text.includes(FOLD_OPEN)) return undefined;
+    const lines = info.text.split('\n');
+    let from = 0;
+    for (let i = 0; i < info.lineStart; i++) from += lines[i].length + 1;
+    let to = from - 1;
+    for (let i = info.lineStart; i <= info.lineEnd && i < lines.length; i++) to += lines[i].length + 1;
+    const hit = findFolds(info.text).filter((f) => f.from < to && f.to > from);
+    if (!hit.length) return undefined;
+    // 这一块的原文去掉折叠的部分；折叠从上一块开始、到下一块才结束时，只算在这一块里的那截
+    const rest = cutFolds(info.text.slice(from, to), hit.map((f) => ({ from: Math.max(0, f.from - from), to: Math.min(to, f.to) - from })));
+    el.empty();
+    if (!rest.trim()) { el.addClass('onl-fold-hidden'); return undefined; }
+    const child = new MarkdownRenderChild(el);
+    ctx.addChild(child);
+    return MarkdownRenderer.render(plugin.app, rest, el, ctx.sourcePath, child);
+  };
+}
+
+// 导出为 PDF：Obsidian 的导出框（MarkdownView 的 printToPdf 打开的）点了导出以后，在 print 里用 vault.cachedRead 读一次这篇笔记，再渲染
+//   → 换掉这个导出框的 print：它读这篇笔记的那一下，给它去掉了折叠部分的原文；读完马上换回来，别处读笔记不受影响
+// 返回：换回原来的 printToPdf 的函数；这个版本的 Obsidian 没有 printToPdf → null
+function foldPdfPatch() {
+  const proto = MarkdownView.prototype, old = proto.printToPdf;
+  if (typeof old !== 'function') return null;
+  const mine = function (...args) {
+    const open = Modal.prototype.open;
+    Modal.prototype.open = function () {
+      Modal.prototype.open = open;
+      const modal = this, print = modal.print;
+      if (typeof print === 'function') modal.print = function (...a) {
+        const vault = modal.app.vault, own = Object.prototype.hasOwnProperty.call(vault, 'cachedRead'), read = vault.cachedRead;
+        vault.cachedRead = async (f) => { const t = await read.call(vault, f); return f === modal.file ? cutFolds(t) : t; };
+        try { return print.apply(modal, a); } finally { if (own) vault.cachedRead = read; else delete vault.cachedRead; }
+      };
+      return open.call(modal);
+    };
+    try { return old.apply(this, args); } finally { Modal.prototype.open = open; }
+  };
+  proto.printToPdf = mine;
+  return () => { if (proto.printToPdf === mine) proto.printToPdf = old; };
 }
