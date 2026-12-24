@@ -1127,6 +1127,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.refreshStickyList();
     const path = win && win.onlStickyPath;
     if (!path || !this.settings.stickyNew[path]) return;
+    win.onlStickyPath = ''; // 同一个窗口的 window-close 来两次 → 第二次在上面就返回，不会把同一个文件删两遍
     window.setTimeout(async () => {
       const file = this.app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile)) return;
