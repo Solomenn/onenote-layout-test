@@ -140,13 +140,23 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   m = await run(`const d = LIST().document; return { 卡片: d.querySelectorAll('.onl-slist-card').length, 黄: [...d.querySelectorAll('mark')].map((x) => x.textContent) }`);
   check('20. 搜 map( 只剩一张，搜到的字涂黄', m.卡片 === 1 && m.黄[0] === 'map(', m); shot('20-搜索');
   await click('列表', '.onl-slist-clear'); await sleep(400); await click('列表', '.onl-slist-card', 0, 'right'); await sleep(400); shot('21-卡片菜单');
-  m = await run(`return [...LIST().document.querySelectorAll('.onl-slist-item')].map((x) => x.textContent)`); check('21. 右键卡片：关闭便笺、删除便笺', Array.isArray(m) && m.join() === '关闭便笺,删除便笺', m);
+  m = await run(`return [...LIST().document.querySelectorAll('.onl-slist-item')].map((x) => x.textContent)`); check('21. 右键卡片：关闭便笺、删除笔记', Array.isArray(m) && m.join() === '关闭便笺,删除笔记', m);
   hid('key', 'esc', '-'); await sleep(300);
-  // 删除：不问，马上删；⌘D 和菜单里的"删除笔记"
+  // 搜笔记名字也搜得到，卡片上不显示名字
+  await click('列表', '.onl-slist-search input'); hid('type', 'ACM'); await sleep(700);
+  m = await run(`return [...LIST().document.querySelectorAll('.onl-slist-card')].map((c) => c.querySelector('.onl-slist-text').innerText.slice(0, 8))`); check('21b. 搜笔记名字里的 ACM：搜得到，卡片上只有正文', m.length === 1 && m[0].startsWith('正文第一段'), m);
+  hid('key', 'esc', '-'); await sleep(500); m = await run(`return [LIST().document.querySelector('.onl-slist-search input').value, LIST().document.querySelectorAll('.onl-slist-card').length]`); check('21c. 搜索框里按 Esc：清空', m[0] === '' && m[1] === 2, m);
+  // 单击选中、方向键、回车；关掉再开回到原来的位置
   const B = DIR + '周末 买菜.md', C = DIR + '算法面经题目.md';
+  await run(`W('${B}').electronWindow.setPosition(340, 330); return 1`); await sleep(300); await click(B, '.onl-sticky-btn.is-close'); await sleep(1200);
+  const sel = () => run(`return [...LIST().document.querySelectorAll('.onl-slist-card')].map((c) => c.classList.contains('is-sel'))`);
+  await click('列表', '.onl-slist-card', 1); let s1 = await sel(); shot('21d-选中'); hid('key', 'up', '-'); await sleep(200); let s2 = await sel(); check('21d. 单击选中第二张，按 ↑ 选中第一张', !s1[0] && s1[1] && s2[0] && !s2[1], [s1, s2]);
+  hid('key', 'enter', '-'); await sleep(2500); m = await run(`return HERE().find((x) => x.path === '${B}')`); check('21e. 回车打开选中的便笺，回到上次关掉时的位置', m && Math.abs(m.x - 340) <= 1 && Math.abs(m.y - 330) <= 1, m);
+  // 删除：⌘D 不删；菜单里的"删除笔记"不问，马上删
   const left = () => run(`return { 笔记: ['${B}', '${C}'].map((x) => !!app.vault.getAbstractFileByPath(x)), 窗口: HERE().map((x) => x.path), 卡片: LIST().document.querySelectorAll('.onl-slist-card').length }`);
-  await click(B, '.cm-content'); hid('key', 'd', 'cmd'); await sleep(2000); m = await left();
-  check('22. ⌘D：不问，便笺窗口、笔记、列表里的卡片马上都没了', !m.笔记[0] && !m.窗口.includes(B) && m.卡片 === 1, m);
+  await click(B, '.cm-content'); hid('key', 'd', 'cmd'); await sleep(1200); m = await left(); check('22. ⌘D 不删笔记', m.笔记[0] && m.窗口.includes(B), m);
+  await click('列表', '.onl-slist-card', 0, 'right'); await sleep(400); await click('列表', '.onl-slist-item', 1); await sleep(2000); m = await left();
+  check('22b. 列表里右键"删除笔记"：便笺窗口、笔记、卡片马上都没了', !m.笔记[0] && !m.窗口.includes(B) && m.卡片 === 1, m);
   await run(`P.openDesktopCard(app.vault.getAbstractFileByPath('${C}'), 20, 300); return 1`); await sleep(2500);
   await click(C, '.onl-sticky-btn.is-more'); await sleep(400); await click(C, '.onl-sticky-item.is-danger'); await sleep(2000); m = await left();
   check('23. 菜单里"删除笔记"：一样马上删', !m.笔记[1] && !m.窗口.includes(C) && m.卡片 === 1, m);
@@ -158,6 +168,13 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   // 小到放不下 → 底部按钮不显示
   await click(A, '.cm-content'); const small = async (w, hh) => { await run(`W('${A}').electronWindow.setSize(${w}, ${hh}); return 1`); await sleep(700); return (await look(A)).底部; };
   m = [await small(240, 311), await small(260, 311), await small(304, 190), await small(304, 311)]; check('25. 宽 240 或高 190 时没有底部按钮，宽 260、304×311 有', !m[0] && m[1] && !m[2] && m[3], m);
+  // 便笺矮：菜单每一行都看得见；更矮：有滚动条
+  const rows = async (hh) => { await run(`W('${A}').electronWindow.setSize(304, ${hh}); return 1`); await sleep(700); await click(A, '.onl-sticky-btn.is-more'); await sleep(500); const r = await run(`const d = W('${A}').document, q = d.querySelector('.onl-sticky-menu'), b = q.getBoundingClientRect().bottom; return { 看不全的: [...d.querySelectorAll('.onl-sticky-item')].filter((x) => x.getBoundingClientRect().bottom > b + 1).map((x) => x.textContent), 滚动条宽: q.offsetWidth - q.clientWidth }`); shot('25b-高' + hh); hid('key', 'esc', '-'); await sleep(400); return r; };
+  m = [await rows(220), await rows(170)]; check('25b. 高 220：菜单每一行都看得见；高 170：放不下，显示滚动条', !m[0].看不全的.length && !m[0].滚动条宽 && m[1].看不全的.length && m[1].滚动条宽 > 0, m);
+  await run(`W('${A}').electronWindow.setSize(304, 311); return 1`); await sleep(500);
+  // 阅读模式：没有底部按钮；换回编辑模式又有
+  const mode = async (x) => { await run(`const l = P.leavesOfWindow(W('${A}'))[0], st = l.getViewState(); st.state.mode = '${x}'; await l.setViewState(st); return 1`); await sleep(1200); await front(A); return (await look(A)).底部; };
+  m = [await mode('preview'), await mode('source')]; check('25c. 阅读模式没有底部按钮，编辑模式有', !m[0] && m[1], m);
   // 停靠：拉下来时底部按钮不盖住短横条；取消停靠后菜单还开得了
   await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await click(A, '.onl-sticky-item', 3); await sleep(1200); let d1 = await run(`return HERE().find((x) => x.path === '${A}')`);
   await click(A, '.onl-dock-tab'); await sleep(700); shot('26-停靠拉下来'); let d2 = await run(`return HERE().find((x) => x.path === '${A}')`);
@@ -165,6 +182,11 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   check('26. 停靠：收成便笺口、点开、点短横条收起', d1.h <= 40 && d2.h > 200 && d3.h <= 40, [d1, d2, d3]);
   await click(A, '.onl-dock-tab'); await sleep(700); await click(A, '.onl-sticky-btn.is-more'); await sleep(500); await click(A, '.onl-sticky-item', 3); await sleep(1000);
   d1 = await run(`return HERE().find((x) => x.path === '${A}')`); check('27. ⋯ 里取消停靠，回到原来大小', d1.h === 311 && d1.w === 304, d1);
+  // 全关掉以后，主窗口最左边的图标打开便笺列表
+  await run(`for (const w of [...P._barWins]) if (w !== window && !w.closed) P.closeSmallWindow(w); return 1`); await sleep(1500); await front('主窗口');
+  m = await run(`const e = [...document.querySelectorAll('.side-dock-ribbon-action')].find((x) => x.getAttribute('aria-label') === '便笺列表'); if (!e) return null; const r = e.getBoundingClientRect(), b = electron.remote.getCurrentWindow().getContentBounds(); return [b.x + r.left + r.width / 2, b.y + r.top + r.height / 2]`);
+  if (m) { hid('move', ...m, 'wait', 0.4); shot('28-图标'); hid('click', ...m); } await sleep(2500);
+  m = await run(`return { 命令: !!app.commands.commands['onenote-layout:sticky-list'], 列表: HERE().map((x) => [x.path, x.w, x.h]) }`); check('28. 便笺全关掉以后，点主窗口最左边的图标打开便笺列表', m.命令 && m.列表.length === 1 && m.列表[0][0] === '列表' && m.列表[0][1] === 320, m); shot('28-列表');
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);

@@ -113,6 +113,7 @@ const DEFAULT_SETTINGS = {
   stickySizes: {},     // 桌面小窗口卡片的大小：笔记路径 → { width, height }（屏幕上的窗口大小）；拖动窗口边缘时记下，下次打开这篇笔记的卡片用它
   pageMark: {},        // 右栏页名左边的标记（照 Things）：页的路径 → 'flag'（红旗，急）或 'star'（黄星，重要）；没记的页不画；右键页"标红旗""标黄星"改
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
+  stickyPos: {},       // 每张便笺关掉时在屏幕上的位置：笔记路径 → { x, y }；再打开时放回那里（从右栏拖出来开 → 放在松手的地方）
   stickyNotes: {},     // 便笺列表里列哪些笔记：笔记路径 → true；一篇笔记开成过桌面便笺就记进来，笔记删了就去掉
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
@@ -300,7 +301,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-open', () => this.updateStickyBars()));
     // 笔记改名、搬走 → 便笺的颜色、大小、置顶、停靠跟着新路径走；停靠着的便笺口上的名字也马上换
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyPos]) {
         if (map[oldPath] === undefined) continue;
         map[file.path] = map[oldPath];
         delete map[oldPath];
@@ -311,7 +312,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 笔记删了 → 忘掉它的便笺颜色、大小、置顶、停靠、右栏的标记；显示这篇笔记的便笺（它只有这一个标签页）一起关掉
     // 这时 leaf 上的文件可能已经清空，所以看窗口 body 上 updateStickyBars 记下的路径
     this.registerEvent(this.app.vault.on('delete', (file) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyPos]) {
         if (map[file.path] !== undefined) { delete map[file.path]; this.save(); }
       }
       (this._barWins || new Set()).forEach((win) => {
@@ -348,6 +349,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerView(PAGES_VIEW, (leaf) => new PagesView(leaf, this));
     this.registerView(OUTLINE_VIEW, (leaf) => new OutlineWindowView(leaf, this, 'md'));
     this.registerView(STICKY_LIST_VIEW, (leaf) => new StickyListView(leaf, this));
+    // 便笺全关掉以后也能打开便笺列表：最左边那一列图标里的"便笺列表"，或者命令面板里的"便笺列表"
+    if (Platform.isDesktopApp) {
+      this.addRibbonIcon('sticky-note', '便笺列表', () => this.openStickyList(window));
+      this.addCommand({ id: 'sticky-list', name: '便笺列表', callback: () => this.openStickyList(window) });
+    }
     this.registerView(OUTLINE_PDF_VIEW, (leaf) => new OutlineWindowView(leaf, this, 'pdf'));
     this.registerView(PDFIUM_VIEW, (leaf) => new PdfiumView(leaf, this));
     this.applyPdfReader();
@@ -888,7 +894,14 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 关掉小窗口 win（便笺、便笺列表），Obsidian 主窗口不跳到前面来
   //   为什么会跳：Mac 上关掉一个窗口，系统就把同一个软件的下一个窗口换成当前窗口、拉到最前面；便笺关了，下一个就是主窗口
   //   → 关的时候先让主窗口"不能当当前窗口"，关完 0.3 秒再改回来；主窗口本来就是当前窗口（例：在右栏里删掉一篇开着便笺的笔记）→ 不用管，直接关
+  // win 是便笺、没停靠 → 关之前记下它在哪（settings.stickyPos），下次打开放回那里
   closeSmallWindow(win) {
+    const path = win.document.body.hasClass('onl-sticky') ? this.stickyPath(win) : '';
+    if (path && !this.settings.stickyDock[path] && this.app.vault.getAbstractFileByPath(path)) {
+      const b = win.electronWindow.getBounds();
+      this.settings.stickyPos[path] = { x: b.x, y: b.y };
+      this.save();
+    }
     const main = window.electron.remote.getCurrentWindow();
     if (!main.isFocused()) {
       main.setFocusable(false);
@@ -961,6 +974,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       waiting = false;
       if (win.closed || !doc.body.hasClass('onl-sticky')) return;
       const ed = this.stickyEditor(win);
+      if (ed) delete doc.body.dataset.onlRead; else doc.body.dataset.onlRead = '1'; // 阅读模式改不了字 → 底部这排按钮不显示
       if (ed && !ed.getValue()) doc.body.dataset.onlEmpty = '1'; else delete doc.body.dataset.onlEmpty;
       const st = ed ? this.stickyFormatState(ed) : {};
       for (const k of Object.keys(buttons)) buttons[k].toggleClass('is-on', !!st[k]);
@@ -1075,7 +1089,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 便笺里的快捷键，照真的 Windows 便笺（它的 Ctrl 在 Mac 上换成 ⌘）：
-  //   ⌘N 新建　⌘W 关闭　⌘D 删除　⌘B 加粗　⌘I 斜体　⌘U 下划线　⌘T 删除线　⇧⌘L 项目符号　Esc 收起菜单
+  //   ⌘N 新建　⌘W 关闭　⌘B 加粗　⌘I 斜体　⌘U 下划线　⌘T 删除线　⇧⌘L 项目符号　Esc 收起菜单
   //   便笺列表里只有 ⌘N、⌘W
   // 怎么接到按键：Obsidian 自己的快捷键（例 ⌘T 新标签页）比网页里别的监听先跑，所以挂在这个视图的 scope 上（Obsidian 先问它，再问自己的快捷键）；
   //   便笺里的焦点不在笔记上时 scope 收不到，再在窗口上听一次（已经处理过的 defaultPrevented 是 true，不做第二次）
@@ -1102,7 +1116,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const kind = e.shiftKey ? { L: 'bullet' }[k] : { B: 'bold', I: 'italic', U: 'underline', T: 'strikethrough' }[k];
       if (!e.shiftKey && k === 'N') act = () => this.newStickyNote(win);
       else if (!e.shiftKey && k === 'W') act = () => this.closeSmallWindow(win);
-      else if (!list && !e.shiftKey && k === 'D') act = () => this.deleteSticky(this.stickyPath(win));
       else if (!list && kind) act = () => this.stickyFormat(win, kind);
     }
     if (!act) return false;
@@ -1111,7 +1124,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return true;
   }
 
-  // 删除便笺（菜单里的"删除笔记"、⌘D、便笺列表的右键菜单）：马上删，不问，和左右栏里的删除一样；删掉的笔记按 Obsidian 设置进废纸篓，找得回来
+  // 删除便笺（便笺 ⋯ 菜单、便笺列表右键菜单里的"删除笔记"）：马上删，不问，和左右栏里的删除一样；删掉的笔记按 Obsidian 设置进废纸篓，找得回来
   //   真的 Windows 便笺会先问一次，这里不问
   // 主窗口也开着这一页吗？
   //   开着 → 走 remove（主窗口换一页，和在右栏删一样）
@@ -1132,11 +1145,17 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       .replace(/^```.*$/gm, '').replace(/^\s*#{1,6}\s+/gm, '').replace(/^(\s*)[-*+]\s+/gm, '$1• ').replace(/\*\*|~~|==|<\/?u>|`/g, '').replace(/\*([^*\n]+)\*/g, '$1').trim();
   }
 
-  // 打开便笺列表（⋯ 菜单的"便笺列表"）：已经开着 → 拉到最前面；没开 → 开在 win 这张便笺左边、隔 10、上边对齐，左边放不下就放右边
+  // 打开便笺列表（便笺 ⋯ 菜单、主窗口最左边的图标、命令面板都调它）：已经开着 → 拉到最前面
+  //   没开，win 是一张便笺 → 开在这张便笺左边、隔 10、上边对齐，左边放不下就放右边
+  //   没开，win 是主窗口 → 开在主窗口里面靠右上的地方
   async openStickyList(win) {
     const old = this.app.workspace.getLeavesOfType(STICKY_LIST_VIEW)[0];
     if (old) { const w = old.getContainer().win; if (w !== window) { w.electronWindow.show(); w.electronWindow.focus(); return; } }
-    const at = this.besideSticky(win, STICKY_LIST_SIZE, true);
+    let at;
+    if (win === window) {
+      const b = window.electron.remote.getCurrentWindow().getBounds(), area = window.electron.remote.screen.getDisplayMatching(b).workArea;
+      at = { x: Math.max(area.x, Math.min(b.x + b.width - STICKY_LIST_SIZE.width - 20, area.x + area.width - STICKY_LIST_SIZE.width)), y: Math.max(area.y, Math.min(b.y + 60, area.y + area.height - STICKY_LIST_SIZE.height)) };
+    } else at = this.besideSticky(win, STICKY_LIST_SIZE, true);
     const leaf = this.app.workspace.openPopoutLeaf({ x: at.x, y: at.y, size: STICKY_LIST_SIZE });
     const w = leaf.getContainer().win;
     w.electronWindow.setBounds({ x: at.x, y: at.y, ...STICKY_LIST_SIZE });
@@ -5760,8 +5779,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (kind === 'page') {
       m.addSeparator();
       add('在新标签页中打开', 'file-plus', () => this.app.workspace.getLeaf('tab').openFile(item));
-      // 在桌面便笺打开：和把这一页拖到窗口外面松手一样，开一张便笺（openDesktopCard），放在右键时鼠标的位置
-      if (item instanceof TFile && item.extension === 'md') add('在桌面便笺打开', 'sticky-note', () => { const pt = this.cursorPoint(evt); this.openDesktopCard(item, pt.x - 40, pt.y - 20); });
+      // 在桌面便笺打开：和把这一页拖到窗口外面松手一样，开一张便笺（openDesktopCard）；以前开过 → 放回上次关掉时的位置，没开过 → 放在右键时鼠标的位置
+      if (item instanceof TFile && item.extension === 'md') add('在桌面便笺打开', 'sticky-note', () => { const pt = this.cursorPoint(evt), at = this.settings.stickyPos[item.path] || { x: pt.x - 40, y: pt.y - 20 }; this.openDesktopCard(item, at.x, at.y); });
       toMore('在右侧分屏中打开', 'separator-vertical', () => this.app.workspace.getLeaf('split', 'vertical').openFile(item));
     }
 
@@ -7622,8 +7641,9 @@ function clampOutlinePos(pos, w = 280) {
 // 便笺列表小窗口里的视图，照真的 Windows 便笺的列表（Windows 测试机上量的大小、颜色）：
 //   最上面一行：+ 新建、齿轮（打开这个插件的设置）、× 关闭；下面是标题"便笺"、搜索框、一张张小卡片
 //   卡片：最近改过的在最前面；底色是那张便笺的颜色，最多显示 5 行字，右上角是改动的时间；正开着的右下角有个折角
-//   鼠标移到卡片上 → 底色变深一点，时间换成"…"；点"…"或右键 → 打开便笺 / 关闭便笺、删除便笺；双击 → 打开便笺
-//   搜索框里打字 → 只留有这几个字的卡片，搜到的字涂黄
+//   鼠标移到卡片上 → 底色变深一点，时间换成"…"；点"…"或右键 → 打开便笺 / 关闭便笺、删除笔记；双击 → 打开便笺
+//   单击 → 选中这张；键盘 ↓ ↑ 换着选，回车打开，Esc 清空搜索框（onKey）
+//   搜索框里打字 → 只留正文或笔记名字里有这几个字的卡片，正文里搜到的字涂黄（卡片上不显示笔记名字）
 class StickyListView extends ItemView {
   constructor(leaf, plugin) { super(leaf); this.plugin = plugin; this.query = ''; plugin.hookStickyKeys(this); }
   getViewType() { return STICKY_LIST_VIEW; }
@@ -7649,9 +7669,31 @@ class StickyListView extends ItemView {
     input.oninput = changed;
     clear.onclick = () => { input.value = ''; changed(); input.focus(); };
     this.cards = root.createDiv('onl-slist-cards');
+    this.registerDomEvent(root.ownerDocument, 'keydown', (e) => this.onKey(e, input, clear));
     await this.render();
   }
   async onClose() { const win = this.leaf.getContainer() && this.leaf.getContainer().win; if (win && win !== window && !win.closed) delete win.document.body.dataset.onlList; }
+
+  // 选中第 i 张卡片（描一圈边），滚到看得见的地方；选中的是哪篇笔记记在 this.sel，重画以后还选着
+  select(i) {
+    const cards = [...this.cards.children], card = cards[Math.max(0, Math.min(i, cards.length - 1))];
+    if (!card) return;
+    cards.forEach((c) => c.toggleClass('is-sel', c === card));
+    this.sel = card.dataset.path;
+    card.scrollIntoView({ block: 'nearest' });
+  }
+
+  // 便笺列表里按键：
+  //   ↓ ↑ → 选下一张、上一张；还没选过 → 选第一张
+  //   回车 → 打开选中的那张；没选 → 什么都不做
+  //   Esc → 搜索框里有字就清空（卡片的小菜单开着时，Esc 先收小菜单，见 stickyKey）
+  onKey(e, input, clear) {
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+    const cards = [...this.cards.children], at = cards.findIndex((c) => c.dataset.path === this.sel);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); this.select(at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); const f = this.app.vault.getAbstractFileByPath(this.sel); if (f) this.openCard(f); }
+    else if (e.key === 'Escape' && input.value) { e.preventDefault(); clear.click(); }
+  }
 
   // 正开着这篇笔记的便笺窗口；没开着 → null
   openWin(file) {
@@ -7666,7 +7708,7 @@ class StickyListView extends ItemView {
     const items = [];
     for (const file of p.stickyFiles()) {
       const body = p.stickyPlain(await this.app.vault.cachedRead(file));
-      if (q && !body.toLowerCase().includes(q)) continue;
+      if (q && !body.toLowerCase().includes(q) && !file.basename.toLowerCase().includes(q)) continue;
       items.push({ file, body });
     }
     if (turn !== this.turn) return;
@@ -7685,6 +7727,9 @@ class StickyListView extends ItemView {
       card.style.setProperty('--onl-paper', c.paper); card.style.setProperty('--onl-ink', c.ink);
       card.toggleClass('is-dark', c.ink === '#FFFFFF');
       card.toggleClass('is-open', !!this.openWin(file));
+      card.dataset.path = file.path;
+      card.toggleClass('is-sel', file.path === this.sel);
+      card.onclick = () => this.select([...this.cards.children].indexOf(card));
       const t = moment(file.stat.mtime);
       card.createDiv({ cls: 'onl-slist-time', text: t.isSame(moment(), 'day') ? t.format('HH:mm') : t.isSame(moment(), 'year') ? t.format('M月D日') : t.format('YYYY年M月D日') });
       const more = card.createDiv('onl-slist-more'); setIcon(more, 'more-horizontal');
@@ -7700,14 +7745,14 @@ class StickyListView extends ItemView {
     this.cards.scrollTop = at;
   }
 
-  // 打开 file 这张便笺：开在列表右边；已经开着 → 拉到最前面
+  // 打开 file 这张便笺：放回上次关掉时的位置，没记过 → 开在列表右边；已经开着 → 拉到最前面
   openCard(file) {
     const win = this.leaf.getContainer().win, p = this.plugin;
-    const at = p.besideSticky(win, p.settings.stickySizes[file.path] || STICKY_SIZE);
+    const at = p.settings.stickyPos[file.path] || p.besideSticky(win, p.settings.stickySizes[file.path] || STICKY_SIZE);
     return p.openDesktopCard(file, at.x, at.y);
   }
 
-  // 卡片的小菜单，出现在"…"按钮下面：开着 → 关闭便笺；没开着 → 打开便笺；删除便笺
+  // 卡片的小菜单，出现在"…"按钮下面：开着 → 关闭便笺；没开着 → 打开便笺；删除笔记（右栏里那一页也没了，和便笺 ⋯ 菜单里的"删除笔记"一样）
   cardMenu(file, more) {
     const win = this.leaf.getContainer().win, doc = win.document, p = this.plugin, open = this.openWin(file);
     if (win.onlCloseMenu) win.onlCloseMenu();
@@ -7717,7 +7762,7 @@ class StickyListView extends ItemView {
     mask.onmousedown = (e) => { e.preventDefault(); close(); };
     const add = (icon, text, fn) => { const it = menu.createDiv('onl-slist-item'); setIcon(it.createSpan(), icon); it.appendText(text); it.onclick = () => { close(); fn(); }; };
     if (open) add('minimize-2', '关闭便笺', () => p.closeSmallWindow(open)); else add('maximize-2', '打开便笺', () => this.openCard(file));
-    add('trash-2', '删除便笺', () => p.deleteSticky(file.path));
+    add('trash-2', '删除笔记', () => p.deleteSticky(file.path));
     const r = more.getBoundingClientRect();
     menu.style.left = Math.max(4, r.left + 9 - menu.offsetWidth) + 'px';
     menu.style.top = Math.min(r.bottom - 5, win.innerHeight - menu.offsetHeight - 4) + 'px';
