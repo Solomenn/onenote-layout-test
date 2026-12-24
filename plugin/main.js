@@ -893,7 +893,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
 
   // 关掉小窗口 win（便笺、便笺列表），Obsidian 主窗口不跳到前面来
   //   为什么会跳：Mac 上关掉一个窗口，系统就把同一个软件的下一个窗口换成当前窗口、拉到最前面；便笺关了，下一个就是主窗口
-  //   → 关的时候先让主窗口"不能当当前窗口"，关完 0.3 秒再改回来；主窗口本来就是当前窗口（例：在右栏里删掉一篇开着便笺的笔记）→ 不用管，直接关
+  //   → 关的时候先让主窗口"不能当当前窗口"，等 win 真的关掉了（最多等 3 秒）再过 0.3 秒改回来；主窗口本来就是当前窗口（例：在右栏里删掉一篇开着便笺的笔记）→ 不用管，直接关
   // win 是便笺、没停靠 → 关之前记下它在哪（settings.stickyPos），下次打开放回那里
   closeSmallWindow(win) {
     const path = win.document.body.hasClass('onl-sticky') ? this.stickyPath(win) : '';
@@ -905,7 +905,11 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     const main = window.electron.remote.getCurrentWindow();
     if (!main.isFocused()) {
       main.setFocusable(false);
-      window.setTimeout(() => main.setFocusable(true), 300);
+      const t0 = Date.now(), back = window.setInterval(() => {
+        if (!win.closed && Date.now() - t0 < 3000) return;
+        window.clearInterval(back);
+        window.setTimeout(() => main.setFocusable(true), 300);
+      }, 50);
     }
     win.electronWindow.close();
   }
@@ -8372,6 +8376,7 @@ class FloatingOutline {
     const p = this.panel.getBoundingClientRect(), r = row.getBoundingClientRect(), gap = 8;
     const left = p.left - gap * 2, right = win.innerWidth - p.right - gap * 2, side = Math.max(left, right);
     const beside = side >= 240;
+    box.style.setProperty('--fo-pic-h', Math.floor((win.innerHeight - 30) / srcs.length) - 6 + 'px'); // 几张图片合起来不超过窗口的高
     box.style.setProperty('--fo-pic-w', Math.min(560, beside ? side : win.innerWidth - gap * 2) + 'px');
     const place = () => {
       const w = box.offsetWidth, h = box.offsetHeight;

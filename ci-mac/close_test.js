@@ -65,7 +65,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   };
   // 主窗口排在第几个窗口（最前面是 1）；没有 → 0
   const mainAt = (a) => a.split(' ‖ ')[0].split(' | ').findIndex((x) => x === 'Obsidian 0,40 700x660') + 1;
-  for (const [name, how, n] of [['一张-点×', '×', 1], ['一张-⌘W', 'w', 1], ['两张-点×', '×', 2]]) {
+  for (const [name, how, n] of [['一张-点×', '×', 1], ['一张-⌘W', 'w', 1], ['两张-点×', '×', 2], ['一张-再点×', '×', 1], ['一张-第三次点×', '×', 1]]) {
     const a = await go(name, how, n); check(`${name}：别的软件的窗口还在主窗口前面`, mainAt(a) >= 3, a);
   }
   // 关完以后主窗口还能照常用：点它、打开一页、打字
