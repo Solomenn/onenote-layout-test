@@ -8080,6 +8080,7 @@ class FloatingOutline {
     this.view.containerEl.removeEventListener('scroll', this.onScroll, true);
     document.removeEventListener('selectionchange', this.onCaret);
     this.view.containerEl.removeClass('fo-host');
+    this.hidePics();
     this.root.remove(); // 拖出来放在 document.body 上的也一起拿掉
   }
 
@@ -8224,6 +8225,7 @@ class FloatingOutline {
     this.strip.empty();
     this.list.empty();
     this.levelsEl.empty();
+    this.hidePics();
     if (!this.nodes.length) return;
     // 数字按钮：这篇笔记里出现过的标题级别，从小到大
     const levels = [...new Set(this.nodes.map((n) => n.level))].sort((a, b) => a - b);
@@ -8259,6 +8261,7 @@ class FloatingOutline {
       //   例："84_完全平方数 ![[paste-c6427ef….png]]" → 目录里是"84_完全平方数"
       if (this.isPdf) text.setText(node.h.heading); else headingInto(text, node.h.heading.replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, '').replace(/\s+/g, ' ').trim());
       row.onclick = () => this.jump(node);
+      if (!this.isPdf) this.hoverPics(row, node);
       node.rowEl = row;
       if (this.flashKey === node.key) {
         row.addClass('fo-flash');
@@ -8281,6 +8284,61 @@ class FloatingOutline {
       }
     };
     for (const r of this.roots) add(r, this.list);
+  }
+
+  // 目录里一个标题这一行（row）：标题自己带图片吗（node.h.heading 里写着 ![[图.png]] 或 ![说明](图.png)）？
+  //   带 → 鼠标在这一行停 0.5 秒，图片在目录旁边显示出来；鼠标移开、按下鼠标、滚动目录 → 图片消失
+  //   不带 → 什么都不做；图片只在标题下面的正文里也算不带
+  // 例："84_完全平方数 ![[paste-c6427ef.png]]" → 目录里显示"84_完全平方数"，鼠标停 0.5 秒 → 旁边显示 paste-c6427ef.png
+  hoverPics(row, node) {
+    if (!this.picsOf(node.h.heading).length) return;
+    row.addEventListener('mouseenter', () => {
+      this.hidePics();
+      this.picTimer = window.setTimeout(() => this.showPics(row, this.picsOf(node.h.heading)), 500);
+    });
+    for (const ev of ['mouseleave', 'mousedown']) row.addEventListener(ev, () => this.hidePics());
+    row.addEventListener('wheel', () => this.hidePics(), { passive: true });
+  }
+
+  // 标题的原文 heading 里写着的图片 → 一组能直接放进 <img src> 的地址，按写的先后排；找不到的图片、不是图片的附件不算
+  picsOf(heading) {
+    const out = [];
+    for (const m of heading.matchAll(/!\[\[([^\]]*)\]\]|!\[[^\]]*\]\(([^)]*)\)/g)) {
+      let link = (m[1] || m[2] || '').split('|')[0].trim().replace(/^<|>$/g, '');
+      if (/^https?:/i.test(link)) { out.push(link); continue; }
+      if (m[2]) { try { link = decodeURIComponent(link); } catch (e) { /* 地址里有单独的 % → 照原样找 */ } }
+      const f = this.plugin.app.metadataCache.getFirstLinkpathDest(link.split('#')[0], this.file ? this.file.path : '');
+      if (f instanceof TFile && /^(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(f.extension)) out.push(this.plugin.app.vault.getResourcePath(f));
+    }
+    return out;
+  }
+
+  // 把 srcs 这几张图片显示在 row 这一行旁边：左边空地方大 → 放目录左边；右边大 → 放右边；两边都窄（目录单独开成小窗口）→ 放这一行下面，下面放不下就放上面
+  showPics(row, srcs) {
+    const doc = row.ownerDocument, win = doc.defaultView, body = doc.body;
+    if (!row.isConnected) return;
+    const box = body.createDiv('fo-pics');
+    this.picBox = box;
+    const p = this.panel.getBoundingClientRect(), r = row.getBoundingClientRect(), gap = 8;
+    const left = p.left - gap * 2, right = win.innerWidth - p.right - gap * 2, side = Math.max(left, right);
+    const beside = side >= 240;
+    box.style.setProperty('--fo-pic-w', Math.min(560, beside ? side : win.innerWidth - gap * 2) + 'px');
+    const place = () => {
+      const w = box.offsetWidth, h = box.offsetHeight;
+      let x = beside ? (left >= right ? p.left - gap - w : p.right + gap) : r.left;
+      let y = beside ? r.top : r.bottom + gap;
+      if (!beside && y + h > win.innerHeight - gap && r.top - gap - h >= gap) y = r.top - gap - h;
+      box.style.left = Math.max(gap, Math.min(x, win.innerWidth - w - gap)) + 'px';
+      box.style.top = Math.max(gap, Math.min(y, win.innerHeight - h - gap)) + 'px';
+      box.addClass('is-on');
+    };
+    for (const src of srcs) { const img = box.createEl('img'); img.onload = place; img.src = src; }
+  }
+
+  // 图片正显示着 → 拿掉；还在等 0.5 秒 → 不等了
+  hidePics() {
+    window.clearTimeout(this.picTimer);
+    if (this.picBox) { this.picBox.remove(); this.picBox = null; }
   }
 
   // 你正在读的标题 = 最后一个"顶边已经到了正文可见区域最上面 30 像素以内（或者更上面）"的标题

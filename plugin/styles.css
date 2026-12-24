@@ -907,6 +907,11 @@ body.onl-outline-pop.is-popout-window .workspace-leaf-content[data-type="onenote
 .fo-setdefault:hover { background: rgba(119, 25, 170, 0.1); }
 .fo-setdefault svg { width: 14px; height: 14px; }
 
+/* 鼠标停在目录里带图片的标题上时显示的图片（main.js 的 showPics）；图片上收不到鼠标，不挡下面的东西 */
+.fo-pics { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--background-primary, #fff); border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16); pointer-events: none; opacity: 0; }
+.fo-pics.is-on { opacity: 1; }
+.fo-pics img { display: block; max-width: calc(var(--fo-pic-w, 560px) - 14px); max-height: calc(100vh - 40px); object-fit: contain; border-radius: 4px; }
+
 /* ---------- PDF 页 ---------- */
 .onl-page-item { display: flex; align-items: center; gap: calc(6 * var(--onl-u, 1px)); }
 .onl-page-item > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
