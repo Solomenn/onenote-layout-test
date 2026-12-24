@@ -56,7 +56,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
     if (n === 2) { await run(`P.openDesktopCard(app.vault.getAbstractFileByPath('${B}'), 660, 80); return 1`); await sleep(2500); }
     execFileSync('open', ['-a', 'Calculator']); execFileSync('open', ['/tmp']); await sleep(2500);
     log(name + '\n  别的软件在前面：' + z());
-    await front(A); await sleep(500); log('  点了便笺：' + z());
+    await front(A); await click(A, '.cm-content'); await sleep(500); log('  点了便笺：' + z());
     await run(`EV.length = 0; return 1`);
     if (how === '×') await click(A, '.onl-sticky-btn.is-close'); else hid('key', how, 'cmd');
     await sleep(1500); const a = z(); log('  关了便笺：' + a + '\n  主窗口：' + JSON.stringify(await run(`return EV`)).slice(0, 1500)); shot(name);
@@ -66,7 +66,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   // 主窗口排在第几个窗口（最前面是 1）；没有 → 0
   const mainAt = (a) => a.split(' ‖ ')[0].split(' | ').findIndex((x) => x === 'Obsidian 0,40 700x660') + 1;
   for (const [name, how, n] of [['一张-点×', '×', 1], ['一张-⌘W', 'w', 1], ['两张-点×', '×', 2], ['一张-再点×', '×', 1], ['一张-第三次点×', '×', 1]]) {
-    const a = await go(name, how, n); check(`${name}：别的软件的窗口还在主窗口前面`, mainAt(a) >= 3, a);
+    const a = await go(name, how, n); check(`${name}：便笺关掉了，别的软件的窗口还在主窗口前面`, mainAt(a) >= 3 && !a.includes('Obsidian 330,80 '), a);
   }
   // 关完以后主窗口还能照常用：点它、打开一页、打字
   await front('主窗口'); await sleep(500); const f = await run(`return [electron.remote.getCurrentWindow().isFocused(), electron.remote.getCurrentWindow().isFocusable()]`);
