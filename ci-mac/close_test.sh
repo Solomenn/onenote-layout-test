@@ -23,4 +23,5 @@ sleep 25
 node "$D/close_test.js" "$OUT"
 code=$?
 pkill -x Obsidian || true
+pkill -x Calculator; osascript -e 'tell application "Finder" to close every window' || pkill -x Finder # 留着会挡住后面的测试
 exit $code
