@@ -315,7 +315,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
         if (map[file.path] !== undefined) { delete map[file.path]; this.save(); }
       }
       (this._barWins || new Set()).forEach((win) => {
-        if (win !== window && !win.closed && win.document.body.hasClass('onl-sticky') && win.document.body.dataset.onlStickyPath === file.path) win.electronWindow.close();
+        if (win !== window && !win.closed && win.document.body.hasClass('onl-sticky') && win.document.body.dataset.onlStickyPath === file.path) this.closeSmallWindow(win);
       });
     }));
     // Obsidian 启动时恢复的桌面小窗口可能比插件先开好，window-open 收不到 → 布局好了再把所有窗口过一遍
@@ -825,7 +825,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 图钉：只在停靠着、拉下来时看得见；钉住 → 鼠标移开也不自己收起（见 setupStickyDock）
     addButton('onl-dock-pin', 'pin-off', '钉住，鼠标移开也不收起', () => this.toggleDockPin(win));
     addButton('is-more', 'more-horizontal', '菜单', () => this.openStickyMenu(win));
-    addButton('is-close', 'x', '关闭便笺', () => win.electronWindow.close());
+    addButton('is-close', 'x', '关闭便笺', () => this.closeSmallWindow(win));
     doc.body.appendChild(bar);
     this.addStickyFormat(win);
     this.addStickyThumb(win);
@@ -883,6 +883,18 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   stickyTip(el, label, place) {
     if (typeof setTooltip === 'function') setTooltip(el, label, { placement: place, delay: 900 });
     else el.setAttribute('aria-label', label);
+  }
+
+  // 关掉小窗口 win（便笺、便笺列表），Obsidian 主窗口不跳到前面来
+  //   为什么会跳：Mac 上关掉一个窗口，系统就把同一个软件的下一个窗口换成当前窗口、拉到最前面；便笺关了，下一个就是主窗口
+  //   → 关的时候先让主窗口"不能当当前窗口"，关完 0.3 秒再改回来；主窗口本来就是当前窗口（例：在右栏里删掉一篇开着便笺的笔记）→ 不用管，直接关
+  closeSmallWindow(win) {
+    const main = window.electron.remote.getCurrentWindow();
+    if (!main.isFocused()) {
+      main.setFocusable(false);
+      window.setTimeout(() => main.setFocusable(true), 300);
+    }
+    win.electronWindow.close();
   }
 
   // 便笺窗口 win 是不是当前窗口（on）→ 上栏、底部那排按钮跟着变（照真的 Windows 便笺，时间是逐帧录像量的）：
@@ -1089,7 +1101,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       const k = e.code.replace(/^Key/, '');
       const kind = e.shiftKey ? { L: 'bullet' }[k] : { B: 'bold', I: 'italic', U: 'underline', T: 'strikethrough' }[k];
       if (!e.shiftKey && k === 'N') act = () => this.newStickyNote(win);
-      else if (!e.shiftKey && k === 'W') act = () => win.electronWindow.close();
+      else if (!e.shiftKey && k === 'W') act = () => this.closeSmallWindow(win);
       else if (!list && !e.shiftKey && k === 'D') act = () => this.deleteSticky(this.stickyPath(win));
       else if (!list && kind) act = () => this.stickyFormat(win, kind);
     }
@@ -7627,7 +7639,7 @@ class StickyListView extends ItemView {
     button('plus', '新建便笺', () => p.newStickyNote(win)).addClass('is-add');
     top.createDiv('onl-slist-space');
     button('settings', '设置', () => { window.electronWindow.focus(); this.app.setting.open(); this.app.setting.openTabById(p.manifest.id); }).addClass('is-set');
-    button('x', '关闭', () => this.leaf.getContainer().win.electronWindow.close()).addClass('is-close');
+    button('x', '关闭', () => p.closeSmallWindow(this.leaf.getContainer().win)).addClass('is-close');
     root.createDiv({ cls: 'onl-slist-title', text: '便笺' });
     const box = root.createDiv('onl-slist-search');
     const input = box.createEl('input', { type: 'text', attr: { placeholder: '搜索...', spellcheck: 'false' } });
@@ -7704,7 +7716,7 @@ class StickyListView extends ItemView {
     win.onlCloseMenu = close;
     mask.onmousedown = (e) => { e.preventDefault(); close(); };
     const add = (icon, text, fn) => { const it = menu.createDiv('onl-slist-item'); setIcon(it.createSpan(), icon); it.appendText(text); it.onclick = () => { close(); fn(); }; };
-    if (open) add('minimize-2', '关闭便笺', () => open.electronWindow.close()); else add('maximize-2', '打开便笺', () => this.openCard(file));
+    if (open) add('minimize-2', '关闭便笺', () => p.closeSmallWindow(open)); else add('maximize-2', '打开便笺', () => this.openCard(file));
     add('trash-2', '删除便笺', () => p.deleteSticky(file.path));
     const r = more.getBoundingClientRect();
     menu.style.left = Math.max(4, r.left + 9 - menu.offsetWidth) + 'px';

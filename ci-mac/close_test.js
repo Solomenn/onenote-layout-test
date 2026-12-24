@@ -49,7 +49,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   const A = '笔记本/面经/算法/ACM输入输出.md', B = '笔记本/面经/算法/算法面经题目.md';
   const z = () => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}/zorder.py`]).toString().trim();
   await run(`electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 700, height: 660 }); return 1`);
-  await run(`window.EV = []; for (const n of ['focus', 'show', 'moveTop']) { const o = electron.remote.BrowserWindow.prototype; } const f = window.focus; window.focus = function () { EV.push('window.focus ' + new Error().stack); return f.call(window); }; addEventListener('focus', () => EV.push('主窗口变成当前窗口')); return 1`);
+  await run(`window.EV = []; addEventListener('focus', () => EV.push('主窗口变成当前窗口')); return 1`);
   // how：怎么关；n：开几张便笺
   const go = async (name, how, n) => {
     await run(`P.openDesktopCard(app.vault.getAbstractFileByPath('${A}'), 330, 80); return 1`); await sleep(2500);
@@ -58,12 +58,19 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
     log(name + '\n  别的软件在前面：' + z());
     await front(A); await sleep(500); log('  点了便笺：' + z());
     await run(`EV.length = 0; return 1`);
-    if (how === '×') await click(A, '.onl-sticky-btn.is-close'); else hid('key', 'w', 'cmd');
+    if (how === '×') await click(A, '.onl-sticky-btn.is-close'); else hid('key', how, 'cmd');
     await sleep(1500); const a = z(); log('  关了便笺：' + a + '\n  主窗口：' + JSON.stringify(await run(`return EV`)).slice(0, 1500)); shot(name);
     await run(`for (const w of [...P._barWins]) if (w !== window && !w.closed) w.electronWindow.close(); return 1`); await sleep(1500);
     return a;
   };
-  await go('一张-点×', '×', 1); await go('一张-⌘W', 'w', 1); await go('两张-点×', '×', 2);
+  // 主窗口排在第几个窗口（最前面是 1）；没有 → 0
+  const mainAt = (a) => a.split(' ‖ ')[0].split(' | ').findIndex((x) => x === 'Obsidian 0,40 700x660') + 1;
+  for (const [name, how, n] of [['一张-点×', '×', 1], ['一张-⌘W', 'w', 1], ['两张-点×', '×', 2], ['一张-删除', 'd', 1]]) {
+    const a = await go(name, how, n); check(`${name}：别的软件的窗口还在主窗口前面`, mainAt(a) >= 3, a);
+  }
+  // 关完以后主窗口还能照常用：点它、打开一页、打字
+  await front('主窗口'); await sleep(500); const f = await run(`return [electron.remote.getCurrentWindow().isFocused(), electron.remote.getCurrentWindow().isFocusable()]`);
+  check('关完以后主窗口还能当当前窗口', f[0] && f[1], f);
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);
