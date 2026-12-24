@@ -1,0 +1,83 @@
+// 折叠选中的一段字：右键折叠、点小符号展开收起、阅读模式、导出 Markdown 和 PDF（库由 walk4_test.sh 建）
+// 用法：node walk4_test.js 输出文件夹；库由 walk4_test.sh 建；Obsidian 以 --remote-debugging-port=9222 启动
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const WebSocket = require('ws');
+const [out] = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+const log = (s) => { lines.push(s); console.log(s); };
+const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}/hid.py`, ...a.map(String)]);
+(async () => {
+  const page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((p) => p.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => ws.on('open', r));
+  let n = 0; const wait = {}; const errors = [];
+  ws.on('message', (m) => { const d = JSON.parse(m); if (d.id && wait[d.id]) { wait[d.id](d); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(d.params.exceptionDetails.exception?.description)); });
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; wait[id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (expr) => { const r = await Promise.race([sleep(30000).then(() => ({ result: { exceptionDetails: { exception: { description: '等了 30 秒没回来' } } } })), send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true })]); return r.result?.exceptionDetails ? '出错：' + r.result.exceptionDetails.exception?.description : r.result?.result?.value; };
+  await send('Runtime.enable');
+  await run(`localStorage.setItem('enable-plugin-' + app.appId, 'true'); await app.plugins.setEnable(true); return 1`);
+  await sleep(3000);
+  await run(`const b = [...document.querySelectorAll('.modal button')].find((x) => /Trust author|信任/.test(x.textContent)); if (b) b.click(); return 1`);
+  await sleep(2000);
+  await run(`await app.plugins.enablePluginAndSave('onenote-layout'); app.setting?.close(); return 1`);
+  await sleep(4000);
+  log('Obsidian ' + (await run(`return electron.ipcRenderer.sendSync('version')`)) + '，插件 ' + (await run(`return app.plugins.manifests['onenote-layout'].version`)));
+  const results = [];
+  const check = (name, ok, s) => { results.push(ok); log(`${ok ? '对' : '不对'}  ${name}：${JSON.stringify(s)}`); };
+  const shot = (name) => { try { execFileSync('screencapture', ['-x', `${out}/${name}.png`]); } catch (e) { log('截图失败 ' + name); } };
+  const D = '笔记本/面经/算法/', see = (k, v) => log('★ ' + k + '：' + JSON.stringify(v));
+  await run(`window.P = app.plugins.plugins['onenote-layout']; electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 1010, height: 660 }); window.ED = () => L.view.editor; window.CM = () => L.view.editor.cm;
+    window.SEL = (a, b) => { const t = ED().getValue(), i = t.indexOf(a), j = t.indexOf(b, i) + b.length; CM().dispatch({ selection: { anchor: i, head: j } }); CM().focus(); };
+    window.SHOWN = () => CM().contentDOM.innerText.replace(/[\u200b\ufeff]/g, ''); window.MARKS = () => [...CM().contentDOM.querySelectorAll('.onl-fold')].map((x) => x.classList.contains('is-open'));
+    window.OPEN = async (n, t) => { let f = app.vault.getAbstractFileByPath('${D}' + n + '.md'); if (f) await app.vault.modify(f, t); else f = await app.vault.create('${D}' + n + '.md', t); window.L = app.workspace.getLeaf(false); const st = L.getViewState(); await L.openFile(f, { state: { mode: 'source' } }); await new Promise((r) => setTimeout(r, 1500)); }; app.workspace.rightSplit.expand(); if (!P.outlineWinHost('md')) await P.openOutlineSide('md'); return 1`);
+  const O = '<!--折叠-->', C = '<!--/折叠-->', W = (x) => O + '\n' + x + '\n' + C;
+  const open = async (n, t) => { await run(`await OPEN(${JSON.stringify(n)}, ${JSON.stringify(t)}); return 1`); await sleep(600); };
+  const st = () => run(`return { 屏幕上的字: SHOWN(), 符号: MARKS() }`), val = () => run(`return ED().getValue()`);
+  const pos = (expr) => run(`const e = ${expr}; if (!e) return null; const r = e.getBoundingClientRect(), b = electron.remote.getCurrentWindow().getContentBounds(); return [b.x + r.left + r.width / 2, b.y + r.top + r.height / 2]`);
+  const menu = () => run(`return [...document.querySelectorAll('.menu .menu-item-title')].map((x) => x.textContent).filter((x) => /折/.test(x))`);
+  const cmd = async (a, b) => { await run(`SEL(${JSON.stringify(a)}, ${JSON.stringify(b)}); app.commands.executeCommandById('onenote-layout:fold-selection'); return 1`); await sleep(500); };
+  const read = async (m) => { await run(`await new Promise((r) => setTimeout(r, 2300)); const s = L.getViewState(); s.state.mode = '${m}'; await L.setViewState(s); return 1`); await sleep(1300); };
+
+  const MOD = process.platform === 'darwin' ? 'cmd' : 'cmd', cur = () => run(`const h = CM().state.selection.main; return [h.from, h.to, ED().getValue().slice(Math.max(0, h.from - 6), h.from) + '|' + ED().getValue().slice(h.from, h.from + 6)]`);
+  const caret = (t, after = false) => run(`const i = ED().getValue().indexOf(${JSON.stringify(t)}) + ${after ? t.length : 0}; CM().dispatch({ selection: { anchor: i } }); CM().focus(); return 1`);
+  const mk = (i = 0) => pos(`CM().contentDOM.querySelectorAll('.onl-fold')[${i}]`);
+  const click = async (p, k = 'click') => { if (!p) { log('  （没找到要点的地方）'); return false; } hid(k, ...p); await sleep(700); return true; };
+  const esc = async () => { hid('key', 'esc', '-'); await sleep(300); };
+  const step = async (name, f) => { try { await f(); } catch (e) { log('走不下去 ' + name + '：' + e.message); } };
+  const QA = ['## 第一题', '', '第一题的问法', '', W('### 思路甲\n\n答案甲，**重点**'), '', '第二题的问法 ' + O + '一行里的答案' + C + ' 后面的字', '', '- 要点一', '- 要点' + O + '二的答案' + C, '- 要点三', '', '末尾'].join('\n');
+
+  let k = 0; const fresh = async (t) => { await open('新' + (++k), t); await sleep(300); }, items = () => run(`return [...document.querySelectorAll('.menu .menu-item-title')].map((x) => x.textContent).filter(Boolean)`), marks = () => run(`return MARKS()`);
+  const L1 = '问题 ' + O + '答案' + C + ' 后面';
+  const at = (n) => run(`CM().dispatch({ selection: { anchor: ${n} } }); CM().focus(); return 1`), textAt = (t) => run(`const p = ED().getValue().indexOf(${JSON.stringify(t)}), c = CM().coordsAtPos(p + 1), b = electron.remote.getCurrentWindow().getContentBounds(); return [b.x + c.left, b.y + (c.top + c.bottom) / 2]`);
+  await run(`electron.remote.app.focus({ steal: true }); electron.remote.getCurrentWindow().focus(); return 1`);
+  await step('甲', async () => {
+    await fresh(L1); await at(L1.indexOf(' 后面')); hid('type', 'XY'); await sleep(500); see('1 光标紧挨在···右边，打 XY', { 原文: await val(), 符号: await marks() });
+    await fresh(L1); await at(3); hid('type', 'XY'); await sleep(500); see('2 光标紧挨在···左边，打 XY', { 原文: await val(), 符号: await marks() });
+    await fresh(L1); await at(2); const a = [await cur()]; for (let q = 0; q < 3; q++) { hid('key', 'right', '-'); await sleep(250); a.push(await cur()); } see('3 光标往右走三步', { a, 符号: await marks() });
+    await fresh(L1); await click(await mk(0), 'dbl'); see('4 双击···', { 符号: await marks(), 选中: await run(`return ED().getSelection()`) });
+    await fresh(L1); await click(await mk(0)); await run(`SEL('答案', '答案'); return 1`); hid('key', 'back', '-'); await sleep(500); see('5 展开，把答案删空', { 原文: await val(), 符号: await marks() }); shot('5-删空');
+    await fresh('问题一 要折的答案'); await run(`SEL('要折的答案', '要折的答案'); app.commands.executeCommandById('onenote-layout:fold-selection'); return 1`); await sleep(500); hid('key', 'enter', '-', 'type', 'zz'); await sleep(600); see('6 一行里折完，回车打 zz', { 原文: await val(), 符号: await marks() });
+    const TWO = '问一 ' + O + '答一的字' + C + ' 后面\n\n中间一段\n\n问二 ' + O + '答二' + C + '\n\n末尾';
+    await fresh(TWO); await click(await mk(0)); await run(`SEL('的字', ' 后'); return 1`); await sleep(200); hid('key', 'back', '-'); await sleep(600); see('7 展开，选中答案后半截带外面的字，删掉', { 原文: await val(), 屏幕: await run(`return SHOWN()`), 符号: await marks() }); shot('7-删一半'); await run(`const s = L.getViewState(); s.state.mode = 'preview'; await new Promise((r) => setTimeout(r, 2300)); await L.setViewState(s); return 1`); await sleep(1300); see('7b 删完看阅读模式', await run(`return L.view.containerEl.querySelector('.markdown-preview-sizer').innerText`)); await run(`const s = L.getViewState(); s.state.mode = 'source'; await L.setViewState(s); return 1`); await sleep(800); hid('key', 'z', MOD); await sleep(500); see('7c ⌘Z', { 回来了: (await val()) === TWO });
+    await fresh('问题一\n\n要折的答案\n\n下一段'); await run(`SEL('要折的答案', '要折的答案'); app.commands.executeCommandById('onenote-layout:fold-selection'); return 1`); await sleep(500); hid('type', '**bold** end'); await sleep(600); see('8 整段折完接着打字', await val()); await read('preview'); see('8b 阅读模式', await run(`return L.view.containerEl.querySelector('.markdown-preview-sizer').innerHTML.replace(/ (class|data-[a-z]+|style)="[^"]*"/g, '').slice(-300)`)); shot('8-阅读'); await read('source');
+  });
+  await step('乙', async () => {
+    const LONG = '开头\n\n' + W(Array.from({ length: 60 }, (_, i) => '第' + (i + 1) + '行答案').join('\n\n')) + '\n\n折叠后面的一段';
+    await fresh(LONG); await click(await mk(0)); await run(`CM().scrollDOM.scrollTo(0, 1500); return 1`); await sleep(1200); shot('9-长折叠滚到中间'); see('9 长折叠展开后滚到中间', await run(`const b = CM().scrollDOM.getBoundingClientRect(); return { 滚了: CM().scrollDOM.scrollTop, 看得见箭头: [...CM().contentDOM.querySelectorAll('.onl-fold')].some((x) => { const r = x.getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; }) }`));
+    await click(await textAt('第30行答案'), 'click'); await click(await textAt('第30行答案'), 'right'); see('10 在展开的折叠里面右键', await items()); shot('10-展开里右键'); await esc();
+    const bar = await run(`const e = CM().scrollDOM.querySelector('.onl-fold-bar'); if (!e) return null; const r = e.getBoundingClientRect(), b = electron.remote.getCurrentWindow().getContentBounds(); return [b.x + r.left + 1, b.y + 400]`); await click(bar); see('11 点左边的竖线', await marks());
+    await fresh('| 题 | 答 |\n|---|---|\n| 一 | cellword |\n| 二 | other |\n\n末尾'); const td = (n) => pos(`CM().contentDOM.querySelectorAll('.cm-table-widget td')[${n}]`); await click(await td(1), 'dbl'); await click(await td(1), 'right'); see('12 表格格子右键', await items()); await click(await pos(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '折叠')`)); await sleep(400);
+    const cells = () => run(`return [...CM().contentDOM.querySelectorAll('.cm-table-widget td')].map((x) => [x.innerText.trim(), x.querySelectorAll('.onl-fold').length])`); see('12b 刚折完', await cells()); await click(await td(3)); see('12c 点到别的格子', await cells()); shot('12-表格露出来');
+    await read('preview'); see('12d 阅读模式', await run(`return [...L.view.containerEl.querySelectorAll('.markdown-preview-sizer td')].map((x) => x.innerText)`)); await read('source');
+    await fresh('开头\n\n> [!note] 提示\n> 框里' + O + '答案' + C + '第一行\n\n末尾'); await click(await pos(`CM().contentDOM.querySelector('.cm-callout .onl-fold')`), 'right'); see('13 引用框里的···上右键', await items()); shot('13-引用框右键'); await esc();
+    await fresh(L1); await run(`SEL('问题', '后面'); return 1`); hid('key', 'c', MOD); await sleep(500); see('14 复制出来的字', await run(`return require('electron').clipboard.readText()`));
+  });
+  check('没有报错', errors.length === 0, errors);
+  const ok = results.filter(Boolean).length;
+  log(`\n${ok}/${results.length} 项对`);
+  fs.writeFileSync(`${out}/照微软便笺-结果.txt`, lines.join('\n'));
+  ws.close();
+  process.exit(ok === results.length ? 0 : 1);
+})();
