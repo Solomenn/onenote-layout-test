@@ -92,8 +92,11 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   check('9b. ⋯ 重命名，打字、回车：文件名变了，便笺里还是只有正文、没有标题，颜色还在，菜单收回', m.路径 === A2 && m.标题 === 'none' && !m.菜单 && m.色 === 1, m);
   m = await ren(A2, '不要了', ['key', 'esc', '-']); check('9c. 按 Esc 不改', m.路径 === A2 && !m.菜单, m);
   m = await ren(A2, '算法面经题目', ['key', 'enter', '-']); check('9d. 重名：不改，输入框留着', m.路径 === A2 && m.菜单 && m.输入框 === '算法面经题目', m); shot('9d-重名');
-  hid('key', 'a', 'cmd', 'type', 'ACM输入输出'); const out9 = (await run(`const b = W('${A2}').electronWindow.getBounds(); return [b.x + 150, b.y + b.height - 5]`)); hid('click', ...out9); await sleep(1200); m = await names();
+  hid('key', 'a', 'cmd', 'type', 'ACM输入输出'); const out9 = (await run(`const b = W('${A2}').electronWindow.getBounds(); return [b.x + 150, b.y + b.height - 9]`)); hid('click', ...out9); await sleep(1200); m = await names();
   check('9e. 点菜单外面：改名，菜单收回', m.路径 === A && !m.菜单, m);
+  await click(A, '.onl-sticky-btn.is-more'); await sleep(500); await click(A, '.is-rename'); hid('type', 'name2'); await click(A, '.onl-sticky-item.is-danger'); await sleep(1200); m = await names();
+  check('9f. 改名时点菜单里"删除笔记"：只改名，不删', m.路径 === DIR + 'name2.md' && !m.菜单, m);
+  await ren(DIR + 'name2.md', 'ACM输入输出', ['key', 'enter', '-']);
   // + 新建：同样大小、同样颜色、开在右边隔 10、上边对齐、光标在写字的地方、没有标题
   const before = (await run(`return HERE()`))[0];
   await click(A, '.onl-sticky-btn.is-add'); await sleep(2200);

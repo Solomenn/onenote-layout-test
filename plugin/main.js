@@ -1462,7 +1462,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   }
 
   // 便笺菜单里点了"重命名"：row 这一行的字换成输入框，里面是笔记现在的名字，全选着，直接打字就是换名字（和在访达里改名一样）
-  //   按回车、点菜单外面、点别的窗口 → 改名，菜单收回；按 Esc → 不改，菜单收回
+  //   按回车、点输入框以外的地方、点别的窗口 → 改名，菜单收回；按 Esc → 不改，菜单收回
   //   名字是空的、没变 → 不改；同一个文件夹里已经有这个名字 → 不改，提示一句，输入框留着让你接着改
   //   改完：右栏、便笺列表、别的笔记里指向它的链接跟着变（fileManager.renameFile）；便笺里不显示名字，还是只有正文
   renameInSticky(win, path, row, mask, close) {
@@ -1496,8 +1496,15 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (e.key === 'Escape') { done = true; return; } // 菜单由 stickyKey 收
       if (e.key === 'Enter') { e.preventDefault(); if (submit()) close(); }
     });
-    // 点菜单外面：先改名，再让菜单收（mask 自己的 mousedown 也会收，这里在它之前跑）；重名 → 不收
-    mask.addEventListener('mousedown', (e) => { if (!submit()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    // 点输入框以外的地方（菜单外面、菜单里别的行）→ 只改名、收菜单，那一行的功能不做；重名 → 不收，接着改
+    const menu = row.parentElement;
+    const outside = (e) => {
+      if (e.target === input) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (submit()) { menu.style.pointerEvents = 'none'; close(); }
+    };
+    mask.addEventListener('mousedown', outside, true);
+    menu.addEventListener('mousedown', outside, true);
     input.addEventListener('blur', () => { if (!win.document.hasFocus()) submit(); });
   }
 
