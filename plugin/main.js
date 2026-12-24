@@ -1118,6 +1118,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       else if (!e.shiftKey && k === 'W') act = () => this.closeSmallWindow(win);
       else if (!list && kind) act = () => this.stickyFormat(win, kind);
     }
+    if (!act && list && win.onlListKey) act = win.onlListKey(e); // 便笺列表里的 ↓ ↑ 回车 Esc（StickyListView 的 onKey）
     if (!act) return false;
     e.preventDefault(); e.stopImmediatePropagation();
     act();
@@ -7669,7 +7670,7 @@ class StickyListView extends ItemView {
     input.oninput = changed;
     clear.onclick = () => { input.value = ''; changed(); input.focus(); };
     this.cards = root.createDiv('onl-slist-cards');
-    this.registerDomEvent(root.ownerDocument, 'keydown', (e) => this.onKey(e, input, clear));
+    win.onlListKey = (e) => this.onKey(e, input, clear);
     await this.render();
   }
   async onClose() { const win = this.leaf.getContainer() && this.leaf.getContainer().win; if (win && win !== window && !win.closed) delete win.document.body.dataset.onlList; }
@@ -7687,12 +7688,16 @@ class StickyListView extends ItemView {
   //   ↓ ↑ → 选下一张、上一张；还没选过 → 选第一张
   //   回车 → 打开选中的那张；没选 → 什么都不做
   //   Esc → 搜索框里有字就清空（卡片的小菜单开着时，Esc 先收小菜单，见 stickyKey）
+  // 返回要做的那件事（一个函数，由 stickyKey 去做）；不归它管的键 → 返回 null
+  //   为什么不自己听键盘：Obsidian 比网页里的监听先拿到按键，Esc 会被它先用掉
   onKey(e, input, clear) {
-    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return null;
     const cards = [...this.cards.children], at = cards.findIndex((c) => c.dataset.path === this.sel);
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); this.select(at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); const f = this.app.vault.getAbstractFileByPath(this.sel); if (f) this.openCard(f); }
-    else if (e.key === 'Escape' && input.value) { e.preventDefault(); clear.click(); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') return () => this.select(at < 0 ? 0 : at + (e.key === 'ArrowDown' ? 1 : -1));
+    const file = at >= 0 && this.app.vault.getAbstractFileByPath(this.sel);
+    if (e.key === 'Enter' && file) return () => this.openCard(file);
+    if (e.key === 'Escape' && input.value) return () => clear.click();
+    return null;
   }
 
   // 正开着这篇笔记的便笺窗口；没开着 → null
