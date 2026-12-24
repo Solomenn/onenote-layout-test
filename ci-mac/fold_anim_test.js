@@ -54,7 +54,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
     return a;
   };
   const y = (list, t) => { const x = list.find((r) => r[0].startsWith(t)); return x ? x[1] : null; }, near = (a, b, d = 2) => a != null && b != null && Math.abs(a - b) <= d;
-  const M = `第一题\n\n${O}\n### 思路\n\n答案第一段，**重点**在这里\n\n- 要点一\n- 要点二\n\n![[图甲.png|200]]\n\n答案最后一段\n${C}\n\n后面的字\n\n第二题 ${O}一行里的答案${C} 接着的字\n\n末尾`;
+  const M = `第一题\n\n${O}\n### 思路\n\n答案第一段，**重点**在这里\n\n- 要点一\n- 要点二\n\n![[图甲.png|100]]\n\n答案最后一段\n${C}\n\n后面的字\n\n第二题 ${O}一行里的答案${C} 接着的字\n\n末尾`;
   await open(M);
   let a = await film('1-展开', 'CLICK(0)'); check('1. 展开好几行：后面的字从原来的位置出发，移到新位置', a.n > 5 && near(y(a.before, '后面'), y(a.start, '后面')) && (y(a.end, '后面') === null || y(a.end, '后面') > y(a.before, '后面') + 100), a); check('1b. 放完不留东西', a.left.join() === '0,0,0', a.left);
   const raw = () => run(`return CM().contentDOM.innerText.split('\\n').filter((x) => /^###|\\*\\*/.test(x))`); const w1 = await raw(); await sleep(2500); check('1c. 展开以后看不到 ###、** 这些符号', (await raw()).length === 0 && w1.length === 0, [w1, await raw()]);
@@ -79,7 +79,9 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   // 真的放一遍，看每一帧隔多久
   const fps = await run(`const out = []; for (const w of [1, 2]) { CLICK(0); const t = []; await new Promise((r) => { const f = (n) => { t.push(n); if (n - t[0] < 320) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }); const d = t.slice(1).map((x, i) => x - t[i]); out.push({ 帧数: d.length, 最长一帧毫秒: Math.round(Math.max(...d)) }); await new Promise((r) => setTimeout(r, 200)); } return out`); log('★ 真的放一遍（展开、收起）：' + JSON.stringify(fps));
   // 鼠标真的点一下，也有动画
-  await run(`window.SAW = 0; const ob = setInterval(() => { window.SAW = Math.max(window.SAW, PLAY().length); }, 10); setTimeout(() => clearInterval(ob), 2500); return 1`); await mark(0); check('11. 用鼠标点：有动画，也真的展开了', (await run(`return SAW`)) > 5 && (await marks())[0] === true, await run(`return SAW`));
+  await run(`window.SAW = 0; document.addEventListener('click', () => { const t0 = performance.now(), f = () => { window.SAW = Math.max(window.SAW, PLAY().length); if (performance.now() - t0 < 400) requestAnimationFrame(f); }; requestAnimationFrame(f); }, { capture: true, once: true }); return 1`); await mark(0); await sleep(700); check('11. 用鼠标点：有动画，也真的展开了', (await run(`return SAW`)) > 5 && (await marks())[0] === true, await run(`return SAW`));
+  await open(Array.from({ length: 9 }, (_, i) => '上面' + (i + 1)).join('\n\n') + `\n\n${O}\n答案1\n\n答案2\n\n答案3\n${C}\n\n` + Array.from({ length: 30 }, (_, i) => '下面' + (i + 1)).join('\n\n')); await sleep(800); const dy = await run(`const b = CM().scrollDOM.getBoundingClientRect(), r = CM().contentDOM.querySelector('.onl-fold').getBoundingClientRect(); return b.bottom - r.bottom`); await run(`CM().scrollDOM.scrollTop += ${'$'}{15 - dy}; return 1`); await sleep(300);
+  const roll = await run(`CLICK(0); const t0 = performance.now(), out = []; await new Promise((r) => { const f = () => { out.push(Math.round(CM().scrollDOM.scrollTop)); if (performance.now() - t0 < 900) requestAnimationFrame(f); else r(); }; f(); }); const e = [...CM().contentDOM.querySelectorAll('.cm-line')].find((x) => x.textContent === '答案3').getBoundingClientRect(); return { 滚动经过: [...new Set(out)], 整个答案看得见: e.bottom <= CM().scrollDOM.getBoundingClientRect().bottom }`); check('13. 在屏幕底下展开：平滑滚上去，不是一下跳过去', roll.整个答案看得见 && roll.滚动经过.length > 5, roll); await open(M); await run(`CLICK(0); return 1`);
   await sleep(500); await motion('reduce'); await run(`CLICK(0); window.R = PLAY().length; return 1`); check('12. 系统开着"减弱动态效果"：没有动画，照样收起', (await run(`return R`)) === 0 && (await marks())[0] === false, await run(`return R`)); await motion('');
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;

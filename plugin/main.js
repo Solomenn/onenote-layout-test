@@ -14269,12 +14269,31 @@ function foldWidth(els) {
   if (!r.length || r.some((x) => Math.abs(x.bottom - r[0].bottom) > 4)) return 0;
   return Math.max(...r.map((x) => x.right)) - Math.min(...r.map((x) => x.left));
 }
+// 展开以后，答案的开头在屏幕底下看不到 → 页面往上滚：能看到整个答案就停；答案太长 → 滚到小符号在最上面为止
+//   r：展开的折叠从哪到哪；smooth：true → 平滑地滚，false（系统开着"减弱动态效果"）→ 直接到位
+//   答案开头本来就看得见 → 不滚
+function foldReveal(view, r, smooth) {
+  if (view.measure) view.measure();
+  const room = view.scrollDOM.getBoundingClientRect(), doc = view.state.doc, line = view.defaultLineHeight, start = doc.lineAt(r.from);
+  if (view.scrollDOM.scrollHeight <= view.scrollDOM.clientHeight) return;
+  let top = null, low = null, end = null;
+  for (const el of view.contentDOM.children) {
+    const p = view.posAtDOM(el), b = el.getBoundingClientRect();
+    if (p <= r.from) { top = b.top; if (r.to <= start.to) low = b.bottom; } // 只折了一行里的字 → 答案就在这一行
+    else if (low == null) low = b.bottom;                                    // 好几行 → 答案的第一行
+    if (p > r.to) { end = b.top; break; }
+  }
+  if (top == null || low == null || low <= room.bottom) return;
+  if (end == null) end = view.documentTop + view.lineBlockAt(r.to).bottom;
+  view._onlMovedAt = Date.now() + 1; // 告诉 watchMdPos：这次是有意滚的，不要滚回去
+  view.scrollDOM.scrollBy({ top: Math.max(0, Math.min(end - room.bottom + line, top - room.top - line)), behavior: smooth ? 'smooth' : 'auto' });
+}
 // 在 view 里做 run（真正展开、收起、折叠、取消折叠的那一下），并把变化前后的样子用动画连起来
 //   f：变之前那段字从哪到哪 { from, to }；closing：true → 那段字要藏起来，false → 要露出来
 //   run() 返回变之后的位置 { from, to }
 function foldMotion(view, f, closing, run) {
   const win = view.dom.ownerDocument.defaultView;
-  if (foldStill(win) || !view.dom.isConnected) { run(); return; }
+  if (foldStill(win) || !view.dom.isConnected) { const r = run(); if (!closing && view.dom.isConnected) foldReveal(view, r, false); return; }
   foldPlayStop(view);
   const box = view.scrollDOM.getBoundingClientRect(), many = view.state.doc.sliceString(f.from, f.to).includes('\n');
   // r 这段字所在的几行，在屏幕上从哪到哪：量真的画出来的行（编辑器自己估的行高，刚展开时还没更新）
@@ -14314,15 +14333,7 @@ function foldMotion(view, f, closing, run) {
     const move = [{ transform: `translateY(${shift}px)` }, { transform: 'none' }];
     for (const { el, r } of [...lines, ...bars]) if (r.top >= fresh.bottom - 2) foldPlay(view, el, move);
   }
-  // 露出来的答案开头在屏幕底下看不到 → 页面平滑往上滚：能看到整个答案就停；答案太长 → 滚到小符号在最上面为止
-  if (!closing) {
-    const room = view.scrollDOM.getBoundingClientRect(), line = parseFloat(win.getComputedStyle(view.contentDOM).lineHeight) || 24;
-    const first = many ? lines.find((x) => x.r.top >= old.bottom - 2) : null, low = first ? first.r.bottom : fresh.top + 2 * line;
-    if (view.scrollDOM.scrollHeight > view.scrollDOM.clientHeight && low > room.bottom) {
-      view._onlMovedAt = Date.now() + 1; // 告诉 watchMdPos：这次是有意滚的，不要滚回去
-      view.scrollDOM.scrollBy({ top: Math.max(0, Math.min(fresh.bottom - room.bottom + line, fresh.top - room.top - line)), behavior: 'smooth' });
-    }
-  }
+  if (!closing) foldReveal(view, now, true);
   if (!many) { const text = inText(now); foldPlayInline(view, mark, text, closing ? width : foldWidth(text), !closing, ghost); return; }
   if (closing) {
     const h = ghost._onlAt.height - Math.max(0, fresh.top - ghost._onlAt.top);

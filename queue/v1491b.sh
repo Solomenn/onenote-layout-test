@@ -1,6 +1,6 @@
 #!/bin/bash
 OUT="$1"; C="$(dirname "$0")/../ci-mac"
-for t in fold fold_anim; do
+for t in fold_anim fold; do
   mkdir -p "$OUT/$t"
   bash "$C/${t}_test.sh" "$OUT/$t" > "$OUT/$t/输出.log" 2>&1
   echo "$t 退出码 $?"
