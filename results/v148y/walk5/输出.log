@@ -1,0 +1,22 @@
+
+[notice] A new release of pip is available: 26.3 -> 26.3.1
+[notice] To update, run: /Users/runner/work/_temp/cdp-fold/py/bin/python3.15 -m pip install --upgrade pip
+Obsidian 1.16.2，插件 1.48.1
+★ 9 长折叠展开后滚到中间：{"看得见箭头":true}
+Traceback (most recent call last):
+  File "/Users/runner/work/_temp/cdp-fold/hid.py", line 25, in <module>
+    x, y = float(a.pop(0)), float(a.pop(0))
+           ~~~~~^^^^^^^^^^
+ValueError: could not convert string to float: '出'
+走不下去 乙：Command failed: /Users/runner/work/_temp/cdp-fold/py/bin/python3 /Users/runner/work/_temp/cdp-fold/hid.py click 出 错 ： T y p e E r r o r :   C a n n o t   r e a d   p r o p e r t i e s   o f   n u l l   ( r e a d i n g   ' l e f t ' ) 
+         a t   < a n o n y m o u s > : 1 : 1 6 5 
+         a t   < a n o n y m o u s > : 1 : 2 0 3
+Traceback (most recent call last):
+  File "/Users/runner/work/_temp/cdp-fold/hid.py", line 25, in <module>
+    x, y = float(a.pop(0)), float(a.pop(0))
+           ~~~~~^^^^^^^^^^
+ValueError: could not convert string to float: '出'
+
+对  没有报错：[]
+
+1/1 项对
