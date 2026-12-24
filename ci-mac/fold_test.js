@@ -57,6 +57,12 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   await run(`const i = ED().getValue().indexOf('ANSWERCODE'); ED().setCursor(ED().offsetToPos(i)); return 1`); await sleep(400); k = await marks(); check('6. 光标被放进收着的折叠里：自己展开', k.join() === 'false,true', k); await mark(1);
   // 列表里的一项；代码块、表格里的一部分 → 整块
   await cmd('- 乙 ANSWERLIST', '- 乙 ANSWERLIST'); t = await shown(); check('7. 折叠列表里的一项：上下两项还在', !t.includes('ANSWERLIST') && t.includes('甲') && t.includes('丙'), (await val()).split('\n').slice(-12)); shot('7-全部收着');
+  // 退格
+  await run(`electron.remote.getCurrentWindow().focus(); return 1`); await sleep(700);
+  await run(`const i = ED().getValue().indexOf('${C}后面') + ${C.length}; CM().dispatch({ selection: { anchor: i } }); CM().focus(); return 1`); hid('key', 'back', '-'); await sleep(400); k = await marks(); v = await val();
+  check('11. 光标紧挨着小符号按退格：展开，不删看不见的字', v.includes('藏起来') && k[0] === true, k);
+  hid('key', 'back', '-'); await sleep(400); v = await val(); check('12. 展开以后再按退格：取消折叠，字都在', v.includes('前面藏起来后面'), v.split('\n')[2]);
+  await cmd('藏起来', '藏起来');
   // 阅读模式
   const read = () => run(`return [...L.view.containerEl.querySelectorAll('.markdown-preview-sizer > div')].map((x) => x.innerText).join('\\n')`);
   await run(`await new Promise((r) => setTimeout(r, 2500)); const s = L.getViewState(); s.state.mode = 'preview'; await L.setViewState(s); return 1`); await sleep(2000); t = await read(); shot('8-阅读模式');
@@ -75,12 +81,9 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   await sleep(1500); await run(`ELBACK(); return 1`);
   check('10. 导出为 PDF：存好了（里面的字由 fold_test.sh 接着查）', fs.existsSync(pdf), pdf);
   check('10b. 导出 PDF 以后，笔记原文没被改', (await run(`return app.vault.cachedRead(L.view.file)`)).includes('ANSWERCODE'), 1);
-  // 回到编辑模式：退格、取消折叠、撤销
+  // 回到编辑模式：取消折叠、撤销
   await run(`const s = L.getViewState(); s.state.mode = 'source'; await L.setViewState(s); return 1`); await sleep(1200);
-  await run(`electron.remote.getCurrentWindow().focus(); return 1`); await sleep(700);
-  await run(`const i = ED().getValue().indexOf('${C}后面') + ${C.length}; CM().dispatch({ selection: { anchor: i } }); CM().focus(); return 1`); hid('key', 'back', '-'); await sleep(400); k = await marks(); v = await val();
-  check('11. 光标紧挨着小符号按退格：展开，不删看不见的字', v.includes('藏起来') && k[0] === true, k);
-  hid('key', 'back', '-'); await sleep(400); v = await val(); check('12. 展开以后再按退格：取消折叠，字都在', v.includes('前面藏起来后面'), v.split('\n')[2]);
+  await cmd('藏起来', '藏起来');
   await run(`SEL('### 答案标题', '### 答案标题'); return 1`); await sleep(300); await run(`app.commands.executeCommandById('onenote-layout:fold-selection'); return 1`); await sleep(400);
   await run(`SEL('- 乙 ANSWERLIST', '- 乙 ANSWERLIST'); app.commands.executeCommandById('onenote-layout:fold-selection'); return 1`); await sleep(400);
   v = await val(); check('13. 全部取消折叠：原文和折叠之前一字不差（除了刚打的 ZZ）', v === SRC.replace('ANSWERONE', 'ANSWERONEZZ'), v === SRC.replace('ANSWERONE', 'ANSWERONEZZ') ? 1 : v);
