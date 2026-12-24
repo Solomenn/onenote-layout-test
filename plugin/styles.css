@@ -1907,5 +1907,8 @@ pre:hover .copy-code-button,
 .onl-fold { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; height: 1.1em; padding: 0 3px; border-radius: 4px; color: var(--text-normal); opacity: .28; cursor: pointer; }
 .onl-fold svg { width: 1em; height: 1em; stroke-width: 1.8; }
 .onl-fold:hover { opacity: .7; background: rgba(128, 128, 128, .15); }
+/* 展开着的：好几行的左边一条浅浅的竖线，一行里的字下面一条浅浅的点线 */
+.onl-fold-bar { background: rgba(128, 128, 128, .28); border-radius: 1px; }
+.onl-fold-in { border-bottom: 1px dotted rgba(128, 128, 128, .7); }
 /* 阅读模式里整个在折叠里的那一块 */
 .onl-fold-hidden { display: none; }

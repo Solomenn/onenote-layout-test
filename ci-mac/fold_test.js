@@ -90,6 +90,41 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   await cmd('x = 1', 'x = 1'); v = await val(); check('14. 只选了代码块里的一行：整个代码块一起折', v.includes(O + '\n```python') && v.includes('```\n' + C), 1);
   await cmd('| 1 | ANSWERCELL |', 'LASTLINE'); v = await val(); check('15. 从表格中间选到下面一段：整个表格一起折', v.includes(O + '\n| a | b |') && v.endsWith('LASTLINE\n' + C), 1);
   await run(`ED().undo(); return 1`); await sleep(300); v = await val(); check('16. 撤销：回到折叠之前', !v.includes(O + '\n| a'), 1);
+  // 下面几条来自操作逻辑检查：引用框、在符号上右键、表格格子、再折更大一段、目录、展开的边界
+  const open = async (text) => { await run(`const p = '笔记本/面经/算法/折叠二.md'; let f = app.vault.getAbstractFileByPath(p); if (f) await app.vault.delete(f); f = await app.vault.create(p, ${JSON.stringify(text)}); await L.openFile(f, { state: { mode: 'source' } }); return 1`); await sleep(1800); };
+  const at = (e) => run(`const e = ${e}; if (!e) return null; const r = e.getBoundingClientRect(), b = electron.remote.getCurrentWindow().getContentBounds(); return [b.x + r.left + r.width / 2, b.y + r.top + r.height / 2]`);
+  const items = () => run(`return [...document.querySelectorAll('.menu .menu-item-title')].map((x) => x.textContent).filter((x) => /^(折叠|取消折叠)$/.test(x))`);
+  const away = async () => { await run(`ED().setCursor({ line: 0, ch: 0 }); return 1`); await sleep(900); };
+  await run(`electron.remote.getCurrentWindow().focus(); app.workspace.rightSplit.expand(); if (!P.outlineWinHost('md')) await P.openOutlineSide('md'); return 1`); await sleep(1000);
+  // 引用框
+  const Q = '开头\n\n> [!note] 提示\n> 框里第一行\n> 框里答案**粗**\n> 框里第三行\n\n末尾';
+  await open(Q); await cmd('框里答案**粗**', '框里答案**粗**'); await away();
+  const box = () => run(`const e = CM().contentDOM.querySelector('.cm-callout'); return e && { 字: e.innerText, 符号: e.querySelectorAll('.onl-fold').length, 看得见: getComputedStyle(e.querySelector('.markdown-rendered')).visibility }`);
+  m = await box(); check('17. 引用框里折叠：光标离开以后也看不见，有小符号', m && !/答案/.test(m.字) && /第一行/.test(m.字) && /第三行/.test(m.字) && m.符号 === 1 && m.看得见 === 'visible', m); shot('17-引用框');
+  hid('click', ...await at(`CM().contentDOM.querySelector('.cm-callout .onl-fold')`)); await sleep(900); m = await box(); check('17b. 点引用框里的小符号：展开', /框里答案粗/.test(m.字) && m.符号 === 1, m); shot('17b-引用框展开');
+  hid('click', ...await at(`CM().contentDOM.querySelector('.cm-callout .onl-fold')`)); await sleep(900); m = await box(); check('17c. 再点：收起', !/答案/.test(m.字), m);
+  await open(Q); await cmd('> 框里第一行', '框里答案**粗**'); v = await val(); await away(); m = await box(); check('17d. 引用框里从行首选两行：引用框没断开，第三行还在框里', v.includes(`> ${O}框里第一行\n> 框里答案**粗**${C}\n> 框里第三行`) && !/答案|第一行/.test(m.字) && /第三行/.test(m.字), v);
+  await open(Q); await cmd('> [!note]', '框里第三行'); v = await val(); check('17e. 选中整个引用框：整个折起来', v === '开头\n\n' + O + '\n> [!note] 提示\n> 框里第一行\n> 框里答案**粗**\n> 框里第三行\n' + C + '\n\n末尾' && (await marks()).join() === 'false', v);
+  // 在符号上右键
+  const T = `题一\n\n${O}\n### 小标题一\n\n答案一\n${C}\n\n中间\n\n${O}\n答案二\n${C}\n\n末尾`;
+  await open(T); await away(); hid('right', ...await at(`CM().contentDOM.querySelectorAll('.onl-fold')[1]`)); await sleep(900); m = await items(); shot('18-在符号上右键');
+  hid('click', ...await at(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '取消折叠')`)); await sleep(600); v = await val();
+  check('18. 在第二个"···"上右键：只有"取消折叠"，点了只取消第二个', m.join() === '取消折叠' && v === T.replace(`${O}\n答案二\n${C}`, '答案二'), { m, v });
+  // 目录
+  const toc = () => run(`return [...document.querySelectorAll('.fo-item')].filter((x) => x.getBoundingClientRect().width).map((x) => x.textContent.trim())`);
+  await open('## 甲\n\n' + O + '\n### 甲的答案\n\n字\n' + C + '\n\n## 乙\n\n字'); await sleep(800); let t1 = await toc(); await mark(0); await sleep(500); let t2 = await toc(); shot('19-展开-竖线'); m = await run(`const e = CM().scrollDOM.querySelector('.onl-fold-bar'); if (!e) return null; const r = e.getBoundingClientRect(), y = (t) => [...CM().contentDOM.querySelectorAll('.cm-line')].filter((x) => x.textContent.includes(t)).map((x) => x.getBoundingClientRect()); return { 上: Math.round(r.top - y('甲的答案')[0].top), 下: Math.round(r.bottom - y('字')[0].bottom), 在字左边: r.right < y('字')[0].left + 1 }`);
+  await mark(0); await sleep(500); let t3 = await toc();
+  check('19. 收着的折叠里的标题目录里不列，展开就列，再收起又不列', t1.join() === '甲,乙' && t2.join() === '甲,甲的答案,乙' && t3.join() === '甲,乙', [t1, t2, t3]);
+  check('20. 展开以后左边有一条竖线，从第一行到最后一行', m && Math.abs(m.上) <= 12 && Math.abs(m.下) <= 3 && m.在字左边, m);
+  // 再折更大一段
+  await open(`前面一段\n\n${O}\n答案一\n${C}\n\n后面一段\n\n末尾`); await run(`SEL('前面一段', '后面一段'); return 1`); await sleep(300);
+  hid('right', ...await run(`const c = CM().coordsAtPos(CM().state.selection.main.from + 1), b = electron.remote.getCurrentWindow().getContentBounds(); return [b.x + c.left, b.y + (c.top + c.bottom) / 2]`)); await sleep(900); m = await items();
+  hid('click', ...await at(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '折叠')`)); await sleep(600); v = await val();
+  check('21. 选中的一段里已经有折叠：有"折叠"也有"取消折叠"，点"折叠"合成一个', m.join() === '折叠,取消折叠' && v === `${O}\n前面一段\n\n答案一\n\n后面一段\n${C}\n\n末尾` && (await marks()).join() === 'false', { m, v });
+  // 表格格子
+  await open('开头\n\n| 题 | 答 |\n|---|---|\n| 一 | cellword |\n\n末尾'); const cell = `[...CM().contentDOM.querySelectorAll('.table-cell-wrapper')].reverse().find((x) => x.getBoundingClientRect().width && (x.textContent.includes('cellword') || x.querySelector('.onl-fold')))`;
+  hid('dbl', ...await at(cell)); await sleep(800); hid('right', ...await at(cell)); await sleep(900); hid('click', ...await at(`[...document.querySelectorAll('.menu .menu-item')].find((x) => x.textContent.trim() === '折叠')`)); await sleep(900); v = await val();
+  check('22. 折叠整个表格格子：不多出换行', v.includes(`${O}cellword${C}`) && !v.includes('<br>'), v); shot('22-表格格子');
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);
