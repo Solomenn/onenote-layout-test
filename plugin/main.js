@@ -60,7 +60,7 @@ const STICKY_COLORS = [
 const STICKY_SIZE = { width: 304, height: 311 };
 // 便笺列表那个小窗口多大：照真的 Windows 便笺的列表（320×611）
 const STICKY_LIST_SIZE = { width: 320, height: 611 };
-// 还没起名字的便笺：文件名是"未命名"或"未命名 2"这种（newStickyNote 新建的）→ 便笺里不显示标题
+// 还没起名字的便笺：文件名是"未命名"或"未命名 2"这种（newStickyNote 新建的）→ 关掉时用第一行字起名（stickyClosed）
 const STICKY_UNNAMED = /^未命名( \d+)?$/;
 
 const DEFAULT_SETTINGS = {
@@ -117,7 +117,6 @@ const DEFAULT_SETTINGS = {
   stickyColors: {},    // 桌面小窗口卡片的颜色：笔记路径 → STICKY_COLORS 里的序号；没记的是 0（黄色）
   stickyNotes: {},     // 便笺列表里列哪些笔记：笔记路径 → true；一篇笔记开成过桌面便笺就记进来，笔记删了就去掉
   stickyNew: {},       // 点便笺的 + 新建、还没关过的便笺：笔记路径 → true；关掉时还是空的 → 删掉（见 stickyClosed），写了字 → 用第一行字起名
-  stickyAuto: {},      // 用第一行字自动起的名字：笔记路径 → 起的名字；名字还是它 → 便笺和便笺列表里不显示标题（第一行就是这几个字，不写两遍）；你自己改了名 → 显示
   stickyTops: {},      // 桌面小窗口卡片要不要一直置顶（alwaysOnTop）：笔记路径 → false 表示这篇不置顶；没记的默认置顶
   stickyDock: {},      // 停靠在屏幕上方的便笺：笔记路径 → { state: 'tab' 收着 / 'open' 拉下来, pin: 钉住不自己收, full: [展开时的宽, 高], undock: [停靠前的 x, y, 宽, 高] }；没记的没停靠
   frameTries: 0,       // 为了隐藏系统标题栏已经自动重启过几次（applyFrameStyle 改）：标题栏消失后清零
@@ -304,7 +303,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('file-open', () => this.updateStickyBars()));
     // 笔记改名、搬走 → 便笺的颜色、大小、置顶、停靠跟着新路径走；停靠着的便笺口上的名字也马上换
     this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew, this.settings.stickyAuto]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
         if (map[oldPath] === undefined) continue;
         map[file.path] = map[oldPath];
         delete map[oldPath];
@@ -315,7 +314,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 笔记删了 → 忘掉它的便笺颜色、大小、置顶、停靠、右栏的标记；显示这篇笔记的便笺（它只有这一个标签页）一起关掉
     // 这时 leaf 上的文件可能已经清空，所以看窗口 body 上 updateStickyBars 记下的路径
     this.registerEvent(this.app.vault.on('delete', (file) => {
-      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew, this.settings.stickyAuto]) {
+      for (const map of [this.settings.stickyColors, this.settings.stickySizes, this.settings.stickyTops, this.settings.stickyDock, this.settings.pageMark, this.settings.stickyNotes, this.settings.stickyNew]) {
         if (map[file.path] !== undefined) { delete map[file.path]; this.save(); }
       }
       (this._barWins || new Set()).forEach((win) => {
@@ -1143,13 +1142,9 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (!first) return;
       const dir = file.parent.path === '/' ? '' : file.parent.path + '/';
       const name = this.freeName(file.parent.path, first.slice(0, 30).trim(), '.md');
-      this.settings.stickyAuto[path] = name;
       await this.app.fileManager.renameFile(file, normalizePath(`${dir}${name}.md`));
     }, 800);
   }
-
-  // file 这篇笔记在便笺里要不要不显示标题：名字还是"未命名"，或者名字是用第一行字自动起的 → true
-  stickyUntitled(file) { return STICKY_UNNAMED.test(file.basename) || this.settings.stickyAuto[file.path] === file.basename; }
 
   // 笔记的原文 → 便笺列表里看的字：去掉最前面的属性（--- 夹着的几行）和 #、**、~~、<u>、[[ ]] 这些符号；图片去掉；"- "换成"• "
   stickyPlain(text) {
@@ -1469,7 +1464,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 便笺菜单里点了"重命名"：row 这一行的字换成输入框，里面是笔记现在的名字，全选着，直接打字就是换名字（和在访达里改名一样）
   //   按回车、点菜单外面、点别的窗口 → 改名，菜单收回；按 Esc → 不改，菜单收回
   //   名字是空的、没变 → 不改；同一个文件夹里已经有这个名字 → 不改，提示一句，输入框留着让你接着改
-  //   改完：右栏、便笺列表、别的笔记里指向它的链接跟着变（fileManager.renameFile），便笺最上面显示新名字
+  //   改完：右栏、便笺列表、别的笔记里指向它的链接跟着变（fileManager.renameFile）；便笺里不显示名字，还是只有正文
   renameInSticky(win, path, row, mask, close) {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile) || row.querySelector('input')) return;
@@ -1492,7 +1487,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       done = true;
       // 自己起了名字 → 不再当作没起名的新便笺：空着关掉也不删，关掉时也不用第一行字起名
       delete this.settings.stickyNew[file.path];
-      delete this.settings.stickyAuto[file.path];
       this.save();
       this.app.fileManager.renameFile(file, normalizePath((file.parent.path === '/' ? '' : file.parent.path + '/') + full));
       return true;
@@ -1544,9 +1538,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       win.onlStickyPath = path;
       this.hookStickyKeys(leaves[0].view);
       if (path && !this.settings.stickyNotes[path]) { this.settings.stickyNotes[path] = true; this.save(); }
-      // 还没起名字的便笺不显示标题：真的 Windows 便笺没有标题
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (file && this.stickyUntitled(file)) body.dataset.onlUnnamed = '1'; else delete body.dataset.onlUnnamed;
       this.paintStickyActive(win, win.document.hasFocus());
       if (win.onlPaintFormat) win.onlPaintFormat();
       this.applyDock(win, path);
@@ -7693,9 +7684,8 @@ class StickyListView extends ItemView {
     const items = [];
     for (const file of p.stickyFiles()) {
       const body = p.stickyPlain(await this.app.vault.cachedRead(file));
-      const title = p.stickyUntitled(file) ? '' : file.basename;
-      if (q && !(title + '\n' + body).toLowerCase().includes(q)) continue;
-      items.push({ file, title, body });
+      if (q && !body.toLowerCase().includes(q)) continue;
+      items.push({ file, body });
     }
     if (turn !== this.turn) return;
     const at = this.cards.scrollTop;
@@ -7707,7 +7697,7 @@ class StickyListView extends ItemView {
       for (let j = low.indexOf(q); j >= 0; j = low.indexOf(q, i)) { el.appendText(text.slice(i, j)); el.createEl('mark', { text: text.slice(j, j + q.length) }); i = j + q.length; }
       el.appendText(text.slice(i));
     };
-    for (const { file, title, body } of items) {
+    for (const { file, body } of items) {
       const c = STICKY_COLORS[p.settings.stickyColors[file.path] || 0];
       const card = this.cards.createDiv('onl-slist-card');
       card.style.setProperty('--onl-paper', c.paper); card.style.setProperty('--onl-ink', c.ink);
@@ -7717,11 +7707,10 @@ class StickyListView extends ItemView {
       card.createDiv({ cls: 'onl-slist-time', text: t.isSame(moment(), 'day') ? t.format('HH:mm') : t.isSame(moment(), 'year') ? t.format('M月D日') : t.format('YYYY年M月D日') });
       const more = card.createDiv('onl-slist-more'); setIcon(more, 'more-horizontal');
       const text = card.createDiv('onl-slist-text');
-      if (title) fill(text.createDiv('onl-slist-name'), title);
       // 搜到的字在第 5 行以后 → 从有它的那一行开始显示，看得见涂黄的字
       const rows = body.split('\n'), hit = q ? rows.findIndex((t) => t.toLowerCase().includes(q)) : -1;
       if (body) fill(text.createDiv(), rows.slice(hit >= 4 ? hit : 0).slice(0, 5).join('\n'));
-      else if (!title) text.createDiv({ cls: 'onl-slist-none', text: '记笔记...' });
+      else text.createDiv({ cls: 'onl-slist-none', text: '记笔记...' });
       const menu = (e) => { e.preventDefault(); e.stopPropagation(); this.cardMenu(file, more); };
       more.onclick = menu; card.oncontextmenu = menu;
       card.ondblclick = () => this.openCard(file);

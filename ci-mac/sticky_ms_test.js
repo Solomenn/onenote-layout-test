@@ -86,10 +86,10 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   m = await run(`return { 色: P.settings.stickyColors['${A}'], 纸: W('${A}').document.body.style.getPropertyValue('--onl-paper'), 菜单: !!W('${A}').document.querySelector('.onl-sticky-menu') }`);
   check('9. 点绿色：换成绿色，停 0.33 秒后菜单收回', m.色 === 1 && m.纸 === '#E4F9E0' && !m.菜单 && i9 > 0 && r9[i9][0] - r9[i8][0] >= 280 && r9[i9][0] - r9[i8][0] <= 420, { ...m, 换色到开始收的毫秒: i9 > 0 ? r9[i9][0] - r9[i8][0] : null }); shot('9-绿色');
   // ⋯ 里重命名：回车改；Esc 不改；重名不改、输入框留着；点菜单外面改
-  const names = () => run(`const w = [...P._barWins].find((w) => w !== window && !w.closed && w.document.body.hasClass('onl-sticky')); return { 路径: P.stickyPath(w), 标题: w.document.querySelector('.inline-title').textContent, 菜单: !!w.document.querySelector('.onl-sticky-menu'), 输入框: (w.document.querySelector('.onl-sticky-name') || {}).value, 色: P.settings.stickyColors[P.stickyPath(w)] }`);
+  const names = () => run(`const w = [...P._barWins].find((w) => w !== window && !w.closed && w.document.body.hasClass('onl-sticky')); return { 路径: P.stickyPath(w), 标题: w.getComputedStyle(w.document.querySelector('.inline-title')).display, 菜单: !!w.document.querySelector('.onl-sticky-menu'), 输入框: (w.document.querySelector('.onl-sticky-name') || {}).value, 色: P.settings.stickyColors[P.stickyPath(w)] }`);
   const ren = async (path, name, end) => { await click(path, '.onl-sticky-btn.is-more'); await sleep(500); await click(path, '.is-rename'); await sleep(300); if (name === '新名字') shot('9b-重命名'); hid('type', name, ...end); await sleep(1200); return names(); };
   m = await ren(A, '新名字', ['key', 'enter', '-']); const A2 = DIR + '新名字.md';
-  check('9b. ⋯ 重命名，打字、回车：文件名、便笺标题都变，颜色还在，菜单收回', m.路径 === A2 && m.标题 === '新名字' && !m.菜单 && m.色 === 1, m);
+  check('9b. ⋯ 重命名，打字、回车：文件名变了，便笺里还是只有正文、没有标题，颜色还在，菜单收回', m.路径 === A2 && m.标题 === 'none' && !m.菜单 && m.色 === 1, m);
   m = await ren(A2, '不要了', ['key', 'esc', '-']); check('9c. 按 Esc 不改', m.路径 === A2 && !m.菜单, m);
   m = await ren(A2, '算法面经题目', ['key', 'enter', '-']); check('9d. 重名：不改，输入框留着', m.路径 === A2 && m.菜单 && m.输入框 === '算法面经题目', m); shot('9d-重名');
   hid('key', 'a', 'cmd', 'type', 'ACM输入输出'); const out9 = (await run(`const b = W('${A2}').electronWindow.getBounds(); return [b.x + 150, b.y + b.height - 5]`)); hid('click', ...out9); await sleep(1200); m = await names();
@@ -127,7 +127,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   // 便笺列表
   await click(A, '.cm-content'); await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await click(A, '.onl-sticky-item', 0); await sleep(2500);
   m = await run(`const w = LIST(); if (!w) return null; const b = w.electronWindow.getBounds(); return { 大小: [b.width, b.height], 位置: [b.x, b.y], 卡片: [...w.document.querySelectorAll('.onl-slist-card')].map((c) => [c.querySelector('.onl-slist-text').innerText.slice(0, 20), c.classList.contains('is-open'), c.offsetHeight]) }`);
-  check('18. 便笺列表 320×611，列着两张，最近改过的在前，名字是第一行自动起的不写两遍，开着的有折角', m && m.卡片[0][0].trim() === '周末 买菜' && m.大小[0] === 320 && m.卡片.length === 2 && m.卡片[0][0].startsWith('周末') && !m.卡片[0][1] && m.卡片[1][1], m); shot('18-列表');
+  check('18. 便笺列表 320×611，列着两张，最近改过的在前，只显示正文，开着的有折角', m && m.卡片[0][0].trim() === '周末 买菜' && m.大小[0] === 320 && m.卡片.length === 2 && m.卡片[0][0].startsWith('周末') && !m.卡片[0][1] && m.卡片[1][1], m); shot('18-列表');
   await click('列表', '.onl-slist-card', 0, 'dbl'); await sleep(2500);
   h = await run(`return HERE().map((x) => x.path)`); check('19. 双击卡片打开那张便笺', h.includes(DIR + '周末 买菜.md'), h);
   await click('列表', '.onl-slist-search input'); await click('列表', '.onl-slist-search input'); hid('type', 'map('); await sleep(700);

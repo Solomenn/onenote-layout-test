@@ -306,15 +306,11 @@ body.onl-sticky.is-popout-window {
   --text-normal: var(--onl-ink);
   --text-muted: var(--onl-ink);
   --text-faint: var(--onl-ink);
-  --inline-title-color: var(--onl-ink);
   /* 照 Windows 便笺（175% 缩放下量的屏幕像素 ÷ 1.75）：
-     字：便笺正文一个汉字高 24 → 字号 25 → 14.3；行和行之间 31 → 行高 1.25；标题和正文一样大，只是加粗，标题下面紧跟正文
+     字：便笺正文一个汉字高 24 → 字号 25 → 14.3；行和行之间 31 → 行高 1.25；不显示标题，只有正文
      边距：字到纸的左边、右边各 22 → 12.6；第一行字的顶到窗口顶 77 → 44（上栏 32 + 留白 9.1 + 行里字上方的空隙） */
   --line-height-normal: 1.25;
   --file-margins: calc(9.1 * var(--onl-d, 1px)) calc(12.6 * var(--onl-d, 1px));
-  --inline-title-line-height: 1.25;
-  --inline-title-weight: 700;
-  --inline-title-margin-bottom: 0;
   background: var(--onl-paper);
 }
 /* 字号写在笔记窗口这一层：Obsidian 把你设置里的字号直接写在 body 上，写在 body 上的会被它盖掉 */
@@ -322,11 +318,9 @@ body.onl-sticky.is-popout-window .workspace-leaf-content,
 body.onl-sticky.is-popout-window .workspace-leaf-content .markdown-source-view,
 body.onl-sticky.is-popout-window .workspace-leaf-content .markdown-preview-view {
   --font-text-size: calc(14.3 * var(--onl-d, 1px));
-  --inline-title-size: calc(14.3 * var(--onl-d, 1px));
   --checkbox-size: calc(14.3 * var(--onl-d, 1px));
   font-size: calc(14.3 * var(--onl-d, 1px));
 }
-body.onl-sticky.is-popout-window .inline-title { margin-bottom: 0; }
 /* 便笺里的代码块：左右不再另外缩进，代码和普通的字对齐，离纸的左右两边都是上面 --file-margins 的 12.6
  *   照真的 Windows 便笺（Windows 测试机上量的：字离写字区左边 12 像素，100% 缩放）；真便笺没有代码块，代码就当普通的字排
  *   不改：代码块自己左右各再缩进 16 左右，便笺本来就窄，两边空得太多 */
@@ -429,8 +423,8 @@ body[data-onl-menu="1"] .onl-sticky-fmt { opacity: .5; pointer-events: none; bac
 /* 滚动时右边的细线：2 像素宽，离右边 2 */
 body.onl-sticky.is-popout-window .onl-sticky-thumb.is-on { display: block; position: fixed; right: calc(2 * var(--onl-d, 1px)); z-index: 30; width: calc(2 * var(--onl-d, 1px)); background: #7A7A7A; pointer-events: none; }
 
-/* 还没起名字的便笺（文件名是"未命名"）不显示标题；空的、又是当前窗口 → 写字的地方淡淡写着"记笔记..." */
-body.onl-sticky.is-popout-window[data-onl-unnamed="1"] .inline-title { display: none; }
+/* 便笺里只有正文，不显示标题（笔记的名字），不管起没起过名字：真的 Windows 便笺没有标题；空的、又是当前窗口 → 写字的地方淡淡写着"记笔记..." */
+body.onl-sticky.is-popout-window .inline-title { display: none; }
 body.onl-sticky.is-popout-window[data-onl-empty="1"][data-onl-active="1"] .cm-content > .cm-line:only-child::before { content: '记笔记...'; position: absolute; pointer-events: none; opacity: .7; }
 
 /* ---- 菜单：盖在便笺最上面，白底，下沿一条往下淡掉的阴影；菜单开着时便笺的字从 #333 变成 #7A7A7A（量的），纸色不变 ---- */
@@ -498,7 +492,6 @@ body[data-onl-list="1"] .workspace-leaf-content > .view-content.onl-slist { heig
 .onl-slist-card:hover .onl-slist-more { display: flex; }
 .onl-slist-card:hover .onl-slist-time { display: none; }
 .onl-slist-text { font-size: 14px; line-height: 19px; max-height: 95px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
-.onl-slist-name { font-weight: 700; }
 .onl-slist-none { opacity: .7; }
 .onl-slist-text mark { background: #FFFF00; color: #333; padding: 0; }
 /* 正开着的便笺：右下角 14×14 的折角 */
