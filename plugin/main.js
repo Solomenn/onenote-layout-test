@@ -2346,7 +2346,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       try { me.y0 = lineTop(); } catch (err) { return; }
       const tick = () => {
         if (pin !== me || Date.now() - t0 > 1500 || view.editor.cm !== cm) return;
-        if ((view._onlJumpAt || 0) > t0 || (me.stopAt || 0)) return;
+        if ((view._onlJumpAt || 0) > t0 || (cm._onlMovedAt || 0) > t0 || (me.stopAt || 0)) return;
         // 点的是链接，这个窗口已经换成别的笔记（或者正文内容变了）→ 刚才那个位置对新内容没有意义，不再盯
         // 例：在长笔记末尾点 [[长乙]] → 长乙停在开头；以前会被拽到长乙的中间
         if (view.file !== file0 || cm.state.doc !== doc0) return;
@@ -5682,12 +5682,13 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     //   t 跨了好几行 → 每一行分别包（标记不能跨行：跨行会露出"{暗红}"这几个字），空行不包
     // 例：选中"要是以…instruction,\ninput，output，" 标暗红 → "=={暗红}要是以…instruction,==\n=={暗红}input，output，=="
     //   每一行开头的 Markdown 记号（####、- 、1. 、> ）和标题行末的 #暂停 留在标记外面
+    //   行首行末的折叠记号（<!--折叠-->）留在标记外面：包进去的话，阅读模式里折叠的字去掉以后会剩下光秃秃的 ==
     //   段首段尾的空格留在标记外面：Obsidian 不认 "== 字 =="
     //   行内代码 `a == b` 里面的 ==、正文里单独的 a == b 都不是标记，不动
     // 去掉 t 里原来的标记（整段一起认：旧版本的标记会跨行）
     const strip = (t) => findMarks(t).reverse().reduce((x, k) => x.slice(0, k.from) + k.body + x.slice(k.to), t);
     const wrap = (t) => strip(t).split('\n').map((ln) => {
-      const m = ln.match(/^(\s*(?:#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+|>\s*)*)(.*?)(\s+#暂停)?(\s*)$/);
+      const m = ln.match(/^(\s*(?:#{1,6}\s+|[-*+]\s+(?:\[.\]\s+)?|\d+[.)]\s+|>\s*|<!--\/?折叠-->)*)(.*?)(\s+#暂停)?((?:\s|<!--\/?折叠-->)*)$/);
       const head = m ? m[1] : '', body = m ? m[2] : ln, tail = m ? (m[3] || '') + m[4] : '';
       const inner = body.replace(/(?:==)?\{(?:浅红|深红|暗红)\}/g, '');
       if (!color || !inner.trim()) return head + inner + tail;
@@ -14313,6 +14314,15 @@ function foldMotion(view, f, closing, run) {
     const move = [{ transform: `translateY(${shift}px)` }, { transform: 'none' }];
     for (const { el, r } of [...lines, ...bars]) if (r.top >= fresh.bottom - 2) foldPlay(view, el, move);
   }
+  // 露出来的答案开头在屏幕底下看不到 → 页面平滑往上滚：能看到整个答案就停；答案太长 → 滚到小符号在最上面为止
+  if (!closing) {
+    const room = view.scrollDOM.getBoundingClientRect(), line = parseFloat(win.getComputedStyle(view.contentDOM).lineHeight) || 24;
+    const first = many ? lines.find((x) => x.r.top >= old.bottom - 2) : null, low = first ? first.r.bottom : fresh.top + 2 * line;
+    if (view.scrollDOM.scrollHeight > view.scrollDOM.clientHeight && low > room.bottom) {
+      view._onlMovedAt = Date.now() + 1; // 告诉 watchMdPos：这次是有意滚的，不要滚回去
+      view.scrollDOM.scrollBy({ top: Math.max(0, Math.min(fresh.bottom - room.bottom + line, fresh.top - room.top - line)), behavior: 'smooth' });
+    }
+  }
   if (!many) { const text = inText(now); foldPlayInline(view, mark, text, closing ? width : foldWidth(text), !closing, ghost); return; }
   if (closing) {
     const h = ghost._onlAt.height - Math.max(0, fresh.top - ghost._onlAt.top);
@@ -14406,14 +14416,81 @@ function foldDelete(back) {
   };
 }
 
+// 一行原文 text 里成对的格式，按在整篇里的位置给出（base：这一行从哪开始）
+//   返回 [{ from, to, a, b, open, close, kind }]：from～to 连两边的符号，a～b 是里面的字；kind 是 math（公式 $…$）、code（行内代码）、mark（粗体、斜体、删除线、高亮、下划线）
+//   例："前 **重点** 后" → [{ from: 2, to: 8, a: 4, b: 6, open: '**', close: '**', kind: 'mark' }]
+//   代码、公式里面的 *、= 不是格式 → 先把它们盖住再找后面的
+function foldSpans(text, base) {
+  const out = [];
+  let t = text;
+  const find = (re, kind, hide) => {
+    for (const m of [...t.matchAll(re)]) {
+      const i = base + m.index, open = m[1], close = m[3];
+      out.push({ from: i, to: i + m[0].length, a: i + open.length, b: i + m[0].length - close.length, open, close, kind });
+      if (hide) t = t.slice(0, m.index) + '\u0000'.repeat(m[0].length) + t.slice(m.index + m[0].length);
+    }
+  };
+  find(/(?<!`)(`+)(?!`)(.*?[^`])(\1)(?!`)/g, 'code', true);
+  find(/(?<![\\$])(\$)(?![$\s])((?:\\.|[^$\\])*?(?<!\s))(\$)(?![\d$])/g, 'math', true);
+  find(/(\*\*)(?=[^\s*])(.+?)(?<=[^\s*])(\*\*)/g, 'mark');
+  find(/(?<!\*)(\*)(?=[^\s*])([^*]+?)(?<=[^\s*])(\*)(?!\*)/g, 'mark');
+  find(/(~~)(?=\S)(.+?)(?<=\S)(~~)/g, 'mark');
+  find(/(==(?:\{(?:浅红|深红|暗红)\})?)(?=[^\s=])(.+?)(?<=[^\s=])(==)/g, 'mark');
+  find(/(<u>)(.+?)(<\/u>)/g, 'mark');
+  return out;
+}
+
+// 折叠的两头 from、to 落在格式的什么地方，要怎么挪、怎么补符号，去掉折叠的字以后剩下的才不会有落单的 **、`、$
+//   碰到公式的一部分 → 把整个公式都折进来（公式里放不了记号）
+//   格式里的字全选中了 → 两边的符号也一起折进来：选中 **重点** 里的"重点" → 折 "**重点**"
+//   只选了里面的一部分，另一头在外面 → 在折叠的地方把格式断成两截，没折的那截照样是粗体：
+//     "**重点两字** 后面" 选中"两字 后面" → "**重点**<!--折叠-->**两字** 后面<!--/折叠-->"（取消折叠时 foldRemove 会接回去）
+//   选的全在里面、又没选满 → 不动，剩下的字还在两边的符号中间
+//   断开的地方有空格 → 符号补在空格外面（"**粗 **" 这样挨着空格不算粗体）
+// 返回 { from, to, a, b }：a 是开头记号那里要补的 [前面补什么, 往前跳过几个空格, 后面补什么, 往后跳过几个空格]，b 是结尾记号那里的
+function foldFit(doc, from, to) {
+  const list = () => { const x = doc.lineAt(from), y = doc.lineAt(to); return [...foldSpans(x.text, x.from), ...(y.from === x.from ? [] : foldSpans(y.text, y.from))]; };
+  for (let again = true; again;) {
+    again = false;
+    const move = (x, y) => { if (x !== from || y !== to) { from = x; to = y; again = true; } };
+    for (const p of list()) {
+      if (to <= p.from || from >= p.to || (from <= p.from && to >= p.to)) continue; // 没碰到，或者连符号都已经选进来了
+      if (p.kind === 'math') move(Math.min(from, p.from), Math.max(to, p.to));
+      else if (from <= p.a && to >= p.b) move(Math.min(from, p.from), Math.max(to, p.to));
+      else if (to <= p.a) move(from, p.from);   // 只碰到开头的符号 → 不算选中
+      else if (from >= p.b) move(p.to, to);     // 只碰到结尾的符号
+      if (from >= to) return null;
+    }
+  }
+  const cutAt = (x, other) => list().filter((p) => x > p.a && x < p.b && !(other >= p.a && other <= p.b)).sort((p, q) => p.from - q.from);
+  const join = (ps, x) => {
+    const l = doc.lineAt(x), left = l.text.slice(0, x - l.from), right = l.text.slice(x - l.from);
+    return ps.length ? [ps.map((p) => p.close).reverse().join(''), left.length - left.trimEnd().length, ps.map((p) => p.open).join(''), right.length - right.trimStart().length] : ['', 0, '', 0];
+  };
+  return { from, to, a: join(cutAt(from, to), from), b: join(cutAt(to, from), to) };
+}
+
+// 在 x 处放记号 mark，连同 foldFit 算出来要补的符号，写成要做的改动
+function foldPut(x, mark, [close, left, open, right]) {
+  return [...(left && close ? [{ from: x - left, insert: close }] : []), { from: x, insert: (left ? '' : close) + mark + (right ? '' : open) }, ...(right && open ? [{ from: x + right, insert: open }] : [])];
+}
+
 // 去掉 folds 这几个折叠的记号要做的改动：记号独占一行 → 连那一行的换行一起去掉
+//   记号两边是同一种格式断成的两截（foldFit 断开的）→ 中间的符号也去掉，接回一段："**重点**<!--折叠-->**两字**" → "**重点两字**"
 function foldRemove(doc, folds) {
+  const seam = (a, b) => {
+    const line = doc.lineAt(a), list = foldSpans(line.text, line.from), i = a - line.from, k = b - line.from;
+    const x = line.from + line.text.slice(0, i).trimEnd().length, y = b + line.text.slice(k).length - line.text.slice(k).trimStart().length;
+    const p = list.find((z) => z.to === x), q = list.find((z) => z.from === y);
+    if (!p || !q || p.open !== q.open || p.kind === 'math') return [{ from: a, to: b }];
+    return x === a && y === b ? [{ from: p.b, to: q.a }] : [{ from: p.b, to: x }, { from: a, to: b }, { from: y, to: q.a }].filter((z) => z.to > z.from);
+  };
   const out = [], str = (a, b) => doc.sliceString(Math.max(0, a), Math.min(doc.length, b));
   for (const f of folds) {
     const lone = (a, b) => (a === 0 || str(a - 1, a) === '\n') && str(b, b + 1) === '\n';
-    out.push({ from: f.from, to: f.openTo + (lone(f.from, f.openTo) ? 1 : 0) });
+    out.push(...(lone(f.from, f.openTo) ? [{ from: f.from, to: f.openTo + 1 }] : seam(f.from, f.openTo)));
     const last = (f.closeFrom === 0 || str(f.closeFrom - 1, f.closeFrom) === '\n') && (f.to === doc.length || str(f.to, f.to + 1) === '\n');
-    out.push({ from: last && f.closeFrom - 1 >= f.openTo + 1 ? f.closeFrom - 1 : f.closeFrom, to: f.to });
+    out.push(...(last ? [{ from: f.closeFrom - 1 >= f.openTo + 1 ? f.closeFrom - 1 : f.closeFrom, to: f.to }] : seam(f.closeFrom, f.to)));
   }
   return out;
 }
@@ -14496,6 +14573,25 @@ async function foldRepaint(view, plugin, inner, from, to, inside, cell) {
   // 格子里的字放进一个一格的表格里画：和 Obsidian 画格子的办法一样，"- "开头的字不会变成列表
   await MarkdownRenderer.render(plugin.app, cell ? `| ${md.trim()} |\n| - |` : md, box, file && file.file ? file.file.path : '', child);
   if (inner._onlFold !== md) return; // 画的时候又变了 → 用后来那次的
+  // Obsidian 画引用框时还做了两件事，重新画以后要补上：
+  //   打勾框记着自己是原文的第几行（data-line），点了才能把 [ ] 改成 [x] 写进笔记
+  //   指向没有的页的链接变淡（is-unresolved）
+  if (!cell) {
+    const rows = [];
+    let code = false;
+    for (let n = doc.lineAt(from).number, k = n; n <= doc.lineAt(to).number; n++) {
+      const l = doc.line(n), t = l.text.replace(/^(?:\s*>)+/, '');
+      if (/^\s*(?:```|~~~)/.test(t)) code = !code;
+      if (!code && /^\s*(?:[-*+]|\d+[.)])\s+\[.\](?:\s|$|<)/.test(t) && !hit.some((f) => !open.has(f.from) && f.from < l.from && f.to > l.from)) rows.push(n - k);
+    }
+    const tasks = box.querySelectorAll('.task-list-item-checkbox');
+    if (tasks.length === rows.length) tasks.forEach((x, i) => x.setAttribute('data-line', rows[i]));
+  }
+  const path = file && file.file ? file.file.path : '';
+  box.querySelectorAll('a.internal-link').forEach((a) => {
+    const link = (a.getAttribute('data-href') || a.getAttribute('href') || '').split('#')[0];
+    if (link && !plugin.app.metadataCache.getFirstLinkpathDest(link, path)) a.classList.add('is-unresolved');
+  });
   const marks = [];
   box.querySelectorAll('.onl-fold-slot').forEach((slot) => {
     const i = +slot.dataset.i, mark = marks[i] = foldMarkEl(view, !!slot.dataset.open, () => { const f = inside()[i]; return f ? f.from : -1; }, true);
@@ -14645,6 +14741,7 @@ function foldCancel(cm, folds) {
 //   在表格的一个格子里、在 > 引用框里选的 → 记号不另起一行（另起一行会把格子、引用框断开）；整个引用框都选中了 → 照整行折
 //   选中的一头在代码块或 $$ 公式块里 → 把整个代码块、公式块一起折：记号写在它们里面不起作用
 //   一头在表格里、又选了好几行 → 把整个表格一起折，同样的原因
+//   选中的一头在公式、粗体、行内代码里面 → 见 foldFit
 //   选中的范围里已经有折叠 → 里面的记号去掉，合成一个大的；只盖住了一半 → 从那个折叠的开头（结尾）算起
 function foldSelection(cm) {
   const doc = cm.state.doc, s = cm.state.selection.main;
@@ -14672,14 +14769,17 @@ function foldSelection(cm) {
     && (la.number === 1 || !quote.test(doc.line(la.number - 1).text)) && (lb.number === doc.lines || !quote.test(doc.line(lb.number + 1).text)));
   // 引用框里从行首选起 → 跳过 > 和 - 、1. 、## 这些开头的记号，从字开始折
   if (inQuote) from = Math.max(from, la.from + /^(?:\s*>\s?)+(?:\[![^\]]*\][-+]?\s*|(?:[-*+]|\d+[.)])\s+|#+\s+)?/.exec(la.text)[0].length);
-  if (from >= to) return;
+  const fit = from < to && foldFit(doc, from, to);
+  if (!fit) { new Notice('先选中要折叠的字'); return; }
+  ({ from, to } = fit);
   const old = (cm.state.field(foldField, false) || { folds: [] }).folds.filter((f) => f.to > from && f.from < to); // 整块代码、表格折进来时带进来的折叠也算
   const many = lb.number > la.number, whole = from === la.from && to === lb.to, own = !cell && !inQuote && (many || whole);
   const own1 = own && from === la.from, own2 = own && to === lb.to;
-  const set = cm.state.changes([...foldRemove(doc, old), { from, insert: FOLD_OPEN + (own1 ? '\n' : '') }, { from: to, insert: (own2 ? '\n' : '') + FOLD_CLOSE }]);
+  const set = cm.state.changes([...foldRemove(doc, old), ...foldPut(from, FOLD_OPEN + (own1 ? '\n' : ''), fit.a), ...foldPut(to, (own2 ? '\n' : '') + FOLD_CLOSE, fit.b)]);
+  const start = findFolds(set.apply(doc).toString()).find((f) => f.from >= set.mapPos(from, -1)).from;
   foldMotion(cm, { from, to }, true, () => {
-    cm.dispatch({ changes: set, selection: { anchor: set.mapPos(to, 1) }, effects: foldToggle.of({ at: set.mapPos(from, -1), open: false }) });
-    return { from: set.mapPos(from, -1), to: set.mapPos(to, 1) };
+    cm.dispatch({ changes: set, selection: { anchor: set.mapPos(to, 1) }, effects: foldToggle.of({ at: start, open: false }) });
+    return { from: start, to: set.mapPos(to, 1) };
   });
 }
 

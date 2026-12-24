@@ -157,6 +157,26 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   const find = async (q) => { await run(`const i = document.querySelector('.onl-search-input'); i.focus(); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1`); hid('key', 'enter', '-'); await sleep(1500); return run(`return [...document.querySelectorAll('.onl-search-item')].map((x) => x.innerText)`); };
   const s1 = await find('折叠'), s2 = await find('搜 一行里的答案 后面'), s3 = await find('一行里的答案'); shot('27-搜索'); hid('key', 'enter', '-'); await sleep(1800); m = await run(`return [ED().getSelection(), MARKS()]`);
   check('27. 搜索：结果里没有记号，搜"折叠"不算记号；回车跳过去会展开', !JSON.stringify([s1, s2, s3]).includes('<!--') && s1.every((x) => x.includes('面经 › 算法')) && s3.some((x) => x.includes('搜 一行里的答案 后面')) && m[0] === '一行里的答案' && m[1][0] === true, { s1, s2, s3, m });
+  // 第三次操作逻辑检查：格式里的字、标颜色、引用框里打勾、屏幕底下展开
+  const readAll = async () => { await sleep(2300); await run(`const s = L.getViewState(); s.state.mode = 'preview'; await L.setViewState(s); return 1`); await sleep(1300); const r = await run(`const e = L.view.containerEl.querySelector('.markdown-preview-sizer'); return [e.innerText.split('\\n').map((x) => x.trim()).filter(Boolean).slice(3).join('/'), [...e.querySelectorAll('strong')].map((x) => x.textContent).join()]`); await run(`const s = L.getViewState(); s.state.mode = 'source'; await L.setViewState(s); return 1`); await sleep(900); return r; };
+  for (const [name, text, a1, b1, want, seen, bold] of [
+    ['28. 双击粗体词折叠：连 ** 一起折', '前 **重点** 后', '重点', '重点', `前 ${O}**重点**${C} 后`, '前 后/末尾', ''],
+    ['28b. 从粗体中间选到外面：没折的那截还是粗体', '前 **重点两字** 后面的字', '两字', '后面', `前 **重点**${O}**两字** 后面${C}的字`, '前 重点的字/末尾', '重点'],
+    ['28c. 断开的地方有空格', '前 **重点 两字** 后面的字', '两字', '后面', `前 **重点** ${O}**两字** 后面${C}的字`, '前 重点 的字/末尾', '重点'],
+    ['28d. 行内代码', '前 `code` 后', 'code', 'code', `前 ${O}\`code\`${C} 后`, '前 后/末尾', ''],
+    ['28e. 公式里选一部分：整个公式一起折', '前 $a+b=c$ 后', 'b=c', 'b=c', `前 ${O}$a+b=c$${C} 后`, '前 后/末尾', '']]) {
+    const src = `首行\n\n${text}\n\n末尾`; await open(src); await cmd(a1, b1); v = await val(); await away(); const ed = await run(`return [SHOWN().includes('折叠'), MARKS().length]`), r = await readAll(); await run(`CM().dispatch({ selection: { anchor: ED().getValue().indexOf('${O}') } }); app.commands.executeCommandById('onenote-layout:fold-selection'); return 1`); await sleep(500); const back = await val();
+    check(name + '；取消折叠以后和原来一样', v === src.replace(text, want) && !ed[0] && ed[1] === 1 && r[0] === '首行/' + seen && r[1] === bold && back === src, { v, ed, r, back });
+  }
+  await open(`首行\n\n前面\n\n${O}\n答案一\n\n答案二\n${C}\n\n后面`); await run(`SEL('前面', '后面'); P.setMarkColor(ED(), '黄'); return 1`); await sleep(400); v = await val(); m = await readAll(); check('29. 选中的一段里有折叠，标颜色：记号不标，阅读模式没有多出来的 ==', v === `首行\n\n==前面==\n\n${O}\n==答案一==\n\n==答案二==\n${C}\n\n==后面==` && m[0] === '首行/前面/后面', { v, m });
+  await open(`首行\n\n> [!note] 提示\n> 字${O}答案\n> 答案第二行${C}后 [[没有的页]] [[题]]\n> - [ ] 第一件事\n> - [ ] 第二件事\n\n末尾`); m = [await run(`return [...CM().contentDOM.querySelectorAll('.cm-callout a.internal-link')].map((x) => x.classList.contains('is-unresolved'))`)]; hid('click', ...await at(`CM().contentDOM.querySelectorAll('.cm-callout .task-list-item-checkbox')[1]`)); await sleep(900); v = await val(); m.push(await run(`return [...CM().contentDOM.querySelectorAll('.cm-callout .task-list-item-checkbox')].map((x) => x.checked)`));
+  check('30. 引用框里有折叠时打勾：写进笔记，勾的是点的那一个；没有的页还是淡的', v.includes('> - [ ] 第一件事\n> - [x] 第二件事') && JSON.stringify(m) === '[[true,false],[false,true]]' && (await run(`return CM().contentDOM.querySelectorAll('.cm-callout .onl-fold').length`)) === 1, { v, m });
+  const pad = (n, t) => Array.from({ length: n }, (_, i) => t + (i + 1)).join('\n\n'), low = async (body, name) => {
+    await open(`${pad(9, '上面')}\n\n${O}\n${body}\n${C}\n\n${pad(30, '下面')}`); await sleep(3000); const d = await run(`const b = CM().scrollDOM.getBoundingClientRect(), r = CM().contentDOM.querySelector('.onl-fold').getBoundingClientRect(); return b.bottom - r.bottom`); await run(`CM().scrollDOM.scrollTop += ${15 - d}; return 1`); await sleep(300); await mark(0); await sleep(1900); shot(name);
+    return run(`const b = CM().scrollDOM.getBoundingClientRect(), y = (t) => { const e = [...CM().contentDOM.querySelectorAll('.cm-line')].find((x) => x.textContent === t); if (!e) return null; const r = e.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom + 1; }, r = CM().contentDOM.querySelector('.onl-fold').getBoundingClientRect(); return { 开头看得见: y('答案1'), 结尾看得见: y('答案3'), 符号看得见: r.top >= b.top }`); };
+  m = await low(pad(3, '答案'), '31-底下展开'); check('31. "···"在屏幕最底下，点了：页面滚上去，整个答案看得见', m.开头看得见 && m.结尾看得见 && m.符号看得见, m);
+  m = await low(pad(60, '答案'), '31b-底下展开长答案'); check('31b. 答案很长：滚到小符号在上面，答案开头看得见', m.开头看得见 && m.符号看得见, m);
+  await open(`开头\n\n${O}\n${pad(3, '答案')}\n${C}\n\n${pad(30, '下面')}`); await sleep(2500); const y0 = await run(`return CM().scrollDOM.scrollTop`); await mark(0); await sleep(1200); check('31c. "···"不在底下：点了页面不滚', (await run(`return CM().scrollDOM.scrollTop`)) === y0, y0);
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
   log(`\n${ok}/${results.length} 项对`);
