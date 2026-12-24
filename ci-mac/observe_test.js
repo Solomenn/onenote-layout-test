@@ -41,7 +41,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const look = () => run(`const leaf = app.workspace.getMostRecentLeaf(); const el = leaf.view.containerEl;
     const cover = el.querySelector('.onl-blank-cover');
     return { 开着: leaf.view.file && leaf.view.file.path, 标签: [...el.querySelectorAll('.onl-tab[data-path]')].map((t) => t.textContent + (t.classList.contains('is-active') ? '(选中)' : '')),
-      空白页: cover ? cover.querySelector('.onl-blank-text').textContent : null, 光标在正文里: el.contains(document.activeElement) && !!document.activeElement.closest('.cm-editor'),
+      空白页: cover ? '「' + cover.dataset.path.split('/').pop() + '」里还没有页' : null, 光标在正文里: el.contains(document.activeElement) && !!document.activeElement.closest('.cm-editor'),
       右栏: [...document.querySelectorAll('.onl-pages .onl-page-item')].map((x) => x.textContent.trim()) }`);
   const shot = (name) => execSync(`screencapture -x "${out}/删除-${name}.png"`);
   const results = [];
@@ -79,9 +79,9 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(1500);
   await run(`${P} await p.remove(app.vault.getAbstractFileByPath('${SEC}/乙/乙的页.md'), '页'); return 1`);
   await sleep(2000);
-  const cover = await run(`const c = document.querySelector('.onl-blank-cover .onl-blank-text'); return c && c.textContent`);
+  const cover = await run(`const c = document.querySelector('.onl-blank-cover'); return c && '「' + c.dataset.path.split('/').pop() + '」里还没有页' + c.innerText.trim()`);
   shot('5-删掉小节里最后一页');
-  check('5. 删掉分区里最后一页（甲已经删了，第一章只剩乙这一个分组）：正文是空白页「第一章」里还没有页', cover === '「第一章」里还没有页', { 空白页: cover, 标签: (await look()).标签 });
+  check('5. 删掉分区里最后一页（甲已经删了，第一章只剩乙这一个分组）：正文是空白页，只有一个新建的图标', cover === '「第一章」里还没有页', { 空白页: cover, 标签: (await look()).标签 });
   // 6. 删完 .trash 里不留（设置是系统废纸篓 → 直接挪进系统废纸篓）
   const left6 = await run(`const a = app.vault.adapter; return (await a.exists('.trash')) ? (await a.list('.trash')).files : []`);
   check('6. 删完：照设置挪进系统废纸篓，.trash 里不留', left6.length === 0, { '.trash 里': left6, 设置: await run(`return app.vault.getConfig('trashOption')`) });

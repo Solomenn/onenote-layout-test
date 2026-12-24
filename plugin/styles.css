@@ -423,9 +423,8 @@ body[data-onl-menu="1"] .onl-sticky-fmt { opacity: .5; pointer-events: none; bac
 /* 滚动时右边的细线：2 像素宽，离右边 2 */
 body.onl-sticky.is-popout-window .onl-sticky-thumb.is-on { display: block; position: fixed; right: calc(2 * var(--onl-d, 1px)); z-index: 30; width: calc(2 * var(--onl-d, 1px)); background: #7A7A7A; pointer-events: none; }
 
-/* 便笺里只有正文，不显示标题（笔记的名字），不管起没起过名字：真的 Windows 便笺没有标题；空的、又是当前窗口 → 写字的地方淡淡写着"记笔记..." */
+/* 便笺里只有正文，不显示标题（笔记的名字），不管起没起过名字：真的 Windows 便笺没有标题 */
 body.onl-sticky.is-popout-window .inline-title { display: none; }
-body.onl-sticky.is-popout-window[data-onl-empty="1"][data-onl-active="1"] .cm-content > .cm-line:only-child::before { content: '记笔记...'; position: absolute; pointer-events: none; opacity: .7; }
 
 /* ---- 菜单：盖在便笺最上面，白底，下沿一条往下淡掉的阴影；菜单开着时便笺的字从 #333 变成 #7A7A7A（量的），纸色不变 ---- */
 .onl-sticky-mask { position: fixed; inset: 0; z-index: 50; background: var(--onl-paper); opacity: 0.37; -webkit-app-region: no-drag; }
@@ -499,7 +498,6 @@ body[data-onl-list="1"] .workspace-leaf-content > .view-content.onl-slist { heig
 .onl-slist-card:hover .onl-slist-more { display: flex; }
 .onl-slist-card:hover .onl-slist-time { display: none; }
 .onl-slist-text { font-size: 14px; line-height: 19px; max-height: 95px; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
-.onl-slist-none { opacity: .7; }
 .onl-slist-text mark { background: #FFFF00; color: #333; padding: 0; }
 /* 正开着的便笺：右下角 14×14 的折角 */
 .onl-slist-card.is-open::after { content: ''; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: linear-gradient(135deg, rgba(0, 0, 0, .1) 50%, #fff 50%); }
@@ -785,7 +783,7 @@ body:not(.onl-outline-pop) .fo-strip, body:not(.onl-outline-pop) .fo-panel { -we
 .onl-chip:active { transform: scale(0.96); }
 .onl-chip.is-on { background: rgba(119, 25, 170, 0.1); border-color: #7719aa; color: #7719aa; }
 .onl-search-results { max-height: 60vh; overflow-y: auto; padding: 4px 8px 10px; }
-.onl-search-empty { padding: 28px 0; text-align: center; color: var(--text-faint); font-size: 13.5px; }
+.onl-search-empty { padding: 28px 0; display: flex; justify-content: center; color: var(--text-faint); font-size: 13.5px; }
 .onl-search-group-title { padding: 10px 8px 4px; font-size: 12px; color: var(--text-faint); letter-spacing: 0.02em; }
 .onl-search-item {
   display: flex;
@@ -1377,7 +1375,6 @@ body.onl-tufte :is(.workspace-leaf-content[data-type="markdown"], .workspace-lea
 /* 正文里一页搜到超过 5 处时的"还有 N 处"那一行：字用强调色，看得出能点 */
 .onl-search-item.onl-search-more .onl-search-title { color: var(--text-accent); }
 /* 正文搜到的超过上限时，最后一行提示：不用"没有找到"那么大的上下空白 */
-.onl-search-empty.onl-search-note { padding: 10px 0; }
 
 /* ---------- 左栏顶上的选项：笔记本、资源库，和你新建的栏 ----------
    没选中：灰字；选中：深色字、字稍粗，下面一条紫线；拖着笔记本停在一个选项上（能放）→ 浅紫底 */
@@ -1646,8 +1643,9 @@ body.onl-img-resizing, body.onl-img-resizing * { cursor: nwse-resize !important;
 
 /* 正文上的空白页：点进一个一页都没有的分区或小节时，盖住底下原来那一页（见 main.js 的 applyBlank） */
 .onl-blank > .view-content { position: relative; }
+.onl-blank-cover .onl-add { width: 44px; height: 44px; padding: 0; margin: 0; justify-content: center; border-radius: 10px; }
+.onl-blank-cover .onl-add-icon svg { width: 20px; height: 20px; }
 .onl-blank-cover { position: absolute; inset: 0; z-index: 20; background: var(--background-primary); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
-.onl-blank-text { color: var(--text-muted); font-size: 15px; }
 /* 新建的是别的分区：原来那个分区的标签栏、悬浮目录不显示 */
 .onl-blank-other > .onl-tabs { display: none; }
 .fo-root.onl-blank-hide { display: none !important; }
@@ -1734,7 +1732,22 @@ body.onl-tyl .onl-stash-head, body.onl-tyl .onl-stash-list .onl-nb .onl-name { c
 .onl-key-erase { border: none; color: #616161; }
 .onl-key-erase svg { width: 14px; height: 14px; }
 .onl-key-field { min-width: 150px; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 6px; text-align: center; cursor: pointer; color: var(--text-muted); font-size: 13px; }
+.onl-key-field { display: flex; align-items: center; justify-content: center; min-height: 28px; }
+.onl-key-field svg { width: 16px; height: 16px; }
 .onl-key-field.is-recording { border-color: #1a6fd6; color: #1a6fd6; }
+.onl-key-field.is-recording svg { animation: onl-key-wait 1s ease-in-out infinite alternate; }
+@keyframes onl-key-wait { from { opacity: 1; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .onl-key-field.is-recording svg { animation: none; } }
+/* 设置里每一行：没有说明文字，名字和右边的开关、按钮上下居中 */
+.onl-settings .setting-item:not(.setting-item-heading) { align-items: center; }
+.onl-settings .setting-item-info { margin-top: 0; margin-bottom: 0; }
+.onl-settings .setting-item-description:empty { display: none; }
+/* 设置里每一行名字前面的图标 */
+.onl-set-icon { display: inline-flex; vertical-align: -3px; margin-right: 10px; color: var(--text-normal); }
+.onl-set-icon svg { width: 17px; height: 17px; stroke-width: 1.7; }
+.onl-search-empty svg { width: 26px; height: 26px; stroke-width: 1.5; }
+/* 目录标题里的公式：和旁边的字一样大、一样的颜色 */
+.fo-text .onl-math mjx-container { margin: 0; font-size: 100% !important; color: inherit; }
 
 /* 正文右键菜单里"标记颜色"那一行：一排色块 + 橡皮，代替文字 */
 .onl-menu-swatches { display: flex; align-items: center; gap: 8px; padding: 2px 0; }

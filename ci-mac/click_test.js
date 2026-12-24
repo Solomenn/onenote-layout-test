@@ -42,7 +42,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   const look = () => run(`const leaf = app.workspace.getMostRecentLeaf(); const el = leaf.view.containerEl;
     const cover = el.querySelector('.onl-blank-cover');
     return { 开着: leaf.view.file && leaf.view.file.path, 标签: [...el.querySelectorAll('.onl-tab[data-path]')].map((t) => t.textContent + (t.classList.contains('is-active') ? '(选中)' : '')),
-      空白页: cover ? cover.querySelector('.onl-blank-text').textContent : null, 光标在正文里: el.contains(document.activeElement) && !!document.activeElement.closest('.cm-editor'),
+      空白页: cover ? '「' + cover.dataset.path.split('/').pop() + '」里还没有页' : null, 光标在正文里: el.contains(document.activeElement) && !!document.activeElement.closest('.cm-editor'),
       右栏: [...document.querySelectorAll('.onl-pages .onl-page-item')].map((x) => x.textContent.trim()) }`);
   const shot = (name) => execSync(`screencapture -x "${out}/点击-${name}.png"`);
   const results = [];
@@ -128,7 +128,7 @@ const log = (s) => { lines.push(s); console.log(s); };
   await sleep(800);
   s9.右键空白处 = await run(`return [...document.querySelectorAll('.menu .menu-item')].map((x) => x.textContent.trim())`);
   shot('9-右栏');
-  check('9. 右栏：顶上那一排没了，最下面"+ 添加页"，右键空白处有"排序方式"', !s9.顶上那一排 && s9.添加页那一行 === '添加页' && s9.右键空白处.includes('排序方式'), s9);
+  check('9. 右栏：顶上那一排没了，最下面只有"+"，右键空白处有"排序方式"', !s9.顶上那一排 && s9.添加页那一行 === '' && s9.右键空白处.includes('排序方式'), s9);
   await key('Escape', 'Escape', 27);
   log('网页报错：' + (errors.join(' | ') || '没有'));
   log(results.every(Boolean) ? '全部对' : '有不对的');

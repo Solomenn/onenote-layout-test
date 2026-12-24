@@ -103,7 +103,7 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   h = await run(`return HERE()`); let N = h.find((x) => x.path.includes('未命名'));
   m = await run(`const w = W('${DIR}未命名.md'); return { 色: P.settings.stickyColors['${DIR}未命名.md'], 光标: w.document.activeElement.className, 标题: w.getComputedStyle(w.document.querySelector('.inline-title')).display, 提示: w.getComputedStyle(w.document.querySelector('.cm-line'), '::before').content }`);
   check('10. + 新建：右边隔 10、上边对齐、一样大、一样绿', N && N.x === before.x + before.w + 10 && N.y === before.y && N.w === before.w && N.h === before.h && m.色 === 1, { 原来: before, 新的: N, ...m });
-  check('11. 新便笺没有标题，光标在写字的地方，写着"记笔记..."', /cm-content/.test(m.光标) && m.标题 === 'none' && /记笔记/.test(m.提示), m); shot('10-新建');
+  check('11. 新便笺没有标题，光标在写字的地方，没有提示字', /cm-content/.test(m.光标) && m.标题 === 'none' && !/记笔记/.test(m.提示), m); shot('10-新建');
   // 格式
   const U = DIR + '未命名.md';
   hid('type', 'ab', 'key', 'b', 'cmd', 'type', 'cd'); await sleep(300);

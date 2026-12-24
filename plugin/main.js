@@ -17,7 +17,7 @@
 const {
   Plugin, ItemView, FileView, Menu, Modal, FuzzySuggestModal, EditorSuggest, Notice, Setting, PluginSettingTab,
   TFolder, TFile, MarkdownView, Platform, setIcon, moment, normalizePath, requestUrl,
-  loadPdfJs, setTooltip, Scope, MarkdownRenderer, MarkdownRenderChild,
+  loadPdfJs, setTooltip, Scope, MarkdownRenderer, MarkdownRenderChild, renderMath, finishRenderMath, loadMathJax,
 } = require('obsidian');
 
 const NAV_VIEW = 'onenote-nav';
@@ -289,7 +289,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     // 新开桌面小窗口时 Obsidian 发 window-open，第二个参数是这个小窗口的 window
     this.registerEvent(this.app.workspace.on('window-open', (_, win) => this.watchTopBar(win)));
     this.registerEvent(this.app.workspace.on('window-close', () => this.refreshStickyList()));
-    // 便笺里的字变了 → 底部按钮的开关、"记笔记..."跟着变；笔记的内容变了、多了、少了 → 便笺列表跟着变
+    // 便笺里的字变了 → 底部按钮的开关跟着变；笔记的内容变了、多了、少了 → 便笺列表跟着变
     this.registerEvent(this.app.workspace.on('editor-change', (editor, info) => {
       const win = info && info.containerEl && info.containerEl.win;
       if (win && win !== window && win.onlPaintFormat) win.onlPaintFormat();
@@ -973,7 +973,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
   // 便笺最下面那排按钮：加粗、斜体、下划线、删除线、项目符号、添加图片（照真的 Windows 便笺：30×30，一个接一个隔 42）
   //   光标所在的字是加粗的 → "加粗"按钮是按下去的样子，另外几个一样（stickyFormatState）
   //   便笺看得见的宽不到 252 或高不到 200 → 整排不显示（styles.css 里的 @media）
-  // 顺便看笔记是不是空的：空的 → body 上记 data-onl-empty，styles.css 显示"记笔记..."
   addStickyFormat(win) {
     const doc = win.document;
     const row = doc.createElement('div');
@@ -1000,7 +999,6 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       if (win.closed || !doc.body.hasClass('onl-sticky')) return;
       const ed = this.stickyEditor(win);
       if (ed) delete doc.body.dataset.onlRead; else doc.body.dataset.onlRead = '1'; // 阅读模式改不了字 → 底部这排按钮不显示
-      if (ed && !ed.getValue()) doc.body.dataset.onlEmpty = '1'; else delete doc.body.dataset.onlEmpty;
       const st = ed ? this.stickyFormatState(ed) : {};
       for (const k of Object.keys(buttons)) buttons[k].toggleClass('is-on', !!st[k]);
     };
@@ -4659,7 +4657,7 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     return new Promise((resolve) => {
       const row = createDiv(`${cls} onl-inline-new`);
       if (pill) row.createSpan('onl-pill').style.background = pill;
-      const input = row.createEl('input', { type: 'text', cls: 'onl-inline-input', attr: { placeholder: `${word}名字，回车新建，Esc 取消` } });
+      const input = row.createEl('input', { type: 'text', cls: 'onl-inline-input', attr: { 'aria-label': `${word}名字` } });
       host.insertBefore(row, before || null);
       let done = false;
       const watch = window.setInterval(() => { if (!row.isConnected) finish(null); }, 300);
@@ -6510,10 +6508,8 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     if (!vc) return;
     cover = vc.createDiv('onl-blank-cover');
     cover.dataset.path = h.path;
-    cover.createDiv({ cls: 'onl-blank-text', text: `「${this.isSub(h) ? this.displayName(h) : h.name}」里还没有页` });
-    const add = cover.createDiv('onl-add');
+    const add = cover.createDiv({ cls: 'onl-add', attr: { 'aria-label': '添加页' } });
     setIcon(add.createSpan('onl-add-icon'), 'square-pen');
-    add.createSpan({ text: '添加页' });
     add.onclick = () => this.addPage(h);
     if (el.contains(document.activeElement)) document.activeElement.blur();
   }
@@ -7037,7 +7033,7 @@ class PagesView extends ItemView {
     box.empty();
     box.addClass('onl-pages');
 
-    // 以前最上面一排是"添加页"大按钮和排序按钮，占地方 → 添加页改成页列表最下面一行浅色的"+ 添加页"；排序挪进右键空白处的菜单（pagesBlankMenu）
+    // 以前最上面一排是"添加页"大按钮和排序按钮，占地方 → 添加页改成页列表最下面一行浅色的"+"；排序挪进右键空白处的菜单（pagesBlankMenu）
 
     // 选中两页以上时出现的一条：已选几页 + 三个按钮（移动到…、移动到新分区…、取消选择）
     this.selBar = box.createDiv('onl-selbar');
@@ -7068,10 +7064,9 @@ class PagesView extends ItemView {
       p.pagesBlankMenu(e, sec);
     };
     const list = box.createDiv('onl-page-list' + (switched ? ' is-fresh' : ''));
-    // 页列表最下面一行浅色的"+ 添加页"：点了新建一页（addPage），放在正看着的那一页旁边；一页都没有时它就在最上面
-    const addRow = box.createDiv('onl-page-add');
+    // 页列表最下面一行浅色的"+"：点了新建一页（addPage），放在正看着的那一页旁边；一页都没有时它就在最上面
+    const addRow = box.createDiv({ cls: 'onl-page-add', attr: { 'aria-label': '添加页' } });
     setIcon(addRow.createSpan('onl-page-add-icon'), 'plus');
-    addRow.createSpan({ text: '添加页' });
     addRow.onclick = () => p.addPage(p.holderFor(sec));
     for (const g of groups) {
       if (g.jump) this.drawJump(list, g);
@@ -7246,10 +7241,10 @@ class ConfirmModal extends Modal {
 
 // 从一串目标里选一个：输入文字可以筛选；items 每个是 { label, folder }，选中后调用 onPick(选中的那一个)
 class PickModal extends FuzzySuggestModal {
-  constructor(app, items, placeholder, onPick) {
+  constructor(app, items, label, onPick) {
     super(app);
     this.items = items; this.onPick = onPick;
-    this.setPlaceholder(placeholder);
+    this.inputEl.setAttr('aria-label', label);
   }
   getItems() { return this.items; }
   getItemText(item) { return item.label; }
@@ -7418,6 +7413,14 @@ class DeskSound {
   close() { try { this.ac && this.ac.close(); } catch (e) { /* 已经关了 */ } }
 }
 
+// 设置里的一行 row：名字前面放图标 icon；返回 row，后面可以接着加开关、滑块
+function setIconRow(row, icon) {
+  const el = createSpan('onl-set-icon');
+  setIcon(el, icon);
+  row.nameEl.prepend(el);
+  return row;
+}
+
 class OneNoteSettingTab extends PluginSettingTab {
   constructor(app, plugin) { super(app, plugin); this.plugin = plugin; }
   display() {
@@ -7425,9 +7428,8 @@ class OneNoteSettingTab extends PluginSettingTab {
     const s = p.settings;
     const box = this.containerEl;
     box.empty();
-    new Setting(box)
-      .setName('根文件夹')
-      .setDesc('这个文件夹下面的每个文件夹是一个笔记本。留空表示整个笔记库。')
+    box.addClass('onl-settings');
+    setIconRow(new Setting(box).setName('根文件夹'), 'folder-root')
       .addText((t) => t.setValue(s.rootPath).onChange(async (v) => {
         s.rootPath = v;
         await p.save();
@@ -7435,9 +7437,8 @@ class OneNoteSettingTab extends PluginSettingTab {
       }));
     // 正文右键菜单：每一项一个开关，关掉的不显示（见 filterEditorMenu）；列的是你右键时出现过的项
     //   macOS 自己加在最下面的"自动填充""服务"插件管不到，不列
-    new Setting(box).setName('正文右键菜单').setHeading();
     const seen = s.editorMenuSeen || [];
-    if (!seen.length) box.createDiv({ cls: 'setting-item-description', text: '在正文里右键一次，这里就会列出菜单里的每一项。' });
+    if (seen.length) new Setting(box).setName('正文右键菜单').setHeading(); // 还没右键过 → 没有东西可列，这一块不显示
     for (const k of seen) {
       new Setting(box).setName(k).addToggle((t) => t.setValue(!(s.editorMenuHidden || []).includes(k)).onChange(async (v) => {
         s.editorMenuHidden = (s.editorMenuHidden || []).filter((x) => x !== k);
@@ -7449,7 +7450,8 @@ class OneNoteSettingTab extends PluginSettingTab {
     //   × → 清掉这一条的快捷键；按 Esc → 不改
     //   在 Obsidian 的"设置 → 快捷键"里搜"OneNote 布局"也能看到、改这几条
     // mark：荧光笔那几行前面画一个这种颜色的色块（null → 橡皮）；不传 → 不画
-    const keyRow = (id, name, mark) => {
+    // icon：没有色块的那几行，名字前面放的图标
+    const keyRow = (id, name, mark, icon) => {
       const full = `${p.manifest.id}:${id}`;
       const row = new Setting(box).setName(name);
       if (mark !== undefined) {
@@ -7457,46 +7459,45 @@ class OneNoteSettingTab extends PluginSettingTab {
         row.nameEl.prepend(sw);
         if (!mark) setIcon(sw, 'eraser');
       }
-      const field = row.controlEl.createDiv({ cls: 'onl-key-field', text: p.hotkeyText(full) || '点这里，按下快捷键' });
+      if (icon) setIconRow(row, icon);
+      const field = row.controlEl.createDiv({ cls: 'onl-key-field', attr: { 'aria-label': '点一下，再按快捷键' } });
+      const show = () => { const k = p.hotkeyText(full); if (k) field.setText(k); else { field.empty(); setIcon(field, 'keyboard'); } }; // 没设过快捷键 → 键盘图标
+      show();
       field.setAttr('tabindex', '0');
       field.onclick = () => {
-        field.setText('按下快捷键…（Esc 取消）');
+        field.empty(); setIcon(field, 'keyboard'); // 等你按键：框变蓝，键盘图标一明一暗
         field.addClass('is-recording');
         const onKey = (e) => {
           if (['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) return;
           e.preventDefault(); e.stopPropagation();
           field.removeEventListener('keydown', onKey, true);
           field.removeClass('is-recording');
-          if (e.key === 'Escape') { field.setText(p.hotkeyText(full) || '点这里，按下快捷键'); return; }
+          if (e.key === 'Escape') { show(); return; }
           const mods = [];
           if (Platform.isMacOS ? e.metaKey : e.ctrlKey) mods.push('Mod');
           if (Platform.isMacOS && e.ctrlKey) mods.push('Ctrl');
           if (e.altKey) mods.push('Alt');
           if (e.shiftKey) mods.push('Shift');
-          if (!mods.length) { new Notice('快捷键要带 ⌘、⌥、⌃、⇧ 里至少一个'); field.setText(p.hotkeyText(full) || '点这里，按下快捷键'); return; }
+          if (!mods.length) { new Notice('快捷键要带 ⌘、⌥、⌃、⇧ 里至少一个'); show(); return; }
           // 按键名：字母、数字用键盘上那个键（e.code），按着 ⌥ 时 e.key 会变成特殊符号
           const m = /^(Key|Digit)(.)$/.exec(e.code);
           const key = m ? m[2] : e.key.length === 1 ? e.key.toUpperCase() : e.key;
           p.setHotkey(full, [{ modifiers: mods, key }]);
-          field.setText(p.hotkeyText(full));
+          show();
         };
         field.addEventListener('keydown', onKey, true);
         field.focus();
       };
-      row.addExtraButton((b) => b.setIcon('x').setTooltip('清掉这条快捷键').onClick(() => { p.setHotkey(full, []); field.setText('点这里，按下快捷键'); }));
+      row.addExtraButton((b) => b.setIcon('x').setTooltip('清掉这条快捷键').onClick(() => { p.setHotkey(full, []); show(); }));
     };
     new Setting(box).setName('快捷键').setHeading();
-    keyRow('global-search', '搜索');
-    keyRow('focus-mode', '专注模式');
+    keyRow('global-search', '搜索', undefined, 'search');
+    keyRow('focus-mode', '专注模式', undefined, 'maximize-2');
     new Setting(box).setName('荧光笔快捷键').setHeading();
     for (const [id, name, c] of MARK_CMDS) keyRow(id, name, c);
-    new Setting(box)
-      .setName('音效')
-      .setDesc('左栏翻页、展开笔记本、拖页、打开便笺菜单时响一声（声音从纸桌搬来）。命令面板里也能开关。')
+    setIconRow(new Setting(box).setName('音效'), 'volume-2')
       .addToggle((t) => t.setValue(s.soundOn).onChange(async (v) => { s.soundOn = v; await p.save(); if (v) p.sound.play('tab'); }));
-    new Setting(box)
-      .setName('打字声')
-      .setDesc('在笔记里打字时每个字响一声（音效开着才响）。')
+    setIconRow(new Setting(box).setName('打字声'), 'keyboard')
       .addToggle((t) => t.setValue(s.typeSound).onChange(async (v) => { s.typeSound = v; await p.save(); }));
     // 每一类音效一根音量条：拖到 0 这一类就不响；拖的时候放一声这一类的声音
     const vols = box.createDiv('onl-sound-vols');
@@ -7505,44 +7506,28 @@ class OneNoteSettingTab extends PluginSettingTab {
         .setValue(Object.assign({}, SOUND_VOL_DEFAULTS, s.soundVol || {})[k])
         .onChange(async (v) => { s.soundVol = Object.assign({}, s.soundVol || {}, { [k]: v }); p.sound.sample(k); await p.save(); }));
     }
-    new Setting(box)
-      .setName('听雨来信主题')
-      .setDesc('打开后整个 Obsidian 换成雨夜的样子：雨雪、环境声和音乐、写笔记时的打字头和灯光。左边图标栏的雨云图标也能开关。')
+    setIconRow(new Setting(box).setName('听雨来信主题'), 'cloud-rain')
       .addToggle((t) => t.setValue(s.tyl.on).onChange((v) => { if (v !== s.tyl.on) p.toggleTyl(); this.display(); }));
-    new Setting(box)
-      .setName('头图主题')
-      .setDesc('打开后整个 Obsidian 铺上当天的头图（按插件设置里记着的 Game Life 头图设置取），面板是毛玻璃，颜色都从头图里取。四个样式只能开一个。')
+    setIconRow(new Setting(box).setName('头图主题'), 'image')
       .addButton((b) => b.setButtonText('调颜色…').onClick(() => p.openSkinSettings()))
       .addToggle((t) => t.setValue(s.skin.on).onChange((v) => { if (v !== s.skin.on) p.toggleSkin(); this.display(); }));
-    new Setting(box)
-      .setName('笔记里显示属性')
-      .setDesc('关着（默认）：笔记顶上"笔记属性"那一块（status、tags、cover 这些）不显示，属性还在，只是看不到；要改属性时打开这个开关。')
+    setIconRow(new Setting(box).setName('笔记里显示属性'), 'list')
       .addToggle((t) => t.setValue(!!s.showProps).onChange(async (v) => {
         s.showProps = v;
         document.body.toggleClass('onl-hide-props', !v);
         await p.save();
       }));
-    new Setting(box)
-      .setName('笔记正文宽度')
-      .setDesc('拖到最左边（0）是自适应：正文铺满笔记区，右边不再留一大块空白；往右拖是限制正文最宽多少像素，正文放在窗口中间，两边留白一样多。')
+    setIconRow(new Setting(box).setName('笔记正文宽度'), 'move-horizontal')
       .addSlider((sl) => sl.setLimits(0, 1600, 20).setValue(Math.max(0, Number(s.bodyWidth) || 0)).setDynamicTooltip()
         .onChange((v) => { s.bodyWidth = v; p.applyWidths(); p.save(); }));
-    new Setting(box)
-      .setName('阅读样式')
-      .setDesc('每篇笔记顶上一张铺满的头图；标题、正文和平时一样，笔记属性不显示。每篇笔记第一次打开时自动配一张头图（按插件设置里记着的 Game Life 头图设置取），记在这篇的 cover 属性里。四个样式只能开一个。')
+    setIconRow(new Setting(box).setName('阅读样式'), 'book-open')
       .addToggle((t) => t.setValue(s.read.on).onChange((v) => { if (v !== s.read.on) p.toggleRead(); this.display(); }));
-    new Setting(box)
-      .setName('Tufte 样式')
-      .setDesc('笔记里加上 Tufte 的功能（来自 Tufte 主题和 Tufte Suite 插件）：脚注和 [!sidenote] [!marginnote] 放在右边页边、和正文里对应那一行齐平，[!figure] 图带图注，^^小型大写^^ &&斜体引导&& @@首@@字下沉，反向链接显示成排好版的文字。字体、颜色、标题都还是原来的；笔记本、分区、页不变。打开后 Obsidian 设置左栏多一页"Tufte Suite"，可以单独关掉某个功能。四个样式只能开一个。')
+    setIconRow(new Setting(box).setName('Tufte 样式'), 'text-quote')
       .addToggle((t) => t.setValue(s.tufte.on).onChange(async (v) => { if (v !== s.tufte.on) await p.toggleTufte(); this.display(); }));
-    new Setting(box)
-      .setName('Tufte 的右侧页边')
-      .setDesc('只有这篇笔记里真的写了旁注（[!sidenote]、[!marginnote] 或 [!figure]）时，Tufte 样式才在正文右边留这块空白；没有旁注的笔记正文直接铺到右边。宽度是笔记区的百分之几，跟着窗口宽度变。')
+    setIconRow(new Setting(box).setName('Tufte 的右侧页边'), 'panel-right')
       .addSlider((sl) => sl.setLimits(0, 30, 1).setValue(Math.max(0, Math.min(30, Number.isFinite(Number(s.tufteGutter)) ? Number(s.tufteGutter) : 30))).setDynamicTooltip()
         .onChange((v) => { s.tufteGutter = v; p.applyWidths(); p.save(); }));
-    new Setting(box)
-      .setName('窗口最上面那一行')
-      .setDesc('左边的侧栏图标、中间的文件标签、右边的图标所在的那一行。桌面小窗口里，"← → 文件夹 / 笔记名"那一行也跟着这一项；选"一直隐藏"时小窗口按"鼠标移到最上面时显示"算，不然小窗口拖不动也关不掉。只有一篇笔记的便签不跟这一项：一直只有一条细上栏，在便签里按一下鼠标才出来。')
+    setIconRow(new Setting(box).setName('窗口最上面那一行'), 'panel-top')
       .addDropdown((d) => d
         .addOption('always', '一直显示')
         .addOption('hover', '鼠标移到最上面时显示')
@@ -7558,9 +7543,7 @@ class OneNoteSettingTab extends PluginSettingTab {
       // Obsidian 只在启动时读一次窗口样式，改完要重启整个 Obsidian；这个样式对主窗口和桌面小窗口同时生效
       const { ipcRenderer } = require('electron');
       let relaunchBtn = null;
-      new Setting(box)
-        .setName('隐藏 Obsidian 原生边框')
-        .setDesc('去掉系统画的标题栏（"笔记名 - 库名 - Obsidian 版本号"那一条）。主窗口和桌面小窗口一起变，改完要重启 Obsidian。')
+      setIconRow(new Setting(box).setName('隐藏 Obsidian 原生边框'), 'app-window')
         .addButton((b) => { relaunchBtn = b; b.setCta().setButtonText('重启').onClick(() => this.app.relaunch()); b.buttonEl.hide(); })
         .addToggle((t) => t
           .setValue((ipcRenderer.sendSync('frame') || 'hidden') === 'hidden')
@@ -7568,44 +7551,30 @@ class OneNoteSettingTab extends PluginSettingTab {
     }
 
     new Setting(box).setName('读书').setHeading();
-    new Setting(box)
-      .setName('左边 PDF 翻到下一节时，右边笔记跟着换')
-      .setDesc('关着时，你自己在左边翻页，右边的笔记不动；点右栏的页才会一起换。')
+    setIconRow(new Setting(box).setName('左边 PDF 翻到下一节时，右边笔记跟着换'), 'arrow-right-left')
       .addToggle((t) => t.setValue(s.bookFollow).onChange((v) => { s.bookFollow = v; p.save(); }));
 
     new Setting(box).setName('悬浮目录').setHeading();
     const redrawOutlines = () => { p.save(); for (const o of p.outlines.values()) o.applyState(); };
-    new Setting(box)
-      .setName('显示悬浮目录')
-      .setDesc('在每个笔记右上方显示目录：平时是一排短横线，鼠标移上去展开。')
+    setIconRow(new Setting(box).setName('显示悬浮目录'), 'list-tree')
       .addToggle((t) => t.setValue(s.outlineEnabled).onChange((v) => { s.outlineEnabled = v; p.save(); p.syncOutlines(); }));
-    new Setting(box)
-      .setName('目录的位置')
-      .setDesc('按住目录面板顶上数字和图钉中间的手柄，可以把目录拖到任何地方（比如右栏的页列表上）。点这里放回每篇笔记的右上角，和双击手柄一样。')
+    setIconRow(new Setting(box).setName('目录的位置'), 'move')
       .addButton((b) => b.setButtonText('放回笔记右上角').onClick(() => p.setOutlinePos(null)));
-    new Setting(box)
-      .setName('目录的大小')
-      .setDesc('按住目录面板的上下左右四条边或四个角拖，可以调整目录的宽和高。点这里恢复默认大小，和双击边或角一样。')
+    setIconRow(new Setting(box).setName('目录的大小'), 'scaling')
       .addButton((b) => b.setButtonText('恢复默认大小').onClick(() => p.setOutlineSize(null, null)));
-    new Setting(box)
-      .setName('目录的透明度')
-      .setDesc('往左拖，目录（横线和展开的面板）变得更透明，能看到目录下面的正文；拖到最右边是完全不透明。')
+    setIconRow(new Setting(box).setName('目录的透明度'), 'blend')
       .addSlider((sl) => sl.setLimits(20, 100, 5).setValue(s.outlineOpacity).setDynamicTooltip()
         .onChange((v) => { s.outlineOpacity = v; p.save(); for (const o of p.outlines.values()) o.applySize(); }));
-    new Setting(box)
-      .setName('默认展开到第几级')
-      .setDesc('比这一级浅的标题，下面的子标题都显示。比如设成 3：一级、二级、三级标题都显示，四级标题收起来。')
+    setIconRow(new Setting(box).setName('默认展开到第几级'), 'chevrons-up-down')
       .addDropdown((d) => {
         for (let i = 1; i <= 6; i++) d.addOption(String(i), `第 ${i} 级`);
         d.setValue(String(s.outlineLevel)).onChange((v) => { s.outlineLevel = Number(v); redrawOutlines(); });
       });
-    new Setting(box)
-      .setName('读到哪一节自动展开那一节')
-      .setDesc('打开时，你正在读的标题和它的上级标题下面的子标题都会显示出来。')
+    setIconRow(new Setting(box).setName('读到哪一节自动展开那一节'), 'scan-eye')
       .addToggle((t) => t.setValue(s.outlineAuto).onChange((v) => { s.outlineAuto = v; redrawOutlines(); }));
 
     // 隐藏了的笔记本、分区、页：每一项后面一个"显示"按钮，点了就恢复显示
-    new Setting(box).setName('已隐藏').setHeading();
+    const head = new Setting(box).setName('已隐藏').setHeading();
     const kinds = [['notebook', '笔记本'], ['section', '分区'], ['page', '页']];
     let any = false;
     for (const [kind, label] of kinds) {
@@ -7626,7 +7595,7 @@ class OneNoteSettingTab extends PluginSettingTab {
           }));
       }
     }
-    if (!any) box.createEl('p', { text: '没有隐藏的笔记本、分区或页。在左栏或右栏右键，选"隐藏…"就可以把它藏起来。', cls: 'setting-item-description' });
+    if (!any) head.settingEl.remove(); // 没有隐藏的东西 → 这一块不显示
     else {
       new Setting(box).addButton((b) => b.setButtonText('全部显示').onClick(() => {
         s.hidden = { notebook: {}, section: {}, page: {} };
@@ -7689,7 +7658,7 @@ class StickyListView extends ItemView {
     button('x', '关闭', () => p.closeSmallWindow(this.leaf.getContainer().win)).addClass('is-close');
     root.createDiv({ cls: 'onl-slist-title', text: '便笺' });
     const box = root.createDiv('onl-slist-search');
-    const input = box.createEl('input', { type: 'text', attr: { placeholder: '搜索...', spellcheck: 'false' } });
+    const input = box.createEl('input', { type: 'text', attr: { 'aria-label': '搜索', spellcheck: 'false' } });
     const clear = box.createDiv('onl-slist-clear'); setIcon(clear, 'x');
     const icon = box.createDiv('onl-slist-icon'); setIcon(icon, 'search');
     const changed = () => { this.query = input.value.trim(); clear.toggleClass('is-on', !!input.value); this.render(); };
@@ -7768,7 +7737,6 @@ class StickyListView extends ItemView {
       // 搜到的字在第 5 行以后 → 从有它的那一行开始显示，看得见涂黄的字
       const rows = body.split('\n'), hit = q ? rows.findIndex((t) => t.toLowerCase().includes(q)) : -1;
       if (body) fill(text.createDiv(), rows.slice(hit >= 4 ? hit : 0).slice(0, 5).join('\n'));
-      else text.createDiv({ cls: 'onl-slist-none', text: '记笔记...' });
       const menu = (e) => { e.preventDefault(); e.stopPropagation(); this.cardMenu(file, more); };
       more.onclick = menu; card.oncontextmenu = menu;
       card.ondblclick = () => this.openCard(file);
@@ -7812,9 +7780,8 @@ class OutlineWindowView extends ItemView {
   getIcon() { return this.kind === 'pdf' ? 'book-open-text' : 'list-tree'; }
   async onOpen() {
     this.contentEl.addClass('fo-pop-host');
-    // 现在看的不是笔记（比如 PDF），或者这篇笔记没有标题 → 小窗口里没有目录可显示，显示这行字和关闭按钮（styles.css 里只在没有目录时显示）
+    // 现在看的不是笔记（比如 PDF），或者这篇笔记没有标题 → 没有目录可显示：空着，单独的目录小窗口留一个关闭按钮（styles.css 里只在没有目录时显示）
     const empty = this.contentEl.createDiv('fo-pop-empty');
-    empty.createDiv({ text: this.kind === 'pdf' ? '现在没有打开 PDF，或者这份 PDF 没有目录' : '现在看的不是笔记，或者这篇笔记没有标题' });
     const x = empty.createDiv({ cls: 'fo-close', attr: { 'aria-label': '关闭目录窗口' } });
     setIcon(x, 'x');
     x.onclick = () => this.plugin.closeOutlineWindow(this.kind);
@@ -8762,7 +8729,7 @@ class SearchModal extends Modal {
 
     const top = box.createDiv('onl-search-top');
     setIcon(top.createDiv('onl-search-icon'), 'search');
-    this.input = top.createEl('input', { type: 'text', cls: 'onl-search-input', attr: { placeholder: '搜索' } });
+    this.input = top.createEl('input', { type: 'text', cls: 'onl-search-input', attr: { 'aria-label': '搜索' } });
     const scope = top.createEl('select', { cls: 'dropdown onl-search-scope' });
     for (const [key, label] of SEARCH_SCOPES) scope.createEl('option', { value: key, text: label });
     scope.value = s.searchScope;
@@ -8781,14 +8748,13 @@ class SearchModal extends Modal {
 
     this.list = box.createDiv('onl-search-results');
     // 打字时不搜；按回车才搜（run）
-    // 框里的字改得和上次搜的不一样了 → 上次的结果清掉，只留一行"按回车搜"，免得把旧结果当成新的
+    // 框里的字改得和上次搜的不一样了 → 上次的结果清掉，免得把旧结果当成新的
     this.input.addEventListener('input', () => {
       if (this.input.value.trim() === this.searched || !this.results.length) return;
       this.runId++;
       this.list.empty();
       this.results = [];
       this.sel = -1;
-      this.list.createDiv({ cls: 'onl-search-empty', text: '按回车搜' });
     });
     this.input.addEventListener('keydown', (e) => {
       // 正在用输入法打字吗（拼音还在候选框里，没上屏）？
@@ -8879,7 +8845,6 @@ class SearchModal extends Modal {
     this.results = [];
     this.sel = -1;
     if (!terms.length) {
-      this.list.createDiv({ cls: 'onl-search-empty', text: '输入要找的字，按回车搜' });
       return;
     }
     const hit = (text) => { const t = text.toLowerCase(); return terms.every((w) => t.includes(w)); };
@@ -8966,7 +8931,7 @@ class SearchModal extends Modal {
         if (found.length) list.push({ ...fileRow(page, sec, nb), key: page.path }, ...found);
       }
       if (id !== this.runId) return;
-      if (total >= MAX_TOTAL) list.push({ note: `只列出了前 ${MAX_TOTAL} 处，多打几个字缩小范围` });
+      if (total >= MAX_TOTAL) list.push({ note: true });
       groups.push(['正文', list]);
       this.render(groups, terms);
     }
@@ -8983,7 +8948,7 @@ class SearchModal extends Modal {
     const isHit = (it) => !it.file && !it.note;
     const total = groups.reduce((n, [, items]) => n + items.filter(isHit).length, 0);
     if (!total) {
-      this.list.createDiv({ cls: 'onl-search-empty', text: '没有找到' });
+      setIcon(this.list.createDiv('onl-search-empty'), 'search-x'); // 没有找到
       return;
     }
     for (const [label, items] of groups) {
@@ -8996,7 +8961,7 @@ class SearchModal extends Modal {
       const hidden = {};
       for (const it of items) if (it.n >= SHOW_PER_PAGE && !this.expanded.has(it.key)) hidden[it.key] = (hidden[it.key] || 0) + 1;
       items.forEach((it, k) => {
-        if (it.note) { g.createDiv({ cls: 'onl-search-empty onl-search-note', text: it.note }); return; }
+        if (it.note) return; // 没列全：组名后面的条数带一个 +
         if (it.n >= SHOW_PER_PAGE && !this.expanded.has(it.key)) {
           // 收起来的这一处不画；它是这一页的最后一处 → 画一行"还有 N 处"
           const next = items[k + 1];
@@ -9057,21 +9022,46 @@ class SearchModal extends Modal {
 // 两种可以套着用：**==字==** → 加粗里面套高亮
 // 例："策略 **梯度** 与 ==重要性采样==" → 策略 <strong>梯度</strong> 与 <mark>重要性采样</mark>
 // 彩色标记 =={浅红}字== → <mark class="onl-mark-浅红">字</mark>（颜色见 styles.css）
-function headingInto(el, text) {
+// 公式 $…$ → 画成公式；先把公式换成一个占位的字（\uE000 加序号），公式里的 *、= 才不会被当成加粗、高亮
+//   例："除以$\\sqrt{d_k}$" → 除以√dₖ
+function headingInto(el, text, maths = null) {
+  if (!maths) {
+    maths = [];
+    text = text.replace(/(?<![\\$])\$(?![$\s])((?:\\.|[^$\\])*?(?<!\s))\$(?![\d$])/g, (all, tex) => String.fromCharCode(0xE000 + maths.push(tex) - 1));
+  }
+  const put = (t) => {
+    let from = 0;
+    for (let k = 0; k < t.length; k++) {
+      const tex = maths[t.charCodeAt(k) - 0xE000];
+      if (tex === undefined) continue;
+      if (k > from) el.appendText(t.slice(from, k));
+      mathInto(el.createSpan('onl-math'), tex);
+      from = k + 1;
+    }
+    if (from < t.length) el.appendText(t.slice(from));
+  };
   const re = /\*\*(.+?)\*\*|==(.+?)==/g;
   let i = 0, m;
   while ((m = re.exec(text))) {
-    if (m.index > i) el.appendText(text.slice(i, m.index));
-    if (m[1] != null) headingInto(el.createEl('strong'), m[1]);
+    if (m.index > i) put(text.slice(i, m.index));
+    if (m[1] != null) headingInto(el.createEl('strong'), m[1], maths);
     else {
       const c = m[2].match(MARK_PREFIX);
       const mk = el.createEl('mark');
       if (c) mk.addClass('onl-mark-' + c[1]);
-      headingInto(mk, c ? m[2].slice(c[0].length) : m[2]);
+      headingInto(mk, c ? m[2].slice(c[0].length) : m[2], maths);
     }
     i = m.index + m[0].length;
   }
-  if (i < text.length) el.appendText(text.slice(i));
+  if (i < text.length) put(text.slice(i));
+}
+
+// 把公式 tex 画进 el；Obsidian 的公式库（MathJax）还没加载 → 先放原文，加载好了马上换成公式
+function mathInto(el, tex) {
+  const draw = () => { el.empty(); el.appendChild(renderMath(tex, false)); finishRenderMath(); };
+  if (window.MathJax && window.MathJax.tex2chtml) { draw(); return; }
+  el.setText(tex);
+  loadMathJax().then(draw);
 }
 
 // 把一行 Markdown 原文变成屏幕上看到的字，同时记下看到的每个字在原文里是第几个字
@@ -10659,7 +10649,6 @@ class TylWeatherModal extends Modal {
     const t = this.tyl, s = t.S, box = this.contentEl;
     this.modalEl.addClass('onl-tyl-dlg');
     this.titleEl.setText('此刻的天气');
-    box.createEl('p', { cls: 'onl-tyl-secondary', text: s.weather === 'rain' ? '雨声落在窗边' : s.weather === 'snow' ? '雪夜的微风，轻轻掠过' : '留一点安静' });
     const changed = () => { t.applyLook(); t.save(); };
     const slider = (parent, label, key, min, max, fmt) => {
       const l = parent.createEl('label', { cls: 'onl-tyl-slider' });
@@ -10955,11 +10944,11 @@ function generateSkin(analysis, controls) {
 
 // 五个滑块：照 Research OS 的 theme-settings.js（键、名字、说明、最小、最大、步长、显示格式）
 const SKIN_CONTROL_DEFS = [
-  ['overlayStrength', '背景遮罩强度', '降低复杂背景对文字的干扰', 0.08, 0.72, 0.01, (v) => `${Math.round(v * 100)}%`],
-  ['glassOpacity', '玻璃透明度', '控制前景玻璃的实度', 0.30, 0.78, 0.01, (v) => `${Math.round(v * 100)}%`],
-  ['glassBlur', '玻璃模糊', '控制背景透过卡片时的模糊程度', 0, 40, 1, (v) => `${Math.round(v)}px`],
-  ['contrastBoost', '文字对比度', '增强边框和文字的清晰度', 0, 0.30, 0.01, (v) => `${Math.round(v * 100)}%`],
-  ['accentStrength', '强调色强度', '控制按钮、选中和进度条的颜色', 0.15, 1, 0.01, (v) => `${Math.round(v * 100)}%`],
+  ['overlayStrength', '背景遮罩强度', 'layers', 0.08, 0.72, 0.01, (v) => `${Math.round(v * 100)}%`],
+  ['glassOpacity', '玻璃透明度', 'square-dashed', 0.30, 0.78, 0.01, (v) => `${Math.round(v * 100)}%`],
+  ['glassBlur', '玻璃模糊', 'droplets', 0, 40, 1, (v) => `${Math.round(v)}px`],
+  ['contrastBoost', '文字对比度', 'contrast', 0, 0.30, 0.01, (v) => `${Math.round(v * 100)}%`],
+  ['accentStrength', '强调色强度', 'palette', 0.15, 1, 0.01, (v) => `${Math.round(v * 100)}%`],
 ];
 
 class SkinTheme {
@@ -11114,9 +11103,7 @@ class SkinModal extends Modal {
     const k = this.skin, box = this.contentEl;
     box.empty();
     const t = k.current();
-    const bn = k.plugin.gameConfig().banner;
-    const from = bn.source === 'unsplash' ? 'Unsplash 每天一张' : bn.source === 'folder' ? `文件夹"${bn.folder}"每天一张` : '固定一张图';
-    new Setting(box).setName('背景').setDesc(`Game Life 的头图（${from}）${k.preview ? ' · 正在预览，还没保存' : ''}`)
+    setIconRow(new Setting(box).setName('背景'), 'image')
       .addButton((b) => b.setButtonText('重新分析').onClick(async () => { b.setDisabled(true); await k.reanalyze(); this.draw(); }));
     if (t && t.palette) {
       const pal = box.createDiv('onl-skin-palette');
@@ -11127,18 +11114,18 @@ class SkinModal extends Modal {
       });
     }
     const controls = Object.assign({}, k.controls(), (k.preview && k.preview.controls) || {});
-    new Setting(box).setName('浅色 / 深色').setDesc('浅色：底色是带一点头图颜色的米白，字是深色。深色：Research OS 原样。')
+    setIconRow(new Setting(box).setName('浅色 / 深色'), 'sun-moon')
       .addDropdown((d) => d.addOption('light', '浅色').addOption('dark', '深色').setValue(controls.mode || 'light')
         .onChange((v) => { k.previewControls({ mode: v }); this.draw(); }));
-    SKIN_CONTROL_DEFS.forEach(([key, name, desc, min, max, step, fmt]) => {
-      const st = new Setting(box).setName(name).setDesc(desc);
+    SKIN_CONTROL_DEFS.forEach(([key, name, icon, min, max, step, fmt]) => {
+      const st = setIconRow(new Setting(box).setName(name), icon);
       st.addSlider((sl) => {
         sl.setLimits(min, max, step).setValue(controls[key]).setDynamicTooltip();
         const val = st.controlEl.createSpan({ cls: 'onl-skin-value', text: fmt(controls[key]) });
         sl.onChange((v) => { k.previewControls({ [key]: v }); val.setText(fmt(v)); this.cancel.disabled = false; });
       });
     });
-    new Setting(box).setName('锁定配色').setDesc('锁定后头图换了只换图片，不重新计算现有颜色。')
+    setIconRow(new Setting(box).setName('锁定配色'), 'lock')
       .addToggle((tg) => tg.setValue(!!controls.locked).onChange((v) => { k.previewControls({ locked: v }); this.cancel.disabled = false; }));
     const acts = box.createDiv('onl-skin-actions');
     const apply = acts.createEl('button', { cls: 'mod-cta', text: '应用' });
