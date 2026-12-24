@@ -1436,6 +1436,16 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
       menu.appendChild(item);
     };
     addItem('align-left', '便笺列表', '', () => this.openStickyList(win));
+    // 重命名：这一行自己变成输入框（菜单不收），见 renameInSticky
+    const nameRow = doc.createElement('div');
+    nameRow.className = 'onl-sticky-item is-extra is-rename';
+    const nameIcon = doc.createElement('span');
+    nameIcon.className = 'onl-sticky-item-icon';
+    setIcon(nameIcon, 'pencil');
+    nameRow.appendChild(nameIcon);
+    nameRow.appendChild(doc.createTextNode('重命名'));
+    nameRow.addEventListener('click', () => this.renameInSticky(win, path, nameRow, mask, close));
+    menu.appendChild(nameRow);
     // 这篇便笺现在是不是置顶的（默认是）。点一下改成相反，记进 settings.stickyTops，卡片马上跟着变
     const pinned = this.settings.stickyTops[path] !== false;
     addItem(pinned ? 'pin' : 'pin-off', pinned ? '取消始终置顶' : '始终置顶', 'is-extra', async () => {
@@ -1454,6 +1464,47 @@ module.exports = class OneNoteLayoutPlugin extends Plugin {
     addItem('trash-2', '删除笔记', 'is-danger', () => this.deleteSticky(path));
     doc.body.appendChild(mask);
     doc.body.appendChild(menu);
+  }
+
+  // 便笺菜单里点了"重命名"：row 这一行的字换成输入框，里面是笔记现在的名字，全选着，直接打字就是换名字（和在访达里改名一样）
+  //   按回车、点菜单外面、点别的窗口 → 改名，菜单收回；按 Esc → 不改，菜单收回
+  //   名字是空的、没变 → 不改；同一个文件夹里已经有这个名字 → 不改，提示一句，输入框留着让你接着改
+  //   改完：右栏、便笺列表、别的笔记里指向它的链接跟着变（fileManager.renameFile），便笺最上面显示新名字
+  renameInSticky(win, path, row, mask, close) {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile) || row.querySelector('input')) return;
+    const input = win.document.createElement('input');
+    input.type = 'text';
+    input.className = 'onl-sticky-name';
+    input.value = file.basename;
+    input.spellcheck = false;
+    row.lastChild.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    // 返回 true → 可以收菜单了；false → 重名，留着
+    const submit = () => {
+      if (done) return true;
+      const name = input.value.replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/^[.\s]+/, '').trim();
+      if (!name || name === file.basename) { done = true; return true; }
+      const full = `${name}.${file.extension}`;
+      if (file.parent.children.some((c) => c !== file && c.name.toLowerCase() === full.toLowerCase())) { new Notice(`这里已经有叫"${name}"的页了，换个名字`); return false; }
+      done = true;
+      // 自己起了名字 → 不再当作没起名的新便笺：空着关掉也不删，关掉时也不用第一行字起名
+      delete this.settings.stickyNew[file.path];
+      delete this.settings.stickyAuto[file.path];
+      this.save();
+      this.app.fileManager.renameFile(file, normalizePath((file.parent.path === '/' ? '' : file.parent.path + '/') + full));
+      return true;
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 拼音还没上屏时的回车是给输入法的
+      if (e.key === 'Escape') { done = true; return; } // 菜单由 stickyKey 收
+      if (e.key === 'Enter') { e.preventDefault(); if (submit()) close(); }
+    });
+    // 点菜单外面：先改名，再让菜单收（mask 自己的 mousedown 也会收，这里在它之前跑）；重名 → 不收
+    mask.addEventListener('mousedown', (e) => { if (!submit()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    input.addEventListener('blur', () => { if (!win.document.hasFocus()) submit(); });
   }
 
   // 返回 win 这个窗口里那篇笔记的路径；窗口里没有笔记 → 返回 ''

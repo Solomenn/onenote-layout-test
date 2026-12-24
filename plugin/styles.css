@@ -458,7 +458,8 @@ body.onl-sticky.is-popout-window[data-onl-empty="1"][data-onl-active="1"] .cm-co
   color: #333;
 }
 /* 插件自己多出来的几项（置顶、停靠、导出、在访达中显示）：矮一点，304×311 的便笺里整个菜单放得下 */
-.onl-sticky-item.is-extra { height: calc(30 * var(--onl-d, 1px)); font-size: calc(13 * var(--onl-d, 1px)); }
+.onl-sticky-item.is-extra { height: calc(25 * var(--onl-d, 1px)); font-size: calc(13 * var(--onl-d, 1px)); }
+.onl-sticky-item input.onl-sticky-name[type="text"] { flex: 1; min-width: 0; height: calc(21 * var(--onl-d, 1px)); margin: 0 calc(12 * var(--onl-d, 1px)) 0 calc(-5 * var(--onl-d, 1px)); padding: 0 4px; font-size: inherit; color: #333; background: #fff; border: 1px solid #007AC1; border-radius: 0; box-shadow: none; }
 .onl-sticky-item:hover { background: #EDEDED; }
 .onl-sticky-item:active { background: #DADADA; }
 .onl-sticky-item.is-danger { color: #E91F00; }

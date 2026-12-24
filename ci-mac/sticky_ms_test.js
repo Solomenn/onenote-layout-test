@@ -85,6 +85,15 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   const r9 = await rec(A), i9 = r9.findIndex((r, i) => i && r[2] !== r9[i - 1][2]), i8 = r9.findIndex((r) => r[4] === '#E4F9E0');
   m = await run(`return { 色: P.settings.stickyColors['${A}'], 纸: W('${A}').document.body.style.getPropertyValue('--onl-paper'), 菜单: !!W('${A}').document.querySelector('.onl-sticky-menu') }`);
   check('9. 点绿色：换成绿色，停 0.33 秒后菜单收回', m.色 === 1 && m.纸 === '#E4F9E0' && !m.菜单 && i9 > 0 && r9[i9][0] - r9[i8][0] >= 280 && r9[i9][0] - r9[i8][0] <= 420, { ...m, 换色到开始收的毫秒: i9 > 0 ? r9[i9][0] - r9[i8][0] : null }); shot('9-绿色');
+  // ⋯ 里重命名：回车改；Esc 不改；重名不改、输入框留着；点菜单外面改
+  const names = () => run(`const w = [...P._barWins].find((w) => w !== window && !w.closed && w.document.body.hasClass('onl-sticky')); return { 路径: P.stickyPath(w), 标题: w.document.querySelector('.inline-title').textContent, 菜单: !!w.document.querySelector('.onl-sticky-menu'), 输入框: (w.document.querySelector('.onl-sticky-name') || {}).value, 色: P.settings.stickyColors[P.stickyPath(w)] }`);
+  const ren = async (path, name, end) => { await click(path, '.onl-sticky-btn.is-more'); await sleep(500); await click(path, '.is-rename'); await sleep(300); if (name === '新名字') shot('9b-重命名'); hid('type', name, ...end); await sleep(1200); return names(); };
+  m = await ren(A, '新名字', ['key', 'enter', '-']); const A2 = DIR + '新名字.md';
+  check('9b. ⋯ 重命名，打字、回车：文件名、便笺标题都变，颜色还在，菜单收回', m.路径 === A2 && m.标题 === '新名字' && !m.菜单 && m.色 === 1, m);
+  m = await ren(A2, '不要了', ['key', 'esc', '-']); check('9c. 按 Esc 不改', m.路径 === A2 && !m.菜单, m);
+  m = await ren(A2, '算法面经题目', ['key', 'enter', '-']); check('9d. 重名：不改，输入框留着', m.路径 === A2 && m.菜单 && m.输入框 === '算法面经题目', m); shot('9d-重名');
+  hid('key', 'a', 'cmd', 'type', 'ACM输入输出'); const out9 = (await run(`const b = W('${A2}').electronWindow.getBounds(); return [b.x + 150, b.y + b.height - 5]`)); hid('click', ...out9); await sleep(1200); m = await names();
+  check('9e. 点菜单外面：改名，菜单收回', m.路径 === A && !m.菜单, m);
   // + 新建：同样大小、同样颜色、开在右边隔 10、上边对齐、光标在写字的地方、没有标题
   const before = (await run(`return HERE()`))[0];
   await click(A, '.onl-sticky-btn.is-add'); await sleep(2200);
@@ -144,11 +153,11 @@ const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}
   await click(A, '.cm-content'); const small = async (w, hh) => { await run(`W('${A}').electronWindow.setSize(${w}, ${hh}); return 1`); await sleep(700); return (await look(A)).底部; };
   m = [await small(240, 311), await small(260, 311), await small(304, 190), await small(304, 311)]; check('25. 宽 240 或高 190 时没有底部按钮，宽 260、304×311 有', !m[0] && m[1] && !m[2] && m[3], m);
   // 停靠：拉下来时底部按钮不盖住短横条；取消停靠后菜单还开得了
-  await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await click(A, '.onl-sticky-item', 2); await sleep(1200); let d1 = await run(`return HERE().find((x) => x.path === '${A}')`);
+  await click(A, '.onl-sticky-btn.is-more'); await sleep(400); await click(A, '.onl-sticky-item', 3); await sleep(1200); let d1 = await run(`return HERE().find((x) => x.path === '${A}')`);
   await click(A, '.onl-dock-tab'); await sleep(700); shot('26-停靠拉下来'); let d2 = await run(`return HERE().find((x) => x.path === '${A}')`);
   await click(A, '.onl-dock-grip'); await sleep(900); let d3 = await run(`return HERE().find((x) => x.path === '${A}')`);
   check('26. 停靠：收成便笺口、点开、点短横条收起', d1.h <= 40 && d2.h > 200 && d3.h <= 40, [d1, d2, d3]);
-  await click(A, '.onl-dock-tab'); await sleep(700); await click(A, '.onl-sticky-btn.is-more'); await sleep(500); await click(A, '.onl-sticky-item', 2); await sleep(1000);
+  await click(A, '.onl-dock-tab'); await sleep(700); await click(A, '.onl-sticky-btn.is-more'); await sleep(500); await click(A, '.onl-sticky-item', 3); await sleep(1000);
   d1 = await run(`return HERE().find((x) => x.path === '${A}')`); check('27. ⋯ 里取消停靠，回到原来大小', d1.h === 311 && d1.w === 304, d1);
   check('没有报错', errors.length === 0, errors);
   const ok = results.filter(Boolean).length;
