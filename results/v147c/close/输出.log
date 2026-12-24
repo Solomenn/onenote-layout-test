@@ -1,0 +1,27 @@
+
+[notice] A new release of pip is available: 26.3 -> 26.3.1
+[notice] To update, run: /Users/runner/work/_temp/cdp-close/py/bin/python3.15 -m pip install --upgrade pip
+Obsidian 1.16.2，插件 1.47.0
+一张-点×
+  别的软件在前面：Obsidian 330,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Finder 52,85 920x464 | Obsidian 0,40 700x660 ‖ 当前软件 Finder
+  点了便笺：Obsidian 330,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Finder 52,85 920x464 | Obsidian 0,40 700x660 ‖ 当前软件 Obsidian
+  关了便笺：Obsidian 0,40 700x660 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Finder 52,85 920x464 ‖ 当前软件 Obsidian
+  主窗口：["主窗口变成当前窗口"]
+不对  一张-点×：别的软件的窗口还在主窗口前面："Obsidian 0,40 700x660 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Finder 52,85 920x464 ‖ 当前软件 Obsidian"
+一张-⌘W
+  别的软件在前面：Obsidian 330,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Finder
+  点了便笺：Obsidian 330,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Obsidian
+  关了便笺：Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Obsidian
+  主窗口：[]
+对  一张-⌘W：别的软件的窗口还在主窗口前面："Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Obsidian"
+两张-点×
+  别的软件在前面：Obsidian 660,80 304x311 | Obsidian 330,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Finder
+  点了便笺：Obsidian 330,80 304x311 | Obsidian 660,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Obsidian
+  关了便笺：Obsidian 660,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Obsidian
+  主窗口：[]
+对  两张-点×：别的软件的窗口还在主窗口前面："Obsidian 660,80 304x311 | Finder 81,114 920x436 | Calculator 62,354 230x408 | Obsidian 0,40 700x660 | Finder 52,85 920x464 ‖ 当前软件 Obsidian"
+对  关完以后主窗口还能当当前窗口：[true,true]
+对  没有报错：[]
+
+4/5 项对
+
