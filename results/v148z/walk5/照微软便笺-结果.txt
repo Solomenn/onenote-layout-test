@@ -1,0 +1,13 @@
+Obsidian 1.16.2，插件 1.48.1
+★ 9 长折叠展开后滚到中间：{"看得见箭头":false}
+★ 10 在展开的折叠里面右键：["Add link","Add external link","Select all","Format","Paragraph","Insert","Cut","Copy","Paste","Paste as plain text","取消折叠","插入画板","在访达中显示","新1"]
+★ 11 点左边的竖线：[]
+★ 12 表格格子右键：["Look up “cellword”","Add link","Add external link","Select all","Search for “cellword”","Extract current selection...","Format","Paragraph","Insert","Cut","Copy","Paste","Paste as plain text","折叠","插入画板","在访达中显示","新2","Row","Column","Sort by column (A to Z)","Sort by column (Z to A)"]
+★ 12b 刚折完：[["一",0],["",1],["二",0],["other",0]]
+★ 12c 点到别的格子：[["一",0],["cellword",0],["二",0],["other",0]]
+★ 12d 阅读模式：["一","","二","other"]
+★ 13 引用框里的···上右键：["Edit","Callout type"]
+★ 14 复制出来的字："问题 <!--折叠-->答案<!--/折叠--> 后面"
+对  没有报错：[]
+
+1/1 项对
