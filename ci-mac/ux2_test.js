@@ -1,0 +1,72 @@
+// 只看和隐藏看得见、标了藏着的标记有提示、旗子快捷键、空画板撤销、PDF 高亮撤销
+// 用法：node ux2_test.js 输出文件夹；库由 ux2_test.sh 建；Obsidian 以 --remote-debugging-port=9222 启动
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const WebSocket = require('ws');
+const [out] = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+const log = (s) => { lines.push(s); console.log(s); };
+const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}/hid.py`, ...a.map(String)]);
+(async () => {
+  const page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((p) => p.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => ws.on('open', r));
+  let n = 0; const wait = {}; const errors = [];
+  ws.on('message', (m) => { const d = JSON.parse(m); if (d.id && wait[d.id]) { wait[d.id](d); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(d.params.exceptionDetails.exception?.description)); });
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; wait[id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (expr) => { const r = await Promise.race([sleep(30000).then(() => ({ result: { exceptionDetails: { exception: { description: '等了 30 秒没回来' } } } })), send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true })]); return r.result?.exceptionDetails ? '出错：' + r.result.exceptionDetails.exception?.description : r.result?.result?.value; };
+  await send('Runtime.enable');
+  await run(`localStorage.setItem('enable-plugin-' + app.appId, 'true'); await app.plugins.setEnable(true); return 1`);
+  await sleep(3000);
+  await run(`const b = [...document.querySelectorAll('.modal button')].find((x) => /Trust author|信任/.test(x.textContent)); if (b) b.click(); return 1`);
+  await sleep(2000);
+  await run(`await app.plugins.enablePluginAndSave('onenote-layout'); app.setting?.close(); return 1`);
+  await sleep(4000);
+  log('Obsidian ' + (await run(`return electron.ipcRenderer.sendSync('version')`)) + '，插件 ' + (await run(`return app.plugins.manifests['onenote-layout'].version`)));
+  const results = [];
+  const check = (name, ok, s) => { results.push(ok); log(`${ok ? '对' : '不对'}  ${name}：${JSON.stringify(s)}`); };
+  const shot = (name) => { try { execFileSync('screencapture', ['-x', `${out}/${name}.png`]); } catch (e) { log('截图失败 ' + name); } };
+  await run(`window.P = app.plugins.plugins['onenote-layout']; window.L = app.workspace.getLeaf(false); electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 1000, height: 700 }); P.settings.outlinePinned = true; const v = app.vault, d = '笔记本/面经/算法/'; await v.create(d + '甲页.md', '## 链表\\n\\n#### 反转\\n\\n答\\n\\n#### ==缓存==\\n\\n答\\n\\n## 树\\n\\n结尾'); await v.create(d + '全黄.md', '## ==一==\\n\\n## ==二==\\n'); await v.createBinary(d + '论文.pdf', new TextEncoder().encode('%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 500]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\\n4 0 obj<</Length 60>>stream\\nBT /F1 24 Tf 40 420 Td (Policy gradient theorem) Tj ET      \\nendstream endobj\\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\\ntrailer<</Root 1 0 R>>\\n').buffer); await L.openFile(v.getAbstractFileByPath(d + '甲页.md')); app.workspace.rightSplit.expand(); await P.openPanels(true); return 1`); await sleep(3500);
+  const text = () => run(`return L.view.editor.getValue()`);
+  const spot = (js) => run(`${js}; if (!e) return null; const r = e.getBoundingClientRect(), b = electron.remote.getCurrentWindow().getContentBounds(); return { x: b.x + r.left + Math.min(r.width / 2, 40), y: b.y + r.top + r.height / 2 }`);
+  const q = (sel, t) => `const e = [...document.querySelectorAll('${sel}')].find((x) => x.offsetParent && x.textContent.trim() === '${t}')`;
+  const press = async (kind, js) => { const p = await spot(js); if (p) hid(kind, p.x, p.y); await sleep(900); return !!p; };
+  const key = async (...a) => { hid('key', ...a); await sleep(900); };
+  const away = async () => { hid('move', 300, 640); await sleep(700); };
+  const see = () => run(`const r = [...document.querySelectorAll('.fo-root')].find((x) => x.offsetParent && x.querySelector('.fo-markdots')); return [...r.querySelectorAll('.fo-markdot, .fo-hidemarks, .fo-level, .fo-pin')].filter((x) => { let o = 1; for (let e = x; e && e !== r; e = e.parentElement) o *= getComputedStyle(e).opacity; return x.getBoundingClientRect().width && o > .2; }).map((x) => x.dataset.c || (x.classList.contains('fo-hidemarks') ? '齿轮' : x.className)).join()`);
+  const list = () => run(`return [...document.querySelectorAll('.fo-item')].filter((x) => x.offsetParent).map((x) => x.textContent.trim()).join(' ')`);
+  const notices = () => run(`return [...document.querySelectorAll('.notice')].map((x) => x.textContent)`);
+  const clear = () => run(`document.querySelectorAll('.notice').forEach((x) => x.remove()); return 1`);
+  const gear = () => press('click', `const e = [...document.querySelectorAll('.fo-hidemarks')].find((x) => x.offsetParent)`), hide = (c) => press('click', `const e = document.querySelector('.onl-markpal.is-hide [data-c="${c}"]')`);
+  const dot = (c) => press('click', `const e = [...document.querySelectorAll('.fo-markdot')].find((x) => x.offsetParent && x.dataset.c === '${c}')`);
+  let v, w;
+  await away(); v = await see(); check('1. 什么都没开：那一排全藏着', v === '', v);
+  await gear(); await hide('黄'); await key('esc', '-'); await away(); v = await see(); check('2. 藏着黄色、鼠标移开：蓝色齿轮还看得见，别的藏着', v === '齿轮', v); shot('操作二-藏黄');
+  await run(`await L.openFile(app.vault.getAbstractFileByPath('笔记本/面经/算法/全黄.md')); return 1`); await sleep(2000); v = await see(); check('3. 全是黄的那篇：目录空了，齿轮看得见', v === '齿轮' && await list() === '', v); shot('操作二-全黄');
+  await run(`await L.openFile(app.vault.getAbstractFileByPath('笔记本/面经/算法/甲页.md')); return 1`); await sleep(2000); await clear();
+  await press('move', q('.fo-item', '反转')); await key('r', 'cmd'); await sleep(800); v = await notices(); check('4. 藏着黄色时标黄：提示去哪找', v.some((x) => x.includes('已标黄') && x.includes('齿轮')) && !(await list()).includes('反转'), v); shot('操作二-标黄提示');
+  await clear(); await key('z', 'cmd'); v = await list(); check('5. ⌘Z：回来，没有多余的提示', v.includes('反转') && !(await notices()).length, v);
+  await press('move', q('.fo-item', '反转')); await key('i', 'cmd'); await sleep(600); check('6. 没藏删除线时加删除线：不提示', !(await notices()).length, 1); await key('z', 'cmd');
+  await gear(); await hide('黄'); await key('esc', '-');
+  // 旗子的快捷键
+  await run(`P.setHotkey('onenote-layout:flag', [{ modifiers: ['Mod', 'Shift'], key: 'G' }]); return 1`); const flagged = () => run(`return [...document.querySelectorAll('.fo-item')].filter((x) => x.querySelector('.fo-flag')).map((x) => x.textContent.trim()).join(' ')`);
+  await press('move', q('.fo-item', '反转')); await key('g', 'cmd+shift'); v = await flagged(); await key('g', 'cmd+shift'); w = await flagged(); check('7. 设了快捷键：鼠标停在标题上按一下插旗，再按拔掉', v === '反转' && w === '', { v, w });
+  await away(); await run(`L.view.editor.focus(); L.view.editor.setCursor(L.view.editor.getValue().split('\\n').indexOf('## 树'), 3); return 1`); await key('g', 'cmd+shift'); v = await flagged(); check('8. 光标在正文的"树"那一行：给"树"插', v === '树', v);
+  await dot('红旗'); await away(); v = await see(); check('9. 只看旗子、鼠标移开：旗子看得见', v === '红旗', v); await dot('红旗');
+  // 画板
+  const pngs = () => run(`return app.vault.getFiles().filter((f) => f.name.startsWith('画板-')).length`);
+  const before = await text(); await run(`L.view.editor.focus(); L.view.editor.setCursor(L.view.editor.lastLine(), 0); app.commands.executeCommandById('onenote-layout:insert-board'); return 1`); await sleep(2000); const p1 = await pngs(); await key('z', 'cmd'); await sleep(1500); const p2 = await pngs(), back = await text() === before; await key('z', 'cmd+shift'); await sleep(1800); const p3 = await pngs(); check('10. 插画板再 ⌘Z：图片一起没了；⌘⇧Z：图片又有了', p1 === 1 && p2 === 0 && back && p3 === 1, { p1, p2, back, p3 }); shot('操作二-画板重做');
+  await run(`const e = L.view.editor, n = e.getValue().split('\\n').findIndex((x) => x.includes('onl-board {')); e.replaceRange(e.getLine(n).replace('"items":[]', '"items":[{"src":"图甲.png","x":1,"y":1,"w":9,"h":9}]'), { line: n, ch: 0 }, { line: n, ch: e.getLine(n).length }); return 1`); await sleep(1500); await run(`L.view.editor.setValue('空'); return 1`); await sleep(1800); v = await pngs(); check('11. 放过东西的画板删掉：图片留着', v === 1, v);
+  // PDF 高亮
+  await run(`await L.openFile(app.vault.getAbstractFileByPath('笔记本/面经/算法/论文.pdf')); return 1`); await sleep(5000);
+  const hl = () => run(`return (P.settings.pdfHighlights?.['笔记本/面经/算法/论文.pdf'] || []).map((h) => h.color).join()`); const span = `const e = [...document.querySelectorAll('.textLayer span')].find((x) => x.textContent.includes('Policy'))`; const item = (t) => q('.menu .menu-item', t);
+  await run(`${span}; const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); return 1`); await press('right', span); await press('click', item('高亮')); v = await hl(); await key('z', 'cmd'); w = await hl(); await key('z', 'cmd+shift'); const h3 = await hl(); check('12. PDF 加高亮：⌘Z 没了，⌘⇧Z 又有', v !== '' && w === '' && h3 === v, { v, w, h3 });
+  await press('right', span); await press('click', item('删除高亮')); v = await hl(); await key('z', 'cmd'); w = await hl(); check('13. 误删高亮：⌘Z 回来', v === '' && w === h3, { v, w }); shot('操作二-高亮回来');
+  await run(`const h = P.settings.pdfHighlights['笔记本/面经/算法/论文.pdf'][0]; P.setHighlightColor(L.view.file, h.id, 'red'); return 1`); v = await hl(); await key('z', 'cmd'); w = await hl(); check('14. 改颜色：⌘Z 变回来', v === 'red' && w === h3, { v, w });
+  v = await run(`app.setting.open(); app.setting.openTabById('onenote-layout'); await new Promise((r) => setTimeout(r, 800)); const e = [...app.setting.containerEl.ownerDocument.querySelectorAll('.setting-item-name')].find((x) => x.textContent.trim() === '标红旗'); e?.scrollIntoView({ block: 'center' }); return e && e.closest('.setting-item').querySelector('.onl-key-field').textContent`); check('15. 设置里有"标红旗"，写着现在的键', !!v && v.includes('G'), v); shot('操作二-设置'); await run(`app.setting.close(); return 1`);
+  log(errors.length ? '网页报错：' + errors.join('\n') : '网页报错：没有');
+  log(results.every(Boolean) ? '全部对' : '有不对的');
+  fs.writeFileSync(`${out}/操作二-结果.txt`, lines.join('\n'));
+  process.exit(results.every(Boolean) ? 0 : 1);
+})().catch((e) => { log('测试出错 ' + e.stack); fs.writeFileSync(`${out}/操作二-结果.txt`, lines.join('\n')); process.exit(1); });

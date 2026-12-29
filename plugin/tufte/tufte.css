@@ -1,0 +1,2013 @@
+/* Tufte 样式（onenote-layout）——由 build-css.js 生成，不要手改
+   只放 Tufte 的功能要用到的样式：旁注、边注、题记、横幅、图、行内简写、反向链接片段，和阅读视图右边留出的页边；
+   字体、颜色、标题、表格、代码、链接、高亮这些都还是 OneNote 布局自己的。
+   最后一节"编辑模式页边"等是 OneNote 布局自己加的，原版没有。
+   内容来自：
+   · Tufte for Obsidian 主题 theme.css — MIT © 2026 Daocheng Lin（https://github.com/PleiadesM/TufteObsidian）
+     改写自 Tufte CSS — MIT © Dave Liepmann 等（https://github.com/edwardtufte/tufte-css）
+   · Tufte Suite styles.css — MIT © 2026 Daocheng Lin（https://github.com/PleiadesM/tufte-suite）
+   许可证全文见 third-party/ 文件夹。 */
+
+/* ===== Tufte Suite styles.css（原样） ===== */
+/* Tufte Suite 1.3.1 - GENERATED 2026-08-14 by build-tufte-suite.js.
+   One suite-level block (the settings tab bar), then a concatenation of
+   the standalone plugins' styles.css in load order:
+   tufte-backlinks, tufte-figures, tufte-sidenotes.
+   (tufte-inline has no styles.css; its styling lives in the Tufte theme.)
+   Do not hand-edit; fix the generator (suite block) or the standalone
+   plugin's styles.css and regenerate. */
+
+/* ═══════════ suite-level: the Typefaces tab bar + companion slots ═══════════ */
+
+.tufte-suite-typeface-tabs {
+  display: flex;
+  gap: var(--size-4-2);
+  margin: var(--size-4-2) 0 var(--size-4-3);
+}
+.tufte-suite-typeface-tabs .tufte-suite-typeface-tab.is-active {
+  border-bottom: 2px solid var(--interactive-accent);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  font-weight: var(--font-semibold);
+}
+.tufte-suite-companion-slot {
+  border-top: 1px solid var(--background-modifier-border);
+  margin-top: var(--size-4-3);
+}
+
+/* ═══════════ tufte-backlinks 1.0.1 styles.css ═══════════ */
+
+/* ============================================================================
+   Tufte Backlinks plugin styles
+
+   Every rule is scoped to the plugin's own rendered wrapper inside a backlink
+   match, so nothing here can reach the global Search pane or ordinary note
+   content. The rules are STRUCTURAL — the theme keeps ownership of colour and
+   type in the backlinks pane (theme.css, "Backlinks" section), which still
+   applies because the rendered content re-uses Obsidian's own
+   `.search-result-file-matched-text` class.
+
+   The one exception is the target-link rule: that treatment IS the feature,
+   and it uses the theme's accent with a fallback to Obsidian's, so the plugin
+   also looks right under other themes.
+   ============================================================================ */
+
+/* The backlink reference itself — the link in the snippet that resolves to
+   the page whose mentions are being listed. Bold + underlined + accent red so
+   it stands apart from whatever else the snippet renders. Specificity is kept
+   modest on purpose, so theme.css can refine it (underline thickness, offset)
+   later without reaching for !important. */
+.backlink-pane
+  .search-result-file-match
+  .tufte-backlinks-rendered
+  a.internal-link.tufte-backlinks-target {
+  font-weight: bold;
+  text-decoration: underline;
+  color: var(--tufte-accent, var(--text-accent));
+}
+
+/* A mention is one line of context, not a document: flatten the block spacing
+   so a rendered paragraph occupies the same visual slot the raw text did, and
+   zero the outer edges so the match keeps the theme's own padding. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered p,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered ul,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered ol,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered blockquote,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered pre,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered table {
+  margin: 0.15em 0;
+}
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered > :first-child {
+  margin-top: 0;
+}
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered > :last-child {
+  margin-bottom: 0;
+}
+
+/* Heading safety net. Markers are stripped before rendering, so this only
+   catches what the stripper can't see (an embed's own heading, a future
+   Obsidian snippet shape) — but a display-size heading inside a mention list
+   would wreck the pane, so the net stays. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered h1,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered h2,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered h3,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered h4,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered h5,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered h6 {
+  /* Every heading font-size competitor is a normal declaration — app.css's
+     `.markdown-rendered hN { font-size: var(--hN-size) }` (0,1,1) and the
+     Tufte theme's mobile `.markdown-preview-view hN` (0,1,1); since the
+     theme's 1.15.6 !important audit none is important — so this (0,3,1)
+     wins on specificity alone. */
+  font-size: 1em;
+  font-weight: inherit;
+  font-family: inherit;
+  line-height: inherit;
+  margin: 0.15em 0;
+}
+
+/* Lists: enough indent to read as a list, far less than the editor's. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered ul,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered ol {
+  padding-inline-start: 1.2em;
+}
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered li {
+  margin: 0;
+}
+
+/* Code blocks wrap instead of raising a horizontal scrollbar in a pane this
+   narrow. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  /* Under third-party themes this (0,3,1) beats any normal pre sizing. The
+     one important competitor is the Tufte theme's own
+     `.markdown-preview-view pre { font-size: 0.65em !important }`, which a
+     normal declaration cannot outrank — so THAT fight is settled by an
+     insulation rule in theme.css's Backlinks section, keeping this
+     stylesheet !important-free per the community-directory guideline. */
+  font-size: 0.9em;
+}
+
+/* ---- Note-context insulation --------------------------------------------
+   The in-document backlinks block lives INSIDE the note's
+   `.markdown-preview-view`, so the theme's note typography — tuned for a 21px
+   body — cascades straight into these snippets, which the app sets at 12px
+   (`.search-result-file-matches` → `--font-ui-smaller`). Measured against the
+   real app.css + theme.css stack, inline code landed at 7.8px and task lines
+   at 10.2px. Anything the theme sizes relative to the note body has to be
+   re-anchored to the snippet's own size here. Sidebar-pane snippets are
+   unaffected either way — these rules are simply neutral there.
+   ------------------------------------------------------------------------- */
+
+/* Inline code: the theme's `.markdown-preview-view :not(pre) > code
+   { font-size: 0.65em }` has been a normal declaration since the theme's
+   1.15.6 !important audit, so this (0,3,1) outranks it (0,1,2) — and any
+   third-party theme's code sizing — on specificity alone. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered code {
+  font-size: 0.9em;
+}
+
+/* Task lines sit at snippet size like every other line. The theme's
+   `.markdown-preview-view li.task-list-item { font-size: 0.85em }` is not
+   important, so specificity alone settles it. */
+.backlink-pane
+  .search-result-file-match
+  .tufte-backlinks-rendered
+  li.task-list-item {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Media net: embeds are demoted to links before rendering, so this only backs
+   that up — a mention must never turn into a picture or a player. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered img,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered video,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered audio,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered iframe,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered .internal-embed {
+  display: none;
+}
+
+/* The whole snippet stays ONE affordance — click anywhere to jump to the
+   mention, exactly as before the plugin. Inert sub-elements also mean a
+   checkbox in a rendered task line can never mutate the source file. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered a,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered input,
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered button {
+  pointer-events: none;
+}
+
+/* MathJax ships its own display margins, which push a mention out of line.
+   Targets the `.MathJax` class MathJax v3 stamps on its container (the error
+   path emits "MathJax mjx-output-error", so it still matches): this (0,4,0)
+   outranks MathJax's runtime `mjx-container[jax][display]` margins (0,2,1)
+   and the theme's `.math-block > .MathJax` margins (0,3,0) — all normal
+   declarations — so no !important is needed. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered .MathJax {
+  margin: 0;
+}
+
+/* A snippet that starts at the top of a note can render its frontmatter. */
+.backlink-pane .search-result-file-match .tufte-backlinks-rendered .frontmatter,
+.backlink-pane
+  .search-result-file-match
+  .tufte-backlinks-rendered
+  .frontmatter-container {
+  display: none;
+}
+
+/* ═══════════ tufte-figures 1.9.0 styles.css ═══════════ */
+
+/* ============================================================================
+   Tufte Figures plugin styles
+
+   Layout for the three figure modes, gated by `body.tufte-figures-enabled`
+   (set by the plugin only while the Tufte theme is active) and scoped to
+   Reading view. The editor stays single-column: figure callouts appear as
+   ordinary callouts there, matching the Tufte Sidenotes plugin.
+
+   Modes:
+    1. [!figure]       — image in the text column, caption + "Fig. N."
+                         FLOATED into the right margin with the sidenote
+                         plugin's exact recipe (float/clear right, 22cqi,
+                         −24cqi pull), so captions and sidenotes stack in
+                         one clear:right queue — no more overlap — and
+                         share the same left edge. (A two-column grid
+                         until 2026-08-13: grid columns neither clear
+                         floats nor get cleared, so a nearby sidenote
+                         overlapped the caption, and the grid's caption
+                         edge sat 2cqi left of the sidenotes'.)
+                         The postprocessor builds canonical caption/image
+                         containers and folds the callout title into the
+                         caption as a red italic label.
+     2. [!figure-full]  — image spans the column + right gutter; the title
+                          element is hidden and the postprocessor prepends
+                          a "Fig. N." label inline at the start of the
+                          caption beneath the image.
+     3. [!figure-margin] — image + caption both in the margin; the title
+                           is folded into the caption as a red italic label.
+                           Legacy image-bearing [!marginnote] callouts are
+                           still styled/read for older notes.
+
+   In-text reference: rendered as a clickable black "(Fig. N)" with an
+   underline — the same in editor live preview and in reading view.
+
+   Geometry mirrors the marginalia in tufte-sidenotes/styles.css: pane-
+   proportional `cqi` widths/pulls (22cqi caption in the 30cqi gutter) that
+   scale instead of overflowing, collapsing in-flow via the theme's
+   `@container tufte-pane (max-width: 760px)` (Tufte CSS's own breakpoint;
+   + a 600px phone breakpoint).
+   ============================================================================ */
+
+/* ---- Mode 1: default figure — image in column, caption in margin -------- */
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] {
+  display: block !important;
+  float: none !important;
+  width: auto !important;
+  margin: 1.8rem 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--tufte-ink) !important;
+  overflow: visible !important;
+  mix-blend-mode: normal !important;
+}
+
+/* The postprocessor replaces Obsidian's fragile paragraph soup with two
+   canonical direct children — caption holder FIRST, then image holder.
+   Float placement follows source order: a right float that PRECEDES the
+   image block starts at the content top, level with the image; one that
+   followed it would start below. CSS only targets those plugin-owned
+   containers for default figures. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content {
+  padding: 0 !important;
+  display: block !important;      /* was a 2-column grid; the caption now floats */
+  margin-right: 0 !important;     /* the caption pulls itself into the gutter */
+  /* app.css pairs the overflow axes on callout-content, making it a scroll
+     container — that would establish a BFC that traps and clips the caption
+     float. Open it up (the theme's print block applies the same cure). */
+  overflow: visible !important;
+}
+
+/* Image holder: canonical main-column container. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-image-holder {
+  margin: 0 !important;
+  min-width: 0 !important;
+}
+
+/* Caption holder: floated into the margin with the sidenote plugin's EXACT
+   recipe (see tufte-sidenotes/styles.css) — float/clear right, 22cqi wide,
+   −24cqi pull, 1rem stand-off. Sharing the recipe is the whole fix:
+     · clear:right makes every margin occupant — sidenote, marginnote,
+       margin figure, this caption — queue below the previous one, so a
+       sidenote near a figure can no longer overlap the caption;
+     · identical width/margin math lands the caption's text on the same
+       left edge as the sidenotes' (the old grid column started at the
+       text edge, 2cqi further left — the misalignment users saw).
+   Only the top margin differs (0.1rem, not 0.3rem): it optically aligns
+   the caption's first line with the top of its image. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder {
+  float: right !important;
+  clear: right !important;
+  width: 22cqi !important;
+  margin: 0.1rem -24cqi 1rem 1rem !important;
+  color: var(--tufte-muted) !important;
+  font-size: 0.85em !important;
+  line-height: 1.4 !important;
+  font-style: normal !important;
+  overflow-wrap: anywhere !important;
+  min-width: 0 !important;
+}
+
+/* Mirror the sidenote convention: the figure label behaves like a small
+   left-floated title, and the caption text follows immediately after it. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder .tufte-fig-label {
+  display: block !important;
+  float: left !important;
+  margin: 0.05em 0.25em 0 0 !important;
+  line-height: 1 !important;
+}
+
+/* Normalise moved paragraph/embed spacing inside canonical containers. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-image-holder > *,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder > *,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-image-holder > .el-p > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder > .el-p > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-image-holder > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder > p {
+  margin: 0 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .image-embed {
+  max-width: 100% !important;
+}
+/* Honor an explicit `|W` / `|WxH` size; only force auto-height when the
+   embed carries no native size (the .tufte-fig-sized marker is added by the
+   decorator). max-width above still guards against column overflow. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"]:not(.tufte-fig-sized) img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"]:not(.tufte-fig-sized) .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"]:not(.tufte-fig-sized) .image-embed {
+  height: auto !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-icon {
+  display: none !important;
+}
+
+/* The decorator folds "Fig. N." into the start of the caption. Only hide
+   the standalone title after decoration has actually marked it; if Obsidian
+   ever skips the postprocessor on a render pass, the label remains visible
+   instead of disappearing. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-title.tufte-figure-title-hidden,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"]:has(.tufte-fig-label) .callout-title {
+  display: none !important;
+}
+
+/* ---- Mode 2: full-width figure — spans column + gutter, caption below --- */
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] {
+  display: block !important;
+  float: none !important;
+  width: auto !important;
+  /* Extend rightward across the full marginalia gutter (proportional, so it
+     spans the column + gutter at any pane width). Reset at <=760px below. */
+  margin: 1.8rem -30cqi 1.8rem 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--tufte-ink) !important;
+  overflow: visible !important;
+  mix-blend-mode: normal !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content {
+  padding: 0 !important;
+}
+
+/* Mode 2 now mirrors Mode 1's canonical DOM. The same image/caption
+   containers are source-rendered by the postprocessor; only the geometry
+   differs here, so the image spans the text column plus right gutter and
+   the caption remains below it. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-image-holder {
+  margin: 0 !important;
+  min-width: 0 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-caption-holder {
+  margin: 0.4rem 0 0 0 !important;
+  color: var(--tufte-muted) !important;
+  font-size: 0.85em !important;
+  line-height: 1.4 !important;
+  font-style: normal !important;
+  overflow-wrap: anywhere !important;
+  min-width: 0 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-image-holder > *,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-caption-holder > *,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-image-holder > .el-p > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-caption-holder > .el-p > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-image-holder > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-caption-holder > p {
+  margin: 0 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .image-embed {
+  max-width: 100% !important;
+}
+/* Default full-width: span the column + gutter. When the embed carries an
+   explicit size (.tufte-fig-sized), drop the forced full-bleed width so the
+   chosen dimensions are honored (still capped by max-width above). */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"]:not(.tufte-fig-sized) img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"]:not(.tufte-fig-sized) .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"]:not(.tufte-fig-sized) .image-embed {
+  width: 100% !important;
+  height: auto !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-icon {
+  display: none !important;
+}
+
+/* The standalone title element is hidden in reading view — the post-
+   processor prepends a `Fig. N.` span into the caption paragraph instead,
+   so the label and the caption read on a single line. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-title.tufte-figure-title-hidden {
+  display: none !important;
+}
+
+/* ---- Mode 3: margin figure — image + caption in the margin ------------- */
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] {
+  float: right !important;
+  clear: right !important;
+  width: 22cqi !important;                         /* pane-proportional */
+  margin: 0.3rem -24cqi 1rem 1rem !important;      /* pulled into the gutter proportionally */
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  font-size: 0.85em !important;
+  line-height: 1.4 !important;
+  color: var(--tufte-muted) !important;
+  font-style: normal !important;
+  mix-blend-mode: normal !important;
+  box-shadow: none !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content {
+  padding: 0 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-title {
+  padding: 0 !important;
+  margin: 0 0 0.35rem 0 !important;
+  background: transparent !important;
+  color: var(--tufte-accent) !important;
+  font-family: var(--font-text-theme) !important;
+  font-style: italic !important;
+  font-weight: normal !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-icon,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-title.tufte-figure-title-hidden {
+  display: none !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-image-holder,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder {
+  margin: 0 !important;
+  min-width: 0 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder {
+  margin-top: 0.35rem !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder .tufte-fig-label {
+  display: block !important;
+  float: left !important;
+  margin: 0.05em 0.25em 0 0 !important;
+  line-height: 1 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-image-holder > *,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder > *,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-image-holder > .el-p > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder > .el-p > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-image-holder > p,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder > p {
+  margin: 0 !important;
+}
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .image-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="marginnote"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="marginnote"] .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="marginnote"] .image-embed {
+  max-width: 100% !important;
+}
+/* Auto-height unless an explicit size is set on a margin figure. Legacy
+   image-bearing marginnotes always auto-height (no sizing UI). */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"]:not(.tufte-fig-sized) img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"]:not(.tufte-fig-sized) .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"]:not(.tufte-fig-sized) .image-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="marginnote"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="marginnote"] .internal-embed,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="marginnote"] .image-embed {
+  height: auto !important;
+}
+
+/* ---- The "Fig. N." label span ------------------------------------------- */
+/* Wrapped around the label by the postprocessor for all three figure
+   modes. Tufte-red + italic so the indicator stands out against the
+   muted caption text and matches the theme's other emphatic markers.
+   The in-text "(Fig. N)" reference is styled separately below and
+   stays upright. */
+body.tufte-figures-enabled .markdown-preview-view .tufte-fig-label,
+body.tufte-figures-enabled .markdown-source-view.mod-cm6 .tufte-fig-label {
+  color: var(--tufte-accent) !important;
+  font-family: var(--font-text-theme) !important;
+  font-style: italic !important;
+  font-weight: normal !important;
+}
+
+/* Defensive Live Preview cleanup: default figures already show "Fig. N."
+   as their editable callout title, so any postprocessor-injected label in
+   the rendered editor body is a duplicate. Hide only that label; if a
+   caption is present in the same holder, the caption text remains visible. */
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure"] .tufte-fig-label {
+  display: none !important;
+}
+
+/* The canonical DOM puts the caption holder before the image holder (float
+   source order in Reading view). The editor renders figure callouts as
+   ordinary callouts, so restore the visual image→caption order there;
+   `order: 9` keeps the caption last even beside undecorated leftovers. */
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure"] .callout-content {
+  display: flex !important;
+  flex-direction: column !important;
+}
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder {
+  order: 9;
+}
+
+/* Full-width figures are intentionally dramatic in Reading view, but that
+   negative-margin geometry is noisy in Live Preview: activating any nearby
+   callout can make CodeMirror remeasure and flash the oversized figure. Keep
+   editor-rendered full-width figures single-column and hide the injected
+   label there; the editable callout title already shows "Fig. N.". */
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure-full"] {
+  float: none !important;
+  width: auto !important;
+  margin: 1em 0 !important;
+  overflow: visible !important;
+}
+
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure-full"] .tufte-fig-label {
+  display: none !important;
+}
+
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure-full"] .callout-title.tufte-figure-title-hidden {
+  display: flex !important;
+}
+
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure-margin"] .tufte-fig-label {
+  display: none !important;
+}
+
+body.tufte-figures-enabled .markdown-source-view .callout[data-callout="figure-margin"] .callout-title.tufte-figure-title-hidden {
+  display: flex !important;
+}
+
+/* ---- In-text figure reference: black "(Fig. N)" with an underline ------ */
+/* Source is `[[#^fig-N|(Fig. N)]]`; the alias renders verbatim. We knock
+   off the link's default colour and weight so it reads as ordinary prose
+   with a quiet underline. Applies in both reading view and live-preview
+   editor surfaces. */
+body.tufte-figures-enabled .markdown-preview-view a.internal-link[href*="#^fig-"],
+body.tufte-figures-enabled .markdown-preview-view a.internal-link[data-href*="#^fig-"] {
+  color: var(--tufte-ink) !important;
+  text-decoration: underline !important;
+  text-decoration-thickness: 0.5px !important;
+  text-underline-offset: 2px !important;
+  font-size: inherit !important;
+  vertical-align: baseline !important;
+  font-weight: inherit !important;
+  font-style: inherit !important;
+  line-height: inherit !important;
+}
+body.tufte-figures-enabled .markdown-preview-view a.internal-link[href*="#^fig-"]:hover,
+body.tufte-figures-enabled .markdown-preview-view a.internal-link[data-href*="#^fig-"]:hover {
+  color: var(--tufte-accent) !important;
+}
+
+/* ---- Modal: tabs + multi-image entry list ------------------------------- */
+
+/* Same tab grammar as the Suite settings' Latin/中文 bar
+   (.tufte-suite-typeface-tabs): native buttons, the active one
+   carrying a 2px accent underline and semibold weight — one tab
+   design across the whole Suite. */
+.tufte-figure-modal .tufte-fig-tabs {
+  display: flex;
+  gap: var(--size-4-2);
+  margin: 0 0 0.9rem 0;
+}
+.tufte-figure-modal .tufte-fig-tabs button.is-active {
+  border-bottom: 2px solid var(--interactive-accent);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  font-weight: var(--font-semibold);
+}
+.tufte-figure-modal .tufte-fig-multi-hint {
+  margin: 0 0 0.6rem 0;
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+.tufte-figure-modal .tufte-fig-entries {
+  margin: 0.2rem 0;
+}
+.tufte-figure-modal .tufte-fig-entry {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+.tufte-figure-modal .tufte-fig-entry-thumb {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.tufte-figure-modal .tufte-fig-entry-thumb-empty {
+  display: inline-block;
+}
+.tufte-figure-modal .tufte-fig-entry-name {
+  flex: 0 0 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+.tufte-figure-modal .tufte-fig-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+  padding: 0.9rem;
+  border: 1.5px dashed var(--background-modifier-border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.tufte-figure-modal .tufte-fig-dropzone:hover,
+.tufte-figure-modal .tufte-fig-dropzone.is-dragover {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+.tufte-figure-modal .tufte-fig-dropzone-plus {
+  font-size: 1.3em;
+  line-height: 1;
+  font-weight: 600;
+}
+.tufte-figure-modal .tufte-fig-entry-label {
+  flex: 0 0 3em;
+  width: 3em;
+}
+.tufte-figure-modal .tufte-fig-entry-caption {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tufte-figure-modal .tufte-fig-entry-remove {
+  flex: 0 0 auto;
+  padding: 0 0.5em;
+}
+
+/* ---- Modal: image-quilt tab -------------------------------------------- */
+/* The working area packs tiles edge-to-edge with the inline-block + font-size:0
+   trick (the same approach the original imagequilts.com uses). Each tile clips
+   its image so the zoom transform crops rather than spills. The arrangement
+   here is mirrored to a transparent-background canvas on export. */
+.tufte-figure-modal .tufte-quilt-stage {
+  font-size: 0;
+  line-height: 0;
+  margin: 0.4rem 0 0.2rem 0;
+  padding: 4px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-secondary);
+  /* A faint checkerboard hints at the transparent background of the export. */
+  background-image:
+    linear-gradient(45deg, var(--background-modifier-border) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--background-modifier-border) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--background-modifier-border) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--background-modifier-border) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  touch-action: none;
+}
+.tufte-figure-modal .tufte-quilt-empty {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+  padding: 1.2rem 0.6rem;
+  text-align: center;
+}
+.tufte-figure-modal .tufte-quilt-tile {
+  display: inline-block;
+  position: relative;
+  overflow: hidden;
+  vertical-align: top;
+  cursor: grab;
+  background: var(--background-primary);
+}
+.tufte-figure-modal .tufte-quilt-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: center center;
+  pointer-events: none;
+  user-select: none;
+}
+.tufte-figure-modal .tufte-quilt-tile.is-dragging {
+  cursor: grabbing;
+  opacity: 0.75;
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+  z-index: 2;
+}
+.tufte-figure-modal .tufte-quilt-tile-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 16px;
+  border-radius: 50%;
+  border: none;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.tufte-figure-modal .tufte-quilt-tile:hover .tufte-quilt-tile-remove {
+  opacity: 1;
+}
+
+/* ---- Multi-image figures (≥2 images in one callout) --------------------- */
+/* The decorator adds `.tufte-fig-multi` (and `.tufte-fig-sized`, so the
+   single-mode width/height overrides above stand down) and builds a
+   `.tufte-fig-row` of `.tufte-fig-cell`s. Per-image widths are native, so
+   equal flex shrink keeps the row at one height with ratios intact. The
+   row layout applies in both reading view and the editor. */
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-cell-image {
+  margin: 0;
+  min-width: 0;
+}
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-row img,
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-row .internal-embed,
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-row .image-embed {
+  display: block !important;
+  max-width: 100% !important;
+  height: auto !important;
+  margin: 0 !important;
+}
+/* Labels read inline in multi figures (the single-figure float would stack
+   each label awkwardly in a list). The second selector carries an extra
+   attribute so it outranks the single-figure caption-holder float rule. */
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-label,
+body.tufte-figures-enabled .markdown-preview-view .callout.tufte-fig-multi[data-callout] .callout-content > .tufte-fig-caption-holder .tufte-fig-label,
+body.tufte-figures-enabled .markdown-source-view .callout.tufte-fig-multi[data-callout] .tufte-fig-label {
+  display: inline !important;
+  float: none !important;
+  margin: 0 0.25em 0 0 !important;
+}
+
+/* Mode 1 (default): images row in the column, every caption in the margin
+   list, overall caption after. Reuses the base figure grid. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"].tufte-fig-multi .tufte-fig-caption-item {
+  margin-bottom: 0.4rem;
+}
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"].tufte-fig-multi .tufte-fig-overall-caption {
+  margin-top: 0.55rem;
+}
+
+/* Modes 2 & 3: caption sits under each image. */
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-cell-caption {
+  margin-top: 0.3rem;
+  color: var(--tufte-muted);
+  font-size: 0.85em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+body.tufte-figures-enabled .tufte-fig-multi .tufte-fig-overall-caption {
+  color: var(--tufte-muted);
+  font-size: 0.85em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* Mode 2 (full-width): overall caption below the whole row. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"].tufte-fig-multi .callout-content > .tufte-fig-caption-holder {
+  margin-top: 0.5rem !important;
+}
+
+/* Mode 3 (margin): stack the images vertically in the gutter —
+   image a, caption a, gap, image b, caption b, …, overall caption. */
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"].tufte-fig-multi .tufte-fig-row {
+  flex-direction: column;
+  gap: 0.75rem;
+}
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"].tufte-fig-multi .callout-content > .tufte-fig-caption-holder {
+  margin-top: 0.6rem !important;
+}
+
+/* ---- Click-to-enlarge lightbox (Reading view) --------------------------- */
+
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] img,
+body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="marginnote"] img {
+  cursor: zoom-in;
+}
+
+.tufte-fig-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-modal, 100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: rgba(0, 0, 0, 0.82);
+  cursor: zoom-out;
+}
+.tufte-fig-lightbox img {
+  max-width: 95vw;
+  max-height: 95vh;
+  object-fit: contain;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+  background: var(--tufte-paper, #fffff8);
+}
+
+/* ---- Responsive — collapse figures in-flow when the PANE (not the window)
+   is too narrow for the gutter. Uses the theme's `tufte-pane` container so it
+   tracks the pane even with the sidebars open. ----------------------------- */
+
+@container tufte-pane (max-width: 760px) {
+  /* Default figure: collapse the canonical containers into one column.
+     Flex (not block) because the canonical DOM puts the caption holder
+     first for float source order; `order` restores image-above-caption
+     once the caption stops floating. */
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content {
+    display: flex !important;
+    flex-direction: column !important;
+    margin-right: 0 !important;
+  }
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder {
+    float: none !important;
+    clear: none !important;
+    width: auto !important;
+    order: 9;
+    margin: 0.4rem 0 !important;
+  }
+  /* Full-width figure: stop spilling into the (now absent) gutter. */
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] {
+    margin-right: 0 !important;
+  }
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] {
+    float: none !important;
+    width: auto !important;
+    margin: 1rem 0 1rem 2rem !important;
+    border-left: 1px solid var(--tufte-rule) !important;
+    padding-left: 1rem !important;
+  }
+}
+
+@media (max-width: 600px) {
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"],
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"],
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder,
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-caption-holder,
+  body.tufte-figures-enabled .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder {
+    font-size: 0.9em !important;
+  }
+  /* Multi-image rows wrap rather than cram on a phone. */
+  body.tufte-figures-enabled .markdown-preview-view .tufte-fig-multi .tufte-fig-row {
+    flex-wrap: wrap !important;
+  }
+}
+
+/* ═══════════ tufte-sidenotes 1.9.1 styles.css ═══════════ */
+
+/* ============================================================================
+   Tufte Sidenotes plugin styles
+
+   These rules intentionally live in the plugin, not the Tufte theme, so
+   sidenotes and marginnotes become ordinary Obsidian callouts when the plugin
+   is disabled. They are scoped to Reading view; the CodeMirror editor stays
+   single-column and shows sidenotes/marginnotes as normal callouts.
+   ============================================================================ */
+
+body.tufte-sidenotes-enabled .markdown-preview-view .footnote-link,
+body.tufte-sidenotes-enabled .markdown-preview-view sup.footnote-ref,
+body.tufte-sidenotes-enabled .markdown-preview-view sup.tufte-sidenote-ref,
+body.tufte-sidenotes-enabled .markdown-preview-view .tufte-sidenote-ref {
+  color: var(--tufte-accent) !important;
+  font-size: 0.75em !important;
+  vertical-align: super !important;
+  line-height: 0 !important;
+  text-decoration: none !important;
+  margin-left: 1px;
+  font-family: var(--font-text-theme);
+  font-style: normal;
+  font-weight: normal;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .footnotes,
+body.tufte-sidenotes-enabled .markdown-preview-view section.footnotes,
+body.tufte-sidenotes-enabled .markdown-preview-view ol:has(> li[data-footnote-id^="fn-"]),
+body.tufte-sidenotes-enabled .markdown-preview-view ol:has(> li[id^="fn-"]) {
+  display: none !important;
+}
+
+body.tufte-sidenotes-enabled .popover.hover-popover:has([id^="fn-"]),
+body.tufte-sidenotes-enabled .popover.hover-popover:has(.footnote-backref),
+body.tufte-sidenotes-enabled .popover.hover-popover:has(> .footnotes),
+body.tufte-sidenotes-enabled .popover.hover-popover > .markdown-embed[data-type="footnote"],
+body.tufte-sidenotes-enabled .tooltip.mod-footnote {
+  display: none !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .callout-title {
+  display: block;
+  float: left;
+  padding: 0;
+  margin: 0.05em 0.25em 0 0;
+  background: transparent;
+  color: var(--tufte-accent);
+  font-family: var(--font-text-theme);
+  font-size: 0.7em;
+  line-height: 1;
+  font-style: normal;
+  font-weight: normal;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .callout-icon {
+  display: none;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .callout-title-inner {
+  color: inherit;
+  font-style: normal;
+  font-weight: normal;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"].tufte-sidenote-untitled .callout-title {
+  display: none;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-title {
+  display: none;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .callout-content > .footnotes:first-child {
+  display: contents !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .footnotes hr,
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .footnote-backref {
+  display: none !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .footnotes ol {
+  display: block !important;
+  list-style: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .footnotes li {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .footnotes p {
+  display: inline !important;
+  margin: 0 !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"],
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] {
+  float: right !important;
+  clear: right !important;
+  width: 22cqi !important;                       /* pane-proportional (Tufte-style %), scales so it never overflows */
+  margin: 0.3rem -24cqi 1rem 1rem !important;    /* pulled into the gutter proportionally (pull 24 > width 22) */
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  font-size: 0.85em !important;
+  line-height: 1.4 !important;
+  color: var(--tufte-muted) !important;
+  font-style: normal !important;
+  mix-blend-mode: normal !important;
+  box-shadow: none !important;
+  /* Long inline code (URLs, file paths) is one unbreakable token and
+     would overflow the marginnote box, getting clipped at the
+     viewport. Allow character-level wrapping inside marginnotes so
+     content stays within the box. */
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] code,
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] code {
+  /* Inline code in a marginnote must break at any character — file
+     paths and URLs are otherwise a single unbreakable word that
+     would push past the box's right edge. */
+  word-break: break-all !important;
+  overflow-wrap: anywhere !important;
+  white-space: normal !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-title {
+  display: none !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .callout-content,
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-content {
+  padding: 0 !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .callout-content > *:first-child,
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-content > *:first-child {
+  margin-top: 0 !important;
+}
+
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] .callout-content > *:last-child,
+body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-content > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Collapsible marginalia — the Tufte CSS small-screen behaviour, pane-relative.
+
+   The original tufte-css hides sidenotes/marginnotes at its `@media (max-width:
+   760px)` breakpoint and turns the in-text marker into a click-to-reveal toggle.
+   We do the same, but keyed to the PANE via `@container tufte-pane` (never the
+   window) so it also fires when the sidebars narrow the pane inside a wide
+   window — the project's responsive rule. The plugin's tap handler mirrors this
+   same 760px threshold against the pane and toggles `tufte-sidenote-revealed` /
+   `tufte-marginnote-revealed` on click/Enter.
+
+     · Sidenote   — the floated callout is hidden; its NUMERIC superscript stays
+                    in the prose as the clickable toggle (numbers are kept, just
+                    as in tufte-css where only number-less marginnotes get a ⊕).
+                    Revealing drops the note inline, set off by the accent rule.
+     · Marginnote — has no number, so the callout stays in the flow but collapses
+                    to a ⊕ glyph (its title); the body shows only once revealed.
+
+   This single breakpoint also covers real phones: at a ≤600px window the pane is
+   likewise ≤760px, so the container query fires (the theme handles phone page
+   geometry separately in its own `@media (max-width: 600px)` block).
+   ────────────────────────────────────────────────────────────────────────── */
+@container tufte-pane (max-width: 760px) {
+  /* Hide the floated sidenote until its number is tapped. */
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"] {
+    display: none !important;
+  }
+
+  /* Keep the numeric superscript in the text and make it the toggle. */
+  body.tufte-sidenotes-enabled .markdown-preview-view sup.tufte-sidenote-ref,
+  body.tufte-sidenotes-enabled .markdown-preview-view sup.footnote-ref,
+  body.tufte-sidenotes-enabled .markdown-preview-view sup.footnote-ref > .footnote-link {
+    cursor: pointer;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Revealed sidenote: inline block, full width, set off by the accent rule. */
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"].tufte-sidenote-revealed {
+    display: block !important;
+    float: none !important;
+    clear: both !important;
+    width: auto !important;
+    max-width: 100% !important;
+    margin: 0.6rem 0 1rem 1.25rem !important;
+    border-left: 2px solid var(--tufte-accent) !important;
+    padding-left: 0.75rem !important;
+    font-size: 0.95em !important;
+    line-height: 1.45 !important;
+    color: var(--tufte-ink) !important;
+  }
+
+  /* Show the note's own number inline (as a lead-in) once revealed. */
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="sidenote"].tufte-sidenote-revealed .callout-title {
+    float: none !important;
+    display: inline !important;
+    margin: 0 0.3em 0 0 !important;
+  }
+
+  /* Marginnote: keep the block in the flow but collapse it to a ⊕ toggle. */
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] {
+    display: block !important;
+    float: none !important;
+    width: auto !important;
+    max-width: 100% !important;
+    margin: 0.25rem 0 1rem 0 !important;
+    border: none !important;
+    padding: 0 !important;
+    font-size: 0.95em !important;
+    line-height: 1.45 !important;
+    color: var(--tufte-ink) !important;
+  }
+
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-title {
+    display: inline-block !important;
+    float: none !important;
+    margin: 0 !important;
+    color: var(--tufte-accent) !important;
+    font-family: var(--font-text-theme) !important;
+    font-size: 0.95em !important;
+    line-height: 1 !important;
+    font-style: normal !important;
+    font-weight: normal !important;
+    cursor: pointer;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-title::before {
+    content: "⊕";
+  }
+
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-title-inner {
+    display: none !important;
+  }
+
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"] .callout-content {
+    display: none !important;
+  }
+
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"].tufte-marginnote-revealed {
+    margin: 0.6rem 0 1rem 1.25rem !important;
+    border-left: 2px solid var(--tufte-accent) !important;
+    padding-left: 0.75rem !important;
+  }
+
+  body.tufte-sidenotes-enabled .markdown-preview-view .callout[data-callout="marginnote"].tufte-marginnote-revealed .callout-content {
+    display: block !important;
+    margin-top: 0.45rem !important;
+  }
+}
+
+/* ===== Tufte 主题 theme.css 里功能要用到的规则 ===== */
+body.onl-tufte {
+  --tufte-serif-latin:  "et-book", "Palatino Linotype", "Book Antiqua", Palatino, Georgia;
+  --tufte-serif-weight: 400;
+  --tufte-sans-latin:   "Gill Sans", "Gill Sans MT", "Gill Sans Nova", Seravek, "Trebuchet MS", Calibri;
+  --tufte-sans-weight:  400;
+  --tufte-cjk-serif:    "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+  --tufte-cjk-sans:     "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+}
+body.onl-tufte.theme-light {
+  --tufte-bg:           #fffff8;
+  --tufte-bg-alt:       #f7f7ef;
+  --tufte-ink:          #111111;
+  --tufte-code-bg:      #f5f5dc;
+  --tufte-callout-bg:   var(--tufte-code-bg);
+  --tufte-code-fg:      #3c3836;
+  --tufte-code-muted:   #665c54;
+  --tufte-code-red:     #9d0006;
+  --tufte-code-green:   #79740e;
+  --tufte-code-yellow:  #b57614;
+  --tufte-code-blue:    #076678;
+  --tufte-code-purple:  #8f3f71;
+  --tufte-code-aqua:    #427b58;
+  --tufte-code-orange:  #af3a03;
+  --tufte-muted:        #555555;
+  --tufte-muted-rgb:    85, 85, 85;
+  --tufte-muted-warm:   #6d6755;
+  --tufte-faint:        #6f6f6f;
+  --tufte-rule:         #cccccc;
+  --tufte-accent:       #a00000;
+  --tufte-link:         #1a1a1a;
+  --tufte-unresolved:   #877F6C;
+  --tufte-mark:         rgba(213, 106, 118, 0.20);
+  --tufte-paper:        var(--tufte-bg);
+  --tufte-on-accent:    #fffff8;
+  --tufte-wash-select:  color-mix(in srgb, var(--tufte-accent) 12%, transparent);
+  --tufte-tag-slate:  #2d4a63;
+  --tufte-tag-moss:   #35603f;
+  --tufte-tag-ochre:  #6b5a26;
+  --tufte-tag-plum:   #5b3a6b;
+  --tufte-tag-teal:   #1f5f5b;
+  --tufte-tag-rust:   #784a30;
+}
+body.onl-tufte.theme-dark {
+  --tufte-bg:           #151515;
+  --tufte-bg-alt:       #1c1c1c;
+  --tufte-ink:          #e8e6d9;
+  --tufte-code-bg:      #282828;
+  --tufte-callout-bg:   var(--tufte-code-bg);
+  --tufte-code-fg:      #ebdbb2;
+  --tufte-code-muted:   #a89984;
+  --tufte-code-red:     #fb4934;
+  --tufte-code-green:   #b8bb26;
+  --tufte-code-yellow:  #fabd2f;
+  --tufte-code-blue:    #83a598;
+  --tufte-code-purple:  #d3869b;
+  --tufte-code-aqua:    #8ec07c;
+  --tufte-code-orange:  #fe8019;
+  --tufte-muted:        #a59f8c;
+  --tufte-muted-rgb:    165, 159, 140;
+  --tufte-muted-warm:   var(--tufte-muted);
+  --tufte-faint:        #908b7a;
+  --tufte-rule:         #3a3a36;
+  --tufte-accent:       #d97474;
+  --tufte-link:         #e8e6d9;
+  --tufte-unresolved:   #877F6C;
+  --tufte-mark:         rgba(213, 106, 118, 0.15);
+  --tufte-paper:        var(--tufte-bg);
+  --tufte-on-accent:    #fffff8;
+  --tufte-wash-select:  color-mix(in srgb, var(--tufte-accent) 12%, transparent);
+  --tufte-tag-slate:  #8fb4d1;
+  --tufte-tag-moss:   #8fbf95;
+  --tufte-tag-ochre:  #c9b077;
+  --tufte-tag-plum:   #b299c4;
+  --tufte-tag-teal:   #7fc2bc;
+  --tufte-tag-rust:   #c99b7d;
+}
+:where(body.onl-tufte) .markdown-reading-view {
+  container-type: inline-size;
+  container-name: tufte-pane;
+  --file-line-width: 55rem;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view {
+  padding-left: clamp(2rem, 4cqi, 5rem);
+  padding-right: 30cqi;
+}
+
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .markdown-preview-sizer {
+  max-width: 55rem;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
+  margin-left: 0;
+  margin-right: auto;
+}
+:where(body.onl-tufte) .popover.hover-popover {
+  --tufte-preview-title-size: var(--h2-size);
+}
+:where(body.onl-tufte) .newthought {
+  font-variant: small-caps;
+  font-size: 1.2em;
+  letter-spacing: 0.05em;
+}
+:where(body.onl-tufte) .dropcap-cjk,
+:where(body.onl-tufte) .newthought-cjk {
+  float: left;
+  font-size: 2.9em;
+  line-height: 1;
+  margin: 0.04em 0.12em 0 0;
+}
+:where(body.onl-tufte) .markdown-source-view.mod-cm6 .cm-line .dropcap-cjk,
+:where(body.onl-tufte) .markdown-source-view.mod-cm6 .cm-line .newthought-cjk {
+  float: none;
+  font-size: 1.3em;
+  margin: 0;
+}
+:where(body.onl-tufte) .tufte-leadin {
+  font-style: italic;
+  font-size: 1.1em;
+  margin-right: 1.25em;
+}
+:where(body.onl-tufte) .markdown-source-view.mod-cm6 .cm-line .tufte-leadin {
+  margin-right: 0;
+}
+:where(body.onl-tufte) .markdown-source-view.mod-cm6 .cm-line .tufte-leadin-indent {
+  display: inline-block;
+  font-size: 1.1em;
+  width: 1.25em;
+}
+:where(body.onl-tufte) .markdown-rendered pre > code.language-css { --tufte-lang: "CSS"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-scss { --tufte-lang: "SCSS"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-html { --tufte-lang: "HTML"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-xml { --tufte-lang: "XML"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-js,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-javascript { --tufte-lang: "JavaScript"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-ts,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-typescript { --tufte-lang: "TypeScript"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-jsx { --tufte-lang: "JSX"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-tsx { --tufte-lang: "TSX"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-json { --tufte-lang: "JSON"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-yaml,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-yml { --tufte-lang: "YAML"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-toml { --tufte-lang: "TOML"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-ini { --tufte-lang: "INI"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-md,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-markdown { --tufte-lang: "Markdown"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-tex,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-latex { --tufte-lang: "LaTeX"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-py,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-python { --tufte-lang: "Python"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-r { --tufte-lang: "R"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-julia { --tufte-lang: "Julia"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-matlab { --tufte-lang: "MATLAB"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-sh,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-bash,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-shell,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-zsh { --tufte-lang: "Bash"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-powershell,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-ps1 { --tufte-lang: "PowerShell"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-dockerfile,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-docker { --tufte-lang: "Dockerfile"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-diff { --tufte-lang: "Diff"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-rust,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-rs { --tufte-lang: "Rust"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-go { --tufte-lang: "Go"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-c { --tufte-lang: "C"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-cpp { --tufte-lang: "C++"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-cs,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-csharp { --tufte-lang: "C#"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-java { --tufte-lang: "Java"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-kotlin { --tufte-lang: "Kotlin"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-swift { --tufte-lang: "Swift"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-sql { --tufte-lang: "SQL"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-ruby,
+:where(body.onl-tufte) .markdown-rendered pre > code.language-rb { --tufte-lang: "Ruby"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-php { --tufte-lang: "PHP"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-perl { --tufte-lang: "Perl"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-lua { --tufte-lang: "Lua"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-graphql { --tufte-lang: "GraphQL"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-dataview { --tufte-lang: "Dataview"; }
+:where(body.onl-tufte) .markdown-rendered pre > code.language-dataviewjs { --tufte-lang: "DataviewJS"; }
+:where(body.onl-tufte) .markdown-preview-view sup.tufte-sidenote-ref,
+:where(body.onl-tufte) .markdown-preview-view .tufte-sidenote-ref {
+  color: var(--tufte-accent) !important;
+  font-family: var(--font-text-theme) !important;
+  font-size: 0.75em !important;
+  font-style: normal !important;
+  font-weight: normal !important;
+  line-height: 0 !important;
+  text-decoration: none !important;
+  vertical-align: super !important;
+  margin-left: 1px;
+}
+:where(body.onl-tufte) .callout[data-callout="epigraph"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  margin: 2rem 2.5rem 2.5rem 2.5rem !important;
+  padding: 0 !important;
+  font-style: italic !important;
+  color: var(--tufte-ink) !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+:where(body.onl-tufte) .markdown-source-view.mod-cm6 .cm-embed-block.cm-callout:has(.callout[data-callout="epigraph"]) {
+  width: auto !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  position: static !important;
+  transform: none !important;
+  box-sizing: border-box !important;
+}
+:where(body.onl-tufte) .callout[data-callout="epigraph"] .callout-title {
+  display: none !important;
+}
+:where(body.onl-tufte) .callout[data-callout="epigraph"] .callout-content {
+  padding: 0 !important;
+}
+:where(body.onl-tufte) .callout[data-callout="epigraph"] .callout-content p:last-child {
+  text-align: right;
+  font-style: normal;
+  color: var(--tufte-muted);
+  font-size: 0.95em;
+  margin-top: 0.5rem;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] {
+  display: block;
+  float: none;
+  width: auto;
+  margin: 1.8rem -30cqi 1.8rem 0;
+  overflow: visible;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-title,
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-icon {
+  display: none !important;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .internal-embed.image-embed {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .internal-embed.image-embed .image-wrapper {
+  width: 100%;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .internal-embed.image-embed img {
+  display: block !important;
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 4 / 1;
+  object-fit: cover !important;
+  object-position: center !important;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-content {
+  font-size: 0.85em;
+  line-height: 1.4;
+  font-style: italic;
+  font-family: var(--font-italic-theme);
+  color: var(--tufte-muted-warm);
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-content p {
+  line-height: 1.4;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-content .internal-embed.image-embed + br {
+  display: none;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-content .internal-embed.image-embed:not(:last-child) {
+  margin-bottom: 0.5rem;
+}
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-content > p:last-child:not(:has(.internal-embed)),
+:where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .callout-content > .el-p:last-child:not(:has(.internal-embed)) > p {
+  margin-top: 0.5rem;
+  margin-bottom: 0;
+}
+:where(body.onl-tufte) .tufte-leadin,
+:where(body.onl-tufte) .callout[data-callout="epigraph"] {
+  font-family: var(--font-italic-theme);
+}
+:where(body.onl-tufte) .callout[data-callout="epigraph"] .callout-content p:last-child {
+  font-family: var(--font-text-theme);
+}
+:where(body.onl-tufte) .markdown-preview-view strong .tufte-sidenote-ref {
+  -webkit-text-stroke-width: 0;
+}
+:where(body.onl-tufte) .markdown-preview-view .tufte-backlinks-rendered pre {
+  font-size: 0.9em !important;
+  padding: 1em;
+}
+:where(body.onl-tufte) .markdown-preview-view .tufte-backlinks-rendered pre > code[class*="language-"]::before {
+  content: none;
+}
+body.onl-tufte {
+  --tufte-glass-opacity: 95%;
+  --tufte-glass-blur-radius: 12px;
+  --tufte-glass-blur: blur(var(--tufte-glass-blur-radius));
+  --tufte-sheet-opacity: 85%;
+}
+@container tufte-pane (max-width: 760px) {
+  :where(body.onl-tufte) .markdown-reading-view .markdown-preview-view {
+    padding-right: clamp(2rem, 4cqi, 5rem);
+  }
+  :where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] {
+    margin-right: 0;
+  }
+}
+@media (max-width: 600px) {
+
+  :where(body.onl-tufte) .markdown-reading-view .markdown-preview-view {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  :where(body.onl-tufte) .markdown-reading-view {
+    --file-line-width: 100%;
+  }
+  :where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .markdown-preview-sizer {
+    max-width: 100%;
+  }
+  :where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  :where(body.onl-tufte) .markdown-reading-view .markdown-preview-view .callout[data-callout="banner"] .internal-embed.image-embed img {
+    aspect-ratio: 3 / 1;
+  }
+}
+@media print {
+  body.onl-tufte.tufte-sidenotes-enabled .print .markdown-preview-view .callout[data-callout="sidenote"],
+  body.onl-tufte.tufte-sidenotes-enabled .print .markdown-preview-view .callout[data-callout="marginnote"] {
+    width: 31.43% !important;
+    margin: 1mm -34.29% 4mm 4mm !important;
+    font-size: 9.5pt !important;
+    line-height: 4mm !important;
+    break-inside: avoid;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+  }
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .callout[data-callout="figure"] {
+    margin: 5mm 0 !important;
+    break-inside: avoid;
+  }
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder {
+    width: 31.43% !important;
+    margin: 0.5mm -34.29% 4mm 4mm !important;
+    break-inside: avoid;
+  }
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .callout[data-callout="figure-full"] {
+    margin: 5mm -42.86% 5mm 0 !important;
+    break-inside: avoid;
+  }
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .callout[data-callout="figure-margin"] {
+    width: 31.43% !important;
+    margin: 1mm -34.29% 4mm 4mm !important;
+    font-size: 9.5pt !important;
+    line-height: 4mm !important;
+    break-inside: avoid;
+  }
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .callout[data-callout="figure"] .callout-content > .tufte-fig-caption-holder,
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .callout[data-callout="figure-full"] .callout-content > .tufte-fig-caption-holder,
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .callout[data-callout="figure-margin"] .callout-content > .tufte-fig-caption-holder,
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .tufte-fig-cell-caption,
+  body.onl-tufte.tufte-figures-enabled .print .markdown-preview-view .tufte-fig-overall-caption {
+    font-size: 9.5pt !important;
+    line-height: 4mm !important;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+  }
+  :where(body.onl-tufte) .print .markdown-preview-view .callout[data-callout="banner"] {
+    margin: 5mm -42.86% 5mm 0;
+    break-inside: avoid;
+  }
+  :where(body.onl-tufte) .print .markdown-preview-view .callout[data-callout="banner"] .callout-title,
+  :where(body.onl-tufte) .print .markdown-preview-view .callout[data-callout="banner"] .callout-icon {
+    display: none !important;
+  }
+  :where(body.onl-tufte) .print .markdown-preview-view .callout[data-callout="banner"] img {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 4 / 1;
+    object-fit: cover !important;
+  }
+  :where(body.onl-tufte) .tufte-fig-lightbox {
+    display: none !important;
+  }
+}
+
+
+/* ===== OneNote 布局自己加的（编辑模式页边等） ===== */
+
+/* ============================================================================
+   编辑模式页边（OneNote 布局插件加的，原版 Tufte 主题没有）
+   本质上是：编辑模式里正文那一栏照阅读视图同样的比例收窄，右边空出一条页边，
+   旁注、边注的方框不占正文的高度，排在那条页边里。
+   比例和阅读视图一样（见上面 "Reading layout" 一节和旁注的 float 规则）：
+     正文栏左边留 clamp(2rem, 4cqi, 5rem)，右边留 30cqi 做页边，正文最宽 55rem；
+     旁注方框宽 22cqi，左边离正文栏 2cqi，比自己原文所在的高度低 0.3rem，
+     再按 main.js 算出的 --onl-margin-shift 上下挪（带编号的旁注挪到正文里同编号的 [^N] 那一行）。
+   cqi 是笔记窗口宽度的百分之一：笔记窗口（.markdown-source-view）在这里被设成名叫
+   onl-tufte-edit 的容器，和阅读视图的 tufte-pane 一样宽。
+   只在实时预览（is-live-preview）里改，源码模式不改；笔记窗口 ≤ 760 像素时不改，
+   和阅读视图收起旁注的宽度一样，旁注照旧排在正文下面。
+   下面"编辑视图里的插图、题图、首字下沉、正文上标"一节，把阅读视图的这几样也照原样搬过来。
+   main.js 的 tufteMarginExtension 做样式做不到的两件事：
+     给旁注原文的每一行加 class onl-tufte-margin-line（光标在旁注里、看到的是原文时用）；
+     算每条旁注排多高（和 [^N] 那一行对齐、挨太近时往下让），写在 --onl-margin-shift 上；
+     单击页边里的旁注时，在原地放输入框 .onl-tufte-margin-editor 直接改字。
+   ============================================================================ */
+body.onl-tufte .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6.is-live-preview {
+  container-type: inline-size;
+  container-name: onl-tufte-edit;
+}
+
+@container onl-tufte-edit (min-width: 761px) {
+  /* 编辑器外框自己的左右留白（Obsidian 默认 32 像素）去掉，下面的 .cm-sizer 才和阅读视图的 .markdown-preview-view 从同一处算起 */
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-scroller {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  /* 正文栏：和阅读视图的 .markdown-preview-view 一样的左右留白，正文最宽 55rem、靠左 */
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-sizer {
+    max-width: none !important;
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    padding-left: clamp(2rem, 4cqi, 5rem);
+    padding-right: 30cqi;
+    box-sizing: border-box;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-contentContainer {
+    max-width: 55rem;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-content {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    --onl-margin-on: 1;                /* 告诉 main.js 的 tufteMarginExtension：页边打开了，要算每条旁注排多高 */
+  }
+  /* 笔记标题和阅读视图一样横跨页边 */
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .inline-title {
+    margin-right: -30cqi;
+  }
+
+  /* 旁注方框外面那一层（编辑器里的一块）：高度是 0，不占正文的高度，方框从它这里排到页边 */
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-content > .cm-embed-block.cm-callout:has(> .markdown-rendered > .callout:is([data-callout="sidenote"], [data-callout="marginnote"])) {
+    position: relative;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    overflow: visible !important;
+    contain: none !important;          /* Obsidian 给这一层设了 contain: paint，会把排到页边的方框裁掉 */
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-content > .cm-embed-block.cm-callout:has(> .markdown-rendered > .callout:is([data-callout="sidenote"], [data-callout="marginnote"])) > .embed-actions {
+    display: none !important;
+  }
+
+  /* 旁注方框：放在页边，样子和阅读视图里的旁注一样 */
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="sidenote"], [data-callout="marginnote"]) {
+    position: absolute !important;
+    left: calc(100% + 2cqi);
+    top: calc(0.3rem + var(--onl-margin-shift, 0px));
+    width: 22cqi !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    font-size: 0.85em !important;
+    line-height: 1.4 !important;
+    color: var(--tufte-muted) !important;
+    font-style: normal !important;
+    mix-blend-mode: normal !important;
+    box-shadow: none !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    cursor: text;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="sidenote"] .callout-title {
+    display: block;
+    float: left;
+    padding: 0;
+    margin: 0.05em 0.25em 0 0;
+    background: transparent;
+    color: var(--tufte-accent);
+    font-family: var(--font-text-theme);
+    font-size: 0.7em;
+    line-height: 1;
+    font-style: normal;
+    font-weight: normal;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="sidenote"] .callout-icon {
+    display: none;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="sidenote"] .callout-title-inner {
+    color: inherit;
+    font-style: normal;
+    font-weight: normal;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="marginnote"] .callout-title {
+    display: none !important;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="sidenote"], [data-callout="marginnote"]) .callout-content {
+    padding: 0 !important;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="sidenote"], [data-callout="marginnote"]) .callout-content > :first-child {
+    margin-top: 0 !important;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="sidenote"], [data-callout="marginnote"]) .callout-content > :last-child {
+    margin-bottom: 0 !important;
+  }
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="sidenote"], [data-callout="marginnote"]) code {
+    word-break: break-all !important;
+    overflow-wrap: anywhere !important;
+    white-space: normal !important;
+  }
+
+  /* 光标用方向键走进旁注时看到的原文行（"> [!sidenote] 1"、"> 这是第一条旁注。"）：也排在页边那一栏，
+     宽度、字号和旁注方框一样，高度是原文所在的高度（不挪到 [^N] 那一行：它们是正文里的行，
+     挪了画的位置，点击和上下方向键会跑到正文里）；下面的正文往下让出这几行的高度 */
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-content > .cm-line.onl-tufte-margin-line {
+    margin-left: calc(100% + 2cqi) !important;
+    width: 22cqi !important;
+    box-sizing: border-box;
+    font-size: 0.85em;
+    line-height: 1.4;
+    color: var(--tufte-muted);
+    overflow-wrap: anywhere;
+  }
+
+  /* 单击页边里的旁注时放在原地的输入框：没有边框、透明底（下面旁注的正文已经藏起来，编号还要露出来），看上去就是旁注本身变成了可以改字 */
+  body.onl-tufte.tufte-sidenotes-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-scroller > textarea.onl-tufte-margin-editor {
+    position: absolute;
+    z-index: 5;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+    resize: none;
+    overflow: hidden;
+    min-height: 1.4em;
+  }
+}
+
+/* ============================================================================
+   编辑视图里的插图、题图、首字下沉、正文上标（OneNote 布局插件加的，原版只在阅读视图里这样排）
+   本质上是：把阅读视图里这几样的排法照抄到编辑视图，尺寸和阅读视图一样，位置用上面"编辑模式页边"那一套：
+     [!figure]        图在正文栏，图注（"Fig. 1." 加说明）放到页边，和图的顶对齐
+     [!figure-full]   图横跨正文栏和页边，图注在图下面
+     [!figure-margin] 图和图注都放在页边，和旁注一样不占正文的高度；单击它或光标走进去，也和旁注一样在页边原地打开输入框改
+     [!banner]        图横跨正文栏和页边，裁成 4:1 的横条，标题藏起来，下面一行是图注
+     @@字@@           中文首字放大，下沉两行
+     [^1]             光标不在它上面时，只显示红色小上标"1"（main.js 藏掉 "[^" 和 "]"，加 class onl-tufte-ref）
+     ^fig-1           单独一行的图号锚点：光标不在这一行时藏起来（main.js 加 class onl-tufte-blockid）
+   页边里排的图注、页边插图，也由 main.js 的 tufteMarginExtension 算高度（挨得太近往下让，写在 --onl-margin-shift 上）
+   笔记窗口 ≤ 760 像素时不排页边，和阅读视图收起页边是同一个宽度
+   ============================================================================ */
+
+/* 纸色：反向链接面板的底色换成原主题的米白（#fffff8）；笔记页面保留原来的底色 */
+body.onl-tufte .workspace-leaf-content[data-type="backlink"] {
+  --background-primary: var(--tufte-bg);
+}
+
+/* 正文上标：和阅读视图的 sup.tufte-sidenote-ref 一样，红色、小一号、上标 */
+body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-line .onl-tufte-ref,
+body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-line .onl-tufte-ref .cm-footref {
+  color: var(--tufte-accent) !important;
+  font-size: 0.75em !important;
+  vertical-align: super !important;
+  line-height: 0 !important;
+  text-decoration: none !important;
+  font-style: normal !important;
+  font-weight: normal !important;
+}
+body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-line .onl-tufte-ref { margin-left: 1px; }
+
+/* 图号锚点那一行：光标不在这一行时藏起来（阅读视图里也看不到它） */
+body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-content > .cm-line.onl-tufte-blockid {
+  display: none !important;
+}
+
+/* 首字下沉：和阅读视图的 .dropcap-cjk 一样大小（2.9 倍，下沉两行）；一段文字在编辑器里是一行（自动换行成多行），首字靠左浮起，后面两行绕开它 */
+body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-line .dropcap-cjk,
+body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-line .newthought-cjk {
+  float: left !important;
+  font-size: 2.9em !important;
+  line-height: 1 !important;
+  margin: 0.04em 0.12em 0 0 !important;
+}
+
+@container onl-tufte-edit (min-width: 761px) {
+  /* 插图、题图外面那一层（编辑器里的一块）：不裁切（Obsidian 设了 contain: paint），图注和全宽图才能伸进页边；
+     左边不缩进（原主题让普通标注块像引文一样缩进 40 像素，阅读视图里插图和题图不缩进，和正文左边对齐） */
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-content > .cm-embed-block.cm-callout:has(> .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="banner"])) {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    contain: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-content > .cm-embed-block.cm-callout:has(> .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"], [data-callout="banner"])) > .embed-actions {
+    display: none !important;
+  }
+  /* 页边插图外面那一层：和旁注一样高度是 0，不占正文的高度 */
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-content > .cm-embed-block.cm-callout:has(> .markdown-rendered > .callout[data-callout="figure-margin"]) {
+    position: relative;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    overflow: visible !important;
+    contain: none !important;
+  }
+
+  /* ---- [!figure]：图在正文栏，图注在页边 ---- */
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure"] {
+    display: block !important;
+    float: none !important;
+    width: auto !important;
+    margin: 1.8rem 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: var(--tufte-ink) !important;
+    overflow: visible !important;
+    mix-blend-mode: normal !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure"] > .callout-content {
+    position: relative;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure"] > .callout-content > .tufte-fig-image-holder {
+    margin: 0 !important;
+    min-width: 0 !important;
+  }
+  /* 图注：和阅读视图一样宽 22cqi、离正文栏 2cqi、比图的顶低 0.1rem；再按 --onl-margin-shift 上下挪 */
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure"] > .callout-content > .tufte-fig-caption-holder {
+    position: absolute !important;
+    left: calc(100% + 2cqi);
+    top: calc(0.1rem + var(--onl-margin-shift, 0px));
+    width: 22cqi !important;
+    margin: 0 !important;
+    color: var(--tufte-muted) !important;
+    font-size: 0.85em !important;
+    line-height: 1.4 !important;
+    font-style: normal !important;
+    overflow-wrap: anywhere !important;
+    order: 0 !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure"]:not(.tufte-fig-multi) > .callout-content > .tufte-fig-caption-holder .tufte-fig-label {
+    display: block !important;
+    float: left !important;
+    margin: 0.05em 0.25em 0 0 !important;
+    line-height: 1 !important;
+  }
+
+  /* ---- [!figure-full]：图横跨正文栏和页边，图注在下面 ---- */
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"] {
+    display: block !important;
+    float: none !important;
+    width: auto !important;
+    margin: 1.8rem -30cqi 1.8rem 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: var(--tufte-ink) !important;
+    overflow: visible !important;
+    mix-blend-mode: normal !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"] > .callout-content {
+    padding: 0 !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"] > .callout-content > .tufte-fig-image-holder {
+    margin: 0 !important;
+    min-width: 0 !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"] > .callout-content > .tufte-fig-caption-holder {
+    margin: 0.4rem 0 0 0 !important;
+    color: var(--tufte-muted) !important;
+    font-size: 0.85em !important;
+    line-height: 1.4 !important;
+    font-style: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"].tufte-fig-multi > .callout-content > .tufte-fig-caption-holder {
+    margin-top: 0.5rem !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"]:not(.tufte-fig-sized) img,
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"]:not(.tufte-fig-sized) .internal-embed,
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-full"]:not(.tufte-fig-sized) .image-embed {
+    width: 100% !important;
+    height: auto !important;
+  }
+
+  /* ---- [!figure-margin]：图和图注都在页边 ---- */
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-margin"] {
+    position: absolute !important;
+    left: calc(100% + 2cqi);
+    top: calc(0.3rem + var(--onl-margin-shift, 0px));
+    width: 22cqi !important;
+    margin: 0 !important;
+    float: none !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    font-size: 0.85em !important;
+    line-height: 1.4 !important;
+    color: var(--tufte-muted) !important;
+    font-style: normal !important;
+    mix-blend-mode: normal !important;
+    box-shadow: none !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-margin"] > .callout-content {
+    padding: 0 !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-margin"] > .callout-content > .tufte-fig-image-holder {
+    margin: 0 !important;
+    min-width: 0 !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-margin"] > .callout-content > .tufte-fig-caption-holder {
+    margin: 0.35rem 0 0 0 !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-margin"]:not(.tufte-fig-multi) > .callout-content > .tufte-fig-caption-holder .tufte-fig-label {
+    display: block !important;
+    float: left !important;
+    margin: 0.05em 0.25em 0 0 !important;
+    line-height: 1 !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="figure-margin"].tufte-fig-multi .tufte-fig-row {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  /* 三种插图共用：图不超过栏宽；没写尺寸的图高度自动；图标藏起来；
+     标题（"Fig. 1."）藏起来，改成图注开头的红色斜体 "Fig. 1."（和阅读视图一样；原版编辑视图是反过来的） */
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]) img,
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]) .internal-embed,
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]) .image-embed {
+    max-width: 100% !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-margin"]):not(.tufte-fig-sized) :is(img, .internal-embed, .image-embed) {
+    height: auto !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]) .callout-icon,
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]) > .callout-title.tufte-figure-title-hidden,
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]):has(.tufte-fig-label) > .callout-title {
+    display: none !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]) .tufte-fig-label {
+    display: inline !important;
+  }
+  body.onl-tufte.tufte-figures-enabled .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout:is([data-callout="figure"], [data-callout="figure-full"], [data-callout="figure-margin"]) .callout-content > :is(.tufte-fig-image-holder, .tufte-fig-caption-holder) > :is(*, .el-p > p, p) {
+    margin: 0 !important;
+  }
+
+  /* ---- [!banner]：横跨正文栏和页边，裁成 4:1 横条 ---- */
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] {
+    display: block !important;
+    float: none !important;
+    width: auto !important;
+    margin: 1.8rem -30cqi 1.8rem 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] > :is(.callout-title, .callout-icon) {
+    display: none !important;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] > .callout-content {
+    padding: 0 !important;
+    font-size: 0.85em;
+    line-height: 1.4;
+    font-style: italic;
+    font-family: var(--font-italic-theme);
+    color: var(--tufte-muted-warm);
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] .callout-content p {
+    line-height: 1.4;
+    margin: 0;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] .internal-embed.image-embed {
+    display: block;
+    width: 100%;
+    padding: 0;
+    overflow: hidden;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] .internal-embed.image-embed:not(:last-child) {
+    margin-bottom: 0.5rem;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] .internal-embed.image-embed + br {
+    display: none;
+  }
+  body.onl-tufte .markdown-source-view.mod-cm6.is-live-preview .cm-embed-block > .markdown-rendered > .callout[data-callout="banner"] .internal-embed.image-embed img {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 4 / 1;
+    object-fit: cover !important;
+    object-position: center !important;
+  }
+}

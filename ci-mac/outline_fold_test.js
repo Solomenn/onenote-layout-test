@@ -1,0 +1,51 @@
+// 目录收起的标题，换页、重开以后还收着
+// 用法：node outline_fold_test.js 输出文件夹；库由 outline_fold_test.sh 建；Obsidian 以 --remote-debugging-port=9222 启动
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const WebSocket = require('ws');
+const [out] = process.argv.slice(2);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lines = [];
+const log = (s) => { lines.push(s); console.log(s); };
+const hid = (...a) => execFileSync(`${__dirname}/py/bin/python3`, [`${__dirname}/hid.py`, ...a.map(String)]);
+(async () => {
+  const page = (await (await fetch('http://127.0.0.1:9222/json')).json()).find((p) => p.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => ws.on('open', r));
+  let n = 0; const wait = {}; const errors = [];
+  ws.on('message', (m) => { const d = JSON.parse(m); if (d.id && wait[d.id]) { wait[d.id](d); delete wait[d.id]; } if (d.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(d.params.exceptionDetails.exception?.description)); });
+  const send = (method, params = {}) => new Promise((r) => { const id = ++n; wait[id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (expr) => { const r = await Promise.race([sleep(30000).then(() => ({ result: { exceptionDetails: { exception: { description: '等了 30 秒没回来' } } } })), send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true })]); return r.result?.exceptionDetails ? '出错：' + r.result.exceptionDetails.exception?.description : r.result?.result?.value; };
+  await send('Runtime.enable');
+  await run(`localStorage.setItem('enable-plugin-' + app.appId, 'true'); await app.plugins.setEnable(true); return 1`);
+  await sleep(3000);
+  await run(`const b = [...document.querySelectorAll('.modal button')].find((x) => /Trust author|信任/.test(x.textContent)); if (b) b.click(); return 1`);
+  await sleep(2000);
+  await run(`await app.plugins.enablePluginAndSave('onenote-layout'); app.setting?.close(); return 1`);
+  await sleep(4000);
+  log('Obsidian ' + (await run(`return electron.ipcRenderer.sendSync('version')`)) + '，插件 ' + (await run(`return app.plugins.manifests['onenote-layout'].version`)));
+  const results = [];
+  const check = (name, ok, s) => { results.push(ok); log(`${ok ? '对' : '不对'}  ${name}：${JSON.stringify(s)}`); };
+  const shot = (name) => { try { execFileSync('screencapture', ['-x', `${out}/${name}.png`]); } catch (e) { log('截图失败 ' + name); } };
+  const SRC = '# 数组\n\n## 哈希\n\n#### 题1\n\n答\n\n#### 题2\n\n答\n\n## 矩阵\n\n#### 题3\n\n答\n\n# 树\n\n## 遍历\n\n#### 题4\n\n答\n';
+  const D = '笔记本/面经/算法';
+  const setup = () => run(`window.P = app.plugins.plugins['onenote-layout']; P.settings.outlinePinned = true; P.settings.outlineLevel = 4; electron.remote.getCurrentWindow().setBounds({ x: 0, y: 40, width: 1000, height: 700 }); return 1`);
+  const open = async (n) => { await run(`await P.openPage(app.vault.getAbstractFileByPath('${D}/${n}.md')); return 1`); await sleep(2500); };
+  // 目录里看得见的标题（收起的标题下面那一格高度是 0）
+  const seen = () => run(`return [...document.querySelectorAll('.fo-item')].filter((x) => { if (!x.offsetParent) return false; for (let e = x.parentElement; e; e = e.parentElement) if (e.classList.contains('is-collapsed')) return false; return true; }).map((x) => x.textContent.trim()).join(' ')`);
+  const arrow = async (t) => { const p = await run(`const e = [...document.querySelectorAll('.fo-item')].find((x) => x.offsetParent && x.textContent.trim() === '${t}').querySelector('.fo-arrow'); const r = e.getBoundingClientRect(), b = electron.remote.getCurrentWindow().getContentBounds(); return { x: b.x + r.left + r.width / 2, y: b.y + r.top + r.height / 2 }`); hid('click', p.x, p.y); await sleep(900); };
+  await setup(); await run(`await app.vault.create('${D}/折甲.md', ${JSON.stringify(SRC)}); await app.vault.create('${D}/折乙.md', ${JSON.stringify(SRC)}); return 1`); await sleep(1500);
+  const ALL = '数组 哈希 题1 题2 矩阵 题3 树 遍历 题4', F = '数组 哈希 矩阵 题3 树';
+  await open('折甲'); let v = await seen(); check('1. 一开始全展开', v === ALL, v);
+  await arrow('哈希'); await arrow('树'); v = await seen(); shot('目录折叠-收起'); check('2. 收起"哈希"和"树"', v === F, v);
+  await open('折乙'); v = await seen(); check('3. 换到另一篇：它没收过，全展开', v === ALL, v);
+  await open('折甲'); v = await seen(); shot('目录折叠-换页回来'); check('4. 换回来：还收着', v === F, v);
+  await sleep(2500); await send('Page.reload'); await sleep(15000); await setup(); await open('折乙'); await open('折甲'); v = await seen(); check('5. 重开以后：还收着', v === F, v);
+  await run(`await app.fileManager.renameFile(app.vault.getAbstractFileByPath('${D}/折甲.md'), '${D}/折丙.md'); return 1`); await sleep(1200); await open('折乙'); await open('折丙'); v = await seen(); check('6. 改名以后：还收着', v === F, v);
+  await arrow('哈希'); await open('折乙'); await open('折丙'); v = await seen(); check('7. 再展开"哈希"：换页回来是展开的', v === '数组 哈希 题1 题2 矩阵 题3 树', v);
+  await run(`const o = [...P.outlines.values()].find((x) => x.file && x.file.basename === '折丙'); o.levelsEl.querySelector('[data-level="1"]').click(); return 1`); await sleep(700); const w = await seen(); await open('折乙'); await open('折丙'); v = await seen(); check('8. 点数字 1：换页回来和离开时一样', v === w && !v.includes('题4'), { 离开时: w, 回来: v });
+  log(errors.length ? '网页报错：' + errors.join('\n') : '网页报错：没有');
+  log(results.every(Boolean) ? '全部对' : '有不对的');
+  fs.writeFileSync(`${out}/目录折叠-结果.txt`, lines.join('\n'));
+  process.exit(results.every(Boolean) ? 0 : 1);
+})().catch((e) => { log('测试出错 ' + e.stack); fs.writeFileSync(`${out}/目录折叠-结果.txt`, lines.join('\n')); process.exit(1); });
